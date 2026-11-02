@@ -201,16 +201,13 @@ class ProductController extends Controller
                 ->get();
         }
 
-        $baseProductId = \App\Models\Setting::where('key', 'catalog_base_product_id')->value('value') ?? '40109574718641534';
-
         return view('admin.products.organizer', compact(
             'products',
             'categories',
             'scope',
             'selectedCategoryId',
             'featuredCount',
-            'totalProducts',
-            'baseProductId'
+            'totalProducts'
         ));
     }
 

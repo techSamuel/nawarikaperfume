@@ -95,9 +95,6 @@
             <button type="button" onclick="autoRenumber()" class="btn btn-sm" style="background: rgba(255,255,255,0.06); color: var(--text-secondary); border: 1px solid var(--border-color); border-radius: 6px; padding: 6px 12px; font-size: 0.8rem; cursor: pointer;">
                 🔢 Renumber 1..N
             </button>
-            <button type="button" onclick="autoAssignProductIds()" class="btn btn-sm" style="background: rgba(16, 185, 129, 0.12); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 6px; padding: 6px 12px; font-size: 0.8rem; cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;" title="Auto-assign High-to-Low Product IDs ({{ $baseProductId ?? '40109574718641534' }} down)">
-                ⚡ Auto IDs (High → Low)
-            </button>
             <button type="button" onclick="saveOrder()" id="btnActionSave" class="btn btn-sm btn-primary" style="display: flex; align-items: center; gap: 6px;">
                 <span id="saveActionSpinner" style="display: none;">⏳</span>
                 <span>💾 Save Order</span>
@@ -125,7 +122,7 @@
                         <tr style="background: rgba(255,255,255,0.02); border-bottom: 1px solid var(--border-color); color: var(--text-muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.8px;">
                             <th style="padding: 14px 16px; width: 50px; text-align: center;">Drag</th>
                             <th style="padding: 14px 12px; width: 90px; text-align: center;">Serial #</th>
-                            <th style="padding: 14px 10px; width: 175px; text-align: center;">Product ID</th>
+                            <th style="padding: 14px 10px; width: 95px; text-align: center;">Product ID</th>
                             <th style="padding: 14px 16px; width: 70px;">Image</th>
                             <th style="padding: 14px 16px;">Product Title</th>
                             <th style="padding: 14px 16px; width: 140px;">Category</th>
@@ -162,15 +159,11 @@
                                     </div>
                                 </td>
 
-                                {{-- Product ID (Facebook Catalog XML) --}}
+                                {{-- Product ID --}}
                                 <td style="padding: 12px 10px; text-align: center;">
-                                    <input type="text" 
-                                           class="fb-id-input form-control" 
-                                           value="{{ $product->fb_product_id }}" 
-                                           placeholder="Auto"
-                                           oninput="markChanged()"
-                                           title="Product ID for Facebook Catalog XML"
-                                           style="width: 165px; text-align: center; background: var(--bg-tertiary); color: #34d399; border: 1px solid var(--border-color); border-radius: 6px; padding: 4px 6px; font-weight: 700; font-size: 0.84rem; font-family: monospace;">
+                                    <span style="font-family: monospace; font-weight: 700; color: #10b981; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.25); padding: 3px 8px; border-radius: 6px; font-size: 0.85rem;">
+                                        #{{ $product->id }}
+                                    </span>
                                 </td>
 
                                 {{-- Image --}}
@@ -450,52 +443,12 @@
         markChanged();
     }
 
-    const BASE_PRODUCT_ID = "{{ $baseProductId ?? '40109574718641534' }}";
-
-    // Auto assign Product IDs High to Low based on current DOM sequence
-    function autoAssignProductIds() {
-        const rows = document.querySelectorAll('.organizer-row');
-        let base;
-        try {
-            base = BigInt(BASE_PRODUCT_ID || "40109574718641534");
-        } catch (e) {
-            base = 40109574718641534n;
-        }
-
-        rows.forEach((row, idx) => {
-            const fbInput = row.querySelector('.fb-id-input');
-            if (fbInput) {
-                fbInput.value = (base - BigInt(idx)).toString();
-                fbInput.style.borderColor = '#10b981';
-            }
-        });
-
-        markChanged();
-        if (document.getElementById('autoSaveToggle').checked) {
-            saveOrder(true);
-        } else {
-            showToast('⚡ Product IDs auto-assigned High → Low! Remember to click Save Order.');
-        }
-    }
-
     // Automatically renumber from 1 to N
     function autoRenumber() {
         const rows = document.querySelectorAll('.organizer-row');
-        let base;
-        try {
-            base = BigInt(BASE_PRODUCT_ID || "40109574718641534");
-        } catch (e) {
-            base = 40109574718641534n;
-        }
-
         rows.forEach((row, idx) => {
             const input = row.querySelector('.serial-input');
             if (input) input.value = idx + 1;
-
-            const fbInput = row.querySelector('.fb-id-input');
-            if (fbInput && !fbInput.value) {
-                fbInput.value = (base - BigInt(idx)).toString();
-            }
         });
         markChanged();
         if (document.getElementById('autoSaveToggle').checked) {
@@ -529,13 +482,10 @@
             const id = parseInt(row.dataset.id);
             const serialInput = row.querySelector('.serial-input');
             const serial = serialInput ? parseInt(serialInput.value) : (index + 1);
-            const fbIdInput = row.querySelector('.fb-id-input');
-            const fbProductId = fbIdInput ? fbIdInput.value.trim() : null;
 
             orderData.push({
                 id: id,
-                order: serial,
-                fb_product_id: fbProductId
+                order: serial
             });
         });
 

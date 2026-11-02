@@ -55,9 +55,14 @@
                                 </div>
                             </td>
                             <td>
-                                <code style="font-size:0.8rem; padding: 2px 6px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 4px; color: #10b981; font-family: monospace;">
-                                    {{ $product->fb_product_id ?: '—' }}
+                                <code style="font-size:0.85rem; font-weight:700; padding: 2px 6px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 4px; color: #10b981; font-family: monospace;">
+                                    #{{ $product->id }}
                                 </code>
+                                @if($product->fb_product_id)
+                                    <div style="font-size:0.72rem; color:var(--text-muted); margin-top:3px; font-family: monospace;">
+                                        Meta: {{ $product->fb_product_id }}
+                                    </div>
+                                @endif
                             </td>
                             <td>{{ $product->category->name ?? '—' }}</td>
                             <td>

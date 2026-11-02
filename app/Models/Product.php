@@ -36,17 +36,6 @@ class Product extends Model
                     $product->slug .= '-' . ($count + 1);
                 }
             }
-
-            if (empty($product->fb_product_id)) {
-                $base = (int) (\App\Models\Setting::where('key', 'catalog_base_product_id')->value('value') ?? 40109574718641534);
-                $minId = static::whereNotNull('fb_product_id')->where('fb_product_id', '!=', '')->min('fb_product_id');
-                if ($minId && is_numeric($minId) && (int)$minId > 0) {
-                    $product->fb_product_id = (string) ((int)$minId - 1);
-                } else {
-                    $count = static::count();
-                    $product->fb_product_id = (string) ($base - $count);
-                }
-            }
         });
     }
 

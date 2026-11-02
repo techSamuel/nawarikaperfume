@@ -135,11 +135,11 @@ class ShopController extends Controller
 
     public function facebookCatalogFeed()
     {
-        // Follow Product Organizer & Serial Manager in DESC order (last item in organizer appears first)
+        // Follow Product Organizer serials: Serial #1 (Highest Product ID) appears first
         $products = Product::active()
             ->with('category')
-            ->orderBy('sort_order', 'desc')
-            ->orderBy('id', 'desc')
+            ->orderBy('sort_order', 'asc')
+            ->orderBy('id', 'asc')
             ->get();
         $settings = \Illuminate\Support\Facades\Cache::remember('site_settings', 60*24, function () {
             return \App\Models\Setting::pluck('value', 'key')->toArray();
@@ -147,15 +147,25 @@ class ShopController extends Controller
         $siteName = $settings['site_name'] ?? 'LUXE Perfumes';
         $siteUrl = config('app.url');
 
+        $baseIdStr = $settings['catalog_base_product_id'] ?? '40109574718641534';
+        $baseId = is_numeric($baseIdStr) ? (int)$baseIdStr : 40109574718641534;
+
         $xml = new \SimpleXMLElement('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"></rss>');
         $channel = $xml->addChild('channel');
         $channel->addChild('title', htmlspecialchars($siteName));
         $channel->addChild('link', htmlspecialchars($siteUrl));
         $channel->addChild('description', htmlspecialchars($siteName . ' Product Catalog Feed for Meta Commerce Manager'));
 
-        foreach ($products as $product) {
+        foreach ($products as $index => $product) {
             $item = $channel->addChild('item');
-            $item->addChild('g:id', (string) $product->id, 'http://base.google.com/ns/1.0');
+            
+            // Present Product ID: stored fb_product_id or auto high-to-low serial
+            $productId = $product->fb_product_id;
+            if (empty($productId)) {
+                $productId = (string) ($baseId - $index);
+            }
+
+            $item->addChild('g:id', htmlspecialchars((string) $productId), 'http://base.google.com/ns/1.0');
             $item->addChild('g:title', htmlspecialchars($product->name), 'http://base.google.com/ns/1.0');
             $desc = strip_tags($product->description ?? $product->name);
             $item->addChild('g:description', htmlspecialchars(substr($desc, 0, 5000)), 'http://base.google.com/ns/1.0');

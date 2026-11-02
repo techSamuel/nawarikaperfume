@@ -34,7 +34,7 @@
         @if($products->count() > 0)
             <table class="admin-table">
                 <thead>
-                    <tr><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Featured</th><th>Status</th><th>Actions</th></tr>
+                    <tr><th>Product</th><th>Product ID</th><th>Category</th><th>Price</th><th>Stock</th><th>Featured</th><th>Status</th><th>Actions</th></tr>
                 </thead>
                 <tbody>
                     @foreach($products as $product)
@@ -53,6 +53,11 @@
                                         <div style="font-size:0.75rem; color:var(--text-muted);">{{ $product->slug }}</div>
                                     </div>
                                 </div>
+                            </td>
+                            <td>
+                                <code style="font-size:0.8rem; padding: 2px 6px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 4px; color: #10b981; font-family: monospace;">
+                                    {{ $product->fb_product_id ?: '—' }}
+                                </code>
                             </td>
                             <td>{{ $product->category->name ?? '—' }}</td>
                             <td>

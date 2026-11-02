@@ -42,6 +42,7 @@ class ProductController extends Controller
         $request->validate([
             'name' => 'required|string|max:255',
             'category_id' => 'required|exists:categories,id',
+            'fb_product_id' => 'nullable|string|max:50',
             'description' => 'nullable|string',
             'price' => 'required|numeric|min:0',
             'sale_price' => 'nullable|numeric|min:0|lt:price',
@@ -54,7 +55,7 @@ class ProductController extends Controller
             'is_featured' => 'boolean',
         ]);
 
-        $data = $request->only(['name', 'category_id', 'description', 'price', 'sale_price', 'delivery_charge', 'stock']);
+        $data = $request->only(['name', 'category_id', 'fb_product_id', 'description', 'price', 'sale_price', 'delivery_charge', 'stock']);
         $data['slug'] = Str::slug($request->name);
         $data['is_active'] = $request->has('is_active');
         $data['is_featured'] = $request->has('is_featured');
@@ -100,6 +101,7 @@ class ProductController extends Controller
         $request->validate([
             'name' => 'required|string|max:255',
             'category_id' => 'required|exists:categories,id',
+            'fb_product_id' => 'nullable|string|max:50',
             'description' => 'nullable|string',
             'price' => 'required|numeric|min:0',
             'sale_price' => 'nullable|numeric|min:0',
@@ -112,7 +114,7 @@ class ProductController extends Controller
             'is_featured' => 'boolean',
         ]);
 
-        $data = $request->only(['name', 'category_id', 'description', 'price', 'sale_price', 'delivery_charge', 'stock']);
+        $data = $request->only(['name', 'category_id', 'fb_product_id', 'description', 'price', 'sale_price', 'delivery_charge', 'stock']);
         $data['is_active'] = $request->has('is_active');
         $data['is_featured'] = $request->has('is_featured');
 
@@ -199,13 +201,16 @@ class ProductController extends Controller
                 ->get();
         }
 
+        $baseProductId = \App\Models\Setting::where('key', 'catalog_base_product_id')->value('value') ?? '40109574718641534';
+
         return view('admin.products.organizer', compact(
             'products',
             'categories',
             'scope',
             'selectedCategoryId',
             'featuredCount',
-            'totalProducts'
+            'totalProducts',
+            'baseProductId'
         ));
     }
 
@@ -225,13 +230,22 @@ class ProductController extends Controller
             foreach ($orders as $key => $item) {
                 $id = is_array($item) ? ($item['id'] ?? null) : $key;
                 $order = is_array($item) ? ($item['order'] ?? 0) : $item;
+                $fbProductId = is_array($item) ? ($item['fb_product_id'] ?? null) : null;
 
                 if ($id) {
+                    $update = [];
                     if ($scope === 'featured') {
-                        Product::where('id', $id)->update(['featured_order' => (int) $order]);
+                        $update['featured_order'] = (int) $order;
                     } else {
-                        Product::where('id', $id)->update(['sort_order' => (int) $order]);
+                        $update['sort_order'] = (int) $order;
                     }
+
+                    if ($fbProductId !== null) {
+                        $trimmed = trim((string)$fbProductId);
+                        $update['fb_product_id'] = ($trimmed !== '') ? $trimmed : null;
+                    }
+
+                    Product::where('id', $id)->update($update);
                 }
             }
         });

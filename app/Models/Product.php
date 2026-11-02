@@ -8,7 +8,7 @@ use Illuminate\Support\Str;
 class Product extends Model
 {
     protected $fillable = [
-        'category_id', 'name', 'name_bn', 'slug', 'description', 'description_bn', 'price',
+        'category_id', 'fb_product_id', 'name', 'name_bn', 'slug', 'description', 'description_bn', 'price',
         'sale_price', 'delivery_charge', 'image', 'gallery', 'videos', 'stock', 'is_active', 'is_featured',
         'sort_order', 'featured_order'
     ];
@@ -34,6 +34,17 @@ class Product extends Model
                 $count = static::where('slug', 'like', $product->slug . '%')->count();
                 if ($count > 0) {
                     $product->slug .= '-' . ($count + 1);
+                }
+            }
+
+            if (empty($product->fb_product_id)) {
+                $base = (int) (\App\Models\Setting::where('key', 'catalog_base_product_id')->value('value') ?? 40109574718641534);
+                $minId = static::whereNotNull('fb_product_id')->where('fb_product_id', '!=', '')->min('fb_product_id');
+                if ($minId && is_numeric($minId) && (int)$minId > 0) {
+                    $product->fb_product_id = (string) ((int)$minId - 1);
+                } else {
+                    $count = static::count();
+                    $product->fb_product_id = (string) ($base - $count);
                 }
             }
         });

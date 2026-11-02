@@ -30,6 +30,14 @@
                         </select>
                         @error('category_id') <div class="form-error">{{ $message }}</div> @enderror
                     </div>
+                    <div class="form-group">
+                        <label for="fb_product_id">Product ID <small style="color:var(--text-muted);">(Facebook Catalog XML)</small></label>
+                        <input type="text" id="fb_product_id" name="fb_product_id" class="form-control" 
+                               value="{{ old('fb_product_id', $product->fb_product_id) }}" 
+                               placeholder="e.g. 40109574718641534">
+                        <small style="color: var(--text-muted); font-size: 0.78rem;">Facebook Catalog XML Product ID. Auto-organized high-to-low in Organizer.</small>
+                        @error('fb_product_id') <div class="form-error">{{ $message }}</div> @enderror
+                    </div>
                 </div>
 
                 <div class="form-row">

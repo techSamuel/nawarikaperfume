@@ -579,6 +579,21 @@
                         <div style="margin-top: 10px; background: rgba(0,0,0,0.3); padding: 8px 12px; border-radius: 6px; font-family: monospace; font-size: 0.85rem; color: #a7f3d0; word-break: break-all;">
                             {{ url('/facebook-catalog.xml') }}
                         </div>
+
+                        <div class="form-group" style="margin-top: 14px; border-top: 1px solid rgba(16, 185, 129, 0.2); padding-top: 12px;">
+                            <label for="catalog_base_product_id" style="display:block; margin-bottom: 6px; color: #a7f3d0; font-weight: 600;">
+                                Facebook Catalog Base Product ID (Starting Serial)
+                            </label>
+                            <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+                                <input type="text" name="catalog_base_product_id" id="catalog_base_product_id" class="form-control" 
+                                       value="{{ $settings['catalog_base_product_id'] ?? '40109574718641534' }}" 
+                                       style="max-width: 260px; padding: 8px 12px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: #34d399; font-weight: 700; font-family: monospace; border-radius: 8px;" 
+                                       placeholder="e.g. 40109574718641534">
+                                <span style="font-size: 0.82rem; color: var(--text-muted);">
+                                    Products in feed auto-organize high-to-low from this serial (40109574718641534 down) based on Product Organizer.
+                                </span>
+                            </div>
+                        </div>
                     </div>
                 </div>
 

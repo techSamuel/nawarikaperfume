@@ -8,6 +8,17 @@
 @section('content')
     <div class="admin-card" style="max-width:800px;">
         <div class="admin-card-body">
+            @if($errors->any())
+                <div style="background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5; padding: 12px 16px; border-radius: 8px; margin-bottom: 20px; font-size: 0.88rem;">
+                    <strong>⚠️ Please fix the following errors:</strong>
+                    <ul style="margin: 6px 0 0 18px; padding: 0;">
+                        @foreach($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+
             <form action="{{ route('admin.products.update', $product) }}" method="POST" enctype="multipart/form-data">
                 @csrf @method('PUT')
                 <div class="form-row">
@@ -76,16 +87,27 @@
                         <label for="stock">Stock Quantity *</label>
                         <input type="number" id="stock" name="stock" class="form-control"
                             value="{{ old('stock', $product->stock) }}" min="0" required>
+                        @error('stock') <div class="form-error">{{ $message }}</div> @enderror
                     </div>
                     <div class="form-group">
-                        <label for="image">Main Product Image *</label>
-                        @if($product->image)
-                            <div style="margin-bottom:8px;">
-                                <img src="{{ asset('uploads/' . $product->image) }}" alt=""
-                                    style="width:100px; height:100px; object-fit:cover; border-radius:var(--radius-md); border:1px solid var(--border-color);">
+                        <label for="image">Main Product Image</label>
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px; flex-wrap: wrap;">
+                            @if($product->image)
+                                <div>
+                                    <div style="font-size: 0.72rem; color: var(--text-muted); margin-bottom: 4px;">Current</div>
+                                    <img src="{{ asset('uploads/' . $product->image) }}" alt="{{ $product->name }}"
+                                        style="width:100px; height:100px; object-fit:cover; border-radius:var(--radius-md); border:1px solid var(--border-color); display:block;">
+                                </div>
+                            @endif
+                            <div id="mainImagePreviewWrap" style="display: none;">
+                                <div style="font-size: 0.72rem; color: #34d399; margin-bottom: 4px; font-weight: 600;">New Image Preview</div>
+                                <img id="mainImagePreview" src="" alt="New Image Preview"
+                                    style="width:100px; height:100px; object-fit:cover; border-radius:var(--radius-md); border:2px solid #10b981; display:block;">
                             </div>
-                        @endif
-                        <input type="file" id="image" name="image" class="form-control" accept="image/*">
+                        </div>
+                        <input type="file" id="image" name="image" class="form-control" accept="image/*" onchange="previewMainImage(this)">
+                        <small style="color:var(--text-muted); display:block; margin-top:4px;">Max 10MB (JPG, PNG, WEBP, GIF, AVIF). Leave empty to keep current image.</small>
+                        @error('image') <div class="form-error">{{ $message }}</div> @enderror
                     </div>
                 </div>
 
@@ -93,32 +115,47 @@
                     <div class="form-group">
                         <label for="gallery">Additional Images (Gallery)</label>
                         @if($product->gallery && count($product->gallery) > 0)
-                            <div style="display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap;">
+                            <div style="display: flex; gap: 10px; margin-bottom: 10px; flex-wrap: wrap;">
                                 @foreach($product->gallery as $img)
-                                    <img src="{{ asset('uploads/' . $img) }}"
-                                        style="width:60px; height:60px; object-fit:cover; border-radius:4px; border:1px solid var(--border-color);">
+                                    <label style="display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; background: rgba(255,255,255,0.03); padding: 4px; border-radius: 6px; border: 1px solid var(--border-color);">
+                                        <img src="{{ asset('uploads/' . $img) }}"
+                                            style="width:64px; height:64px; object-fit:cover; border-radius:4px; display:block;">
+                                        <span style="font-size: 0.7rem; color: #fca5a5; display: flex; align-items: center; gap: 3px;">
+                                            <input type="checkbox" name="remove_gallery[]" value="{{ $img }}" style="accent-color: #ef4444;">
+                                            Remove
+                                        </span>
+                                    </label>
                                 @endforeach
                             </div>
                         @endif
-                        <input type="file" id="gallery" name="gallery[]" class="form-control" accept="image/*" multiple>
-                        <small style="color:var(--text-muted); display:block; margin-top:4px;">Upload multiple images to
-                            append to the gallery.</small>
+                        <div id="galleryPreviewWrap" style="display: none; gap: 8px; margin-bottom: 8px; flex-wrap: wrap;"></div>
+                        <input type="file" id="gallery" name="gallery[]" class="form-control" accept="image/*" multiple onchange="previewGalleryImages(this)">
+                        <small style="color:var(--text-muted); display:block; margin-top:4px;">Upload multiple images (max 10MB each) to append to the gallery. Check "Remove" above to delete existing ones.</small>
+                        @error('gallery') <div class="form-error">{{ $message }}</div> @enderror
+                        @error('gallery.*') <div class="form-error">{{ $message }}</div> @enderror
                     </div>
                     <div class="form-group">
                         <label for="videos">Product Videos (MP4)</label>
                         @if($product->videos && count($product->videos) > 0)
-                            <div style="display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap;">
+                            <div style="display: flex; gap: 10px; margin-bottom: 10px; flex-wrap: wrap;">
                                 @foreach($product->videos as $vid)
-                                    <video src="{{ asset('uploads/' . $vid) }}"
-                                        style="width:100px; height:60px; object-fit:cover; border-radius:4px; border:1px solid var(--border-color);"
-                                        controls></video>
+                                    <label style="display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; background: rgba(255,255,255,0.03); padding: 4px; border-radius: 6px; border: 1px solid var(--border-color);">
+                                        <video src="{{ asset('uploads/' . $vid) }}"
+                                            style="width:100px; height:64px; object-fit:cover; border-radius:4px; display:block;"
+                                            controls></video>
+                                        <span style="font-size: 0.7rem; color: #fca5a5; display: flex; align-items: center; gap: 3px;">
+                                            <input type="checkbox" name="remove_videos[]" value="{{ $vid }}" style="accent-color: #ef4444;">
+                                            Remove
+                                        </span>
+                                    </label>
                                 @endforeach
                             </div>
                         @endif
                         <input type="file" id="videos" name="videos[]" class="form-control"
-                            accept="video/mp4,video/quicktime" multiple>
-                        <small style="color:var(--text-muted); display:block; margin-top:4px;">Upload MP4 files to append to
-                            videos.</small>
+                            accept="video/mp4,video/quicktime,video/webm" multiple>
+                        <small style="color:var(--text-muted); display:block; margin-top:4px;">Upload MP4/MOV/WEBM files (max 50MB each) to append to videos.</small>
+                        @error('videos') <div class="form-error">{{ $message }}</div> @enderror
+                        @error('videos.*') <div class="form-error">{{ $message }}</div> @enderror
                     </div>
                 </div>
 
@@ -587,6 +624,45 @@
                 btn.style.opacity = '1';
                 spinner.style.display = 'none';
             });
+        }
+
+        function previewMainImage(input) {
+            const wrap = document.getElementById('mainImagePreviewWrap');
+            const img = document.getElementById('mainImagePreview');
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    img.src = e.target.result;
+                    wrap.style.display = 'block';
+                };
+                reader.readAsDataURL(input.files[0]);
+            } else {
+                wrap.style.display = 'none';
+            }
+        }
+
+        function previewGalleryImages(input) {
+            const wrap = document.getElementById('galleryPreviewWrap');
+            wrap.innerHTML = '';
+            if (input.files && input.files.length > 0) {
+                wrap.style.display = 'flex';
+                Array.from(input.files).forEach(file => {
+                    const reader = new FileReader();
+                    reader.onload = function (e) {
+                        const img = document.createElement('img');
+                        img.src = e.target.result;
+                        img.style.width = '60px';
+                        img.style.height = '60px';
+                        img.style.objectFit = 'cover';
+                        img.style.borderRadius = '4px';
+                        img.style.border = '2px solid #10b981';
+                        wrap.appendChild(img);
+                    };
+                    reader.readAsDataURL(file);
+                });
+            } else {
+                wrap.style.display = 'none';
+            }
         }
 
         function escapeHtml(text) {

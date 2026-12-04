@@ -6,8 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\Category;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class ProductController extends Controller
 {
@@ -37,23 +40,63 @@ class ProductController extends Controller
         return view('admin.products.create', compact('categories'));
     }
 
-    public function store(Request $request)
+    /**
+     * Validation rules shared between product creation and update.
+     */
+    private function productValidationRules(bool $isUpdate = false): array
     {
-        $request->validate([
+        return [
             'name' => 'required|string|max:255',
             'category_id' => 'required|exists:categories,id',
             'fb_product_id' => 'nullable|string|max:50',
             'description' => 'nullable|string',
             'price' => 'required|numeric|min:0',
-            'sale_price' => 'nullable|numeric|min:0|lt:price',
+            'sale_price' => $isUpdate ? 'nullable|numeric|min:0' : 'nullable|numeric|min:0|lt:price',
             'delivery_charge' => 'nullable|numeric|min:0',
             'stock' => 'required|integer|min:0',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
-            'gallery.*' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
-            'videos.*' => 'nullable|mimes:mp4,mov,ogg,qt|max:20000',
+            'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp,avif|max:10240',
+            'gallery' => 'nullable|array',
+            'gallery.*' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp,avif|max:10240',
+            'videos' => 'nullable|array',
+            'videos.*' => 'nullable|mimes:mp4,mov,ogg,qt,webm|max:51200',
+            'remove_gallery' => 'nullable|array',
+            'remove_gallery.*' => 'string',
+            'remove_videos' => 'nullable|array',
+            'remove_videos.*' => 'string',
             'is_active' => 'boolean',
             'is_featured' => 'boolean',
-        ]);
+        ];
+    }
+
+    /**
+     * Store an uploaded media file on the public disk after verifying directory and write success.
+     */
+    private function storePublicUpload(UploadedFile $file, string $directory, string $errorKey): string
+    {
+        if (!$file->isValid()) {
+            throw ValidationException::withMessages([
+                $errorKey => $file->getErrorMessage() ?: 'The uploaded file failed to upload.',
+            ]);
+        }
+
+        $targetDir = Storage::disk('public')->path($directory);
+        if (!File::isDirectory($targetDir)) {
+            File::makeDirectory($targetDir, 0755, true);
+        }
+
+        $path = $file->store($directory, 'public');
+        if ($path === false || empty($path)) {
+            throw ValidationException::withMessages([
+                $errorKey => 'Failed to save the uploaded file to disk. Please check uploads directory permissions.',
+            ]);
+        }
+
+        return $path;
+    }
+
+    public function store(Request $request)
+    {
+        $request->validate($this->productValidationRules(false));
 
         $data = $request->only(['name', 'category_id', 'fb_product_id', 'description', 'price', 'sale_price', 'delivery_charge', 'stock']);
         $data['slug'] = Str::slug($request->name);
@@ -66,13 +109,13 @@ class ProductController extends Controller
         }
 
         if ($request->hasFile('image')) {
-            $data['image'] = $request->file('image')->store('products', 'public');
+            $data['image'] = $this->storePublicUpload($request->file('image'), 'products', 'image');
         }
 
         if ($request->hasFile('gallery')) {
             $galleryPaths = [];
             foreach ($request->file('gallery') as $file) {
-                $galleryPaths[] = $file->store('products/gallery', 'public');
+                $galleryPaths[] = $this->storePublicUpload($file, 'products/gallery', 'gallery');
             }
             $data['gallery'] = $galleryPaths;
         }
@@ -80,7 +123,7 @@ class ProductController extends Controller
         if ($request->hasFile('videos')) {
             $videoPaths = [];
             foreach ($request->file('videos') as $file) {
-                $videoPaths[] = $file->store('products/videos', 'public');
+                $videoPaths[] = $this->storePublicUpload($file, 'products/videos', 'videos');
             }
             $data['videos'] = $videoPaths;
         }
@@ -98,21 +141,7 @@ class ProductController extends Controller
 
     public function update(Request $request, Product $product)
     {
-        $request->validate([
-            'name' => 'required|string|max:255',
-            'category_id' => 'required|exists:categories,id',
-            'fb_product_id' => 'nullable|string|max:50',
-            'description' => 'nullable|string',
-            'price' => 'required|numeric|min:0',
-            'sale_price' => 'nullable|numeric|min:0',
-            'delivery_charge' => 'nullable|numeric|min:0',
-            'stock' => 'required|integer|min:0',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
-            'gallery.*' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
-            'videos.*' => 'nullable|mimes:mp4,mov,ogg,qt|max:20000',
-            'is_active' => 'boolean',
-            'is_featured' => 'boolean',
-        ]);
+        $request->validate($this->productValidationRules(true));
 
         $data = $request->only(['name', 'category_id', 'fb_product_id', 'description', 'price', 'sale_price', 'delivery_charge', 'stock']);
         $data['is_active'] = $request->has('is_active');
@@ -123,26 +152,49 @@ class ProductController extends Controller
         }
 
         if ($request->hasFile('image')) {
+            $newImagePath = $this->storePublicUpload($request->file('image'), 'products', 'image');
             if ($product->image) {
                 Storage::disk('public')->delete($product->image);
             }
-            $data['image'] = $request->file('image')->store('products', 'public');
+            $data['image'] = $newImagePath;
         }
 
-        if ($request->hasFile('gallery')) {
-            $galleryPaths = $product->gallery ?? [];
-            foreach ($request->file('gallery') as $file) {
-                $galleryPaths[] = $file->store('products/gallery', 'public');
+        $galleryPaths = $product->gallery ?? [];
+        $removeGallery = $request->input('remove_gallery', []);
+        if (!empty($removeGallery)) {
+            foreach ($removeGallery as $pathToRemove) {
+                if (in_array($pathToRemove, $galleryPaths, true)) {
+                    Storage::disk('public')->delete($pathToRemove);
+                }
             }
+            $galleryPaths = array_values(array_diff($galleryPaths, $removeGallery));
             $data['gallery'] = $galleryPaths;
         }
 
-        if ($request->hasFile('videos')) {
-            $videoPaths = $product->videos ?? [];
-            foreach ($request->file('videos') as $file) {
-                $videoPaths[] = $file->store('products/videos', 'public');
+        if ($request->hasFile('gallery')) {
+            foreach ($request->file('gallery') as $file) {
+                $galleryPaths[] = $this->storePublicUpload($file, 'products/gallery', 'gallery');
             }
+            $data['gallery'] = array_values($galleryPaths);
+        }
+
+        $videoPaths = $product->videos ?? [];
+        $removeVideos = $request->input('remove_videos', []);
+        if (!empty($removeVideos)) {
+            foreach ($removeVideos as $pathToRemove) {
+                if (in_array($pathToRemove, $videoPaths, true)) {
+                    Storage::disk('public')->delete($pathToRemove);
+                }
+            }
+            $videoPaths = array_values(array_diff($videoPaths, $removeVideos));
             $data['videos'] = $videoPaths;
+        }
+
+        if ($request->hasFile('videos')) {
+            foreach ($request->file('videos') as $file) {
+                $videoPaths[] = $this->storePublicUpload($file, 'products/videos', 'videos');
+            }
+            $data['videos'] = array_values($videoPaths);
         }
 
         $product->update($data);

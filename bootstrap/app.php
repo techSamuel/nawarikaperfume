@@ -23,5 +23,13 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        $exceptions->render(function (\Illuminate\Http\Exceptions\PostTooLargeException $e, \Illuminate\Http\Request $request) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Uploaded files exceed the server maximum upload size (' . ini_get('post_max_size') . ').',
+                ], 413);
+            }
+
+            return back()->with('error', 'Uploaded files are too large for the server limit (' . ini_get('post_max_size') . '). Please upload smaller images/videos.');
+        });
     })->create();

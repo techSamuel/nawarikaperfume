@@ -8,6 +8,17 @@
 @section('content')
     <div class="admin-card" style="max-width:800px;">
         <div class="admin-card-body">
+            @if($errors->any())
+                <div style="background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5; padding: 12px 16px; border-radius: 8px; margin-bottom: 20px; font-size: 0.88rem;">
+                    <strong>⚠️ Please fix the following errors:</strong>
+                    <ul style="margin: 6px 0 0 18px; padding: 0;">
+                        @foreach($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+
             <form action="{{ route('admin.products.store') }}" method="POST" enctype="multipart/form-data">
                 @csrf
                 <div class="form-row">
@@ -90,15 +101,17 @@
                         <label for="gallery">Additional Images (Gallery)</label>
                         <input type="file" id="gallery" name="gallery[]" class="form-control" accept="image/*" multiple>
                         <small style="color:var(--text-muted); display:block; margin-top:4px;">You can select multiple
-                            images.</small>
+                            images (max 10MB each).</small>
+                        @error('gallery') <div class="form-error">{{ $message }}</div> @enderror
                         @error('gallery.*') <div class="form-error">{{ $message }}</div> @enderror
                     </div>
                     <div class="form-group">
                         <label for="videos">Product Videos (MP4)</label>
                         <input type="file" id="videos" name="videos[]" class="form-control"
-                            accept="video/mp4,video/quicktime" multiple>
-                        <small style="color:var(--text-muted); display:block; margin-top:4px;">Upload MP4 or MOV
-                            files.</small>
+                            accept="video/mp4,video/quicktime,video/webm" multiple>
+                        <small style="color:var(--text-muted); display:block; margin-top:4px;">Upload MP4, MOV, or WEBM
+                            files (max 50MB each).</small>
+                        @error('videos') <div class="form-error">{{ $message }}</div> @enderror
                         @error('videos.*') <div class="form-error">{{ $message }}</div> @enderror
                     </div>
                 </div>

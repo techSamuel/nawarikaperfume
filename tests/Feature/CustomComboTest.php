@@ -95,7 +95,7 @@ class CustomComboTest extends TestCase
         // Add perfume WITH custom image and gender = male
         $perfumeImg = UploadedFile::fake()->image('sauvage.jpg', 400, 400);
         $this->actingAs($admin)->post(route('admin.custom-combos.perfumes.store'), [
-            'name' => 'Dior Sauvage',
+            'name' => 'Custom Sauvage Reserve',
             'gender' => 'male',
             'notes' => 'Bergamot, Ambroxan',
             'image' => $perfumeImg,
@@ -104,14 +104,14 @@ class CustomComboTest extends TestCase
 
         // Add multiple female perfumes WITHOUT images (falls back to default/variation image)
         $this->actingAs($admin)->post(route('admin.custom-combos.perfumes.store'), [
-            'name' => "Miss Dior\nCoco Mademoiselle",
+            'name' => "Custom Rose Velvet\nCustom Jasmine Silk",
             'gender' => 'female',
             'is_active' => '1',
         ])->assertRedirect(route('admin.custom-combos.index'));
 
-        $sauvage = ComboPerfume::where('name', 'Dior Sauvage')->first();
-        $missDior = ComboPerfume::where('name', 'Miss Dior')->first();
-        $coco = ComboPerfume::where('name', 'Coco Mademoiselle')->first();
+        $sauvage = ComboPerfume::where('name', 'Custom Sauvage Reserve')->first();
+        $missDior = ComboPerfume::where('name', 'Custom Rose Velvet')->first();
+        $coco = ComboPerfume::where('name', 'Custom Jasmine Silk')->first();
 
         $this->assertEquals('male', $sauvage->gender);
         $this->assertEquals('female', $missDior->gender);
@@ -120,6 +120,19 @@ class CustomComboTest extends TestCase
         $this->assertNull($missDior->image);
         $this->assertNull($coco->image);
         $this->assertStringContainsString($storedDefault, $missDior->getImageUrl($storedDefault));
+    }
+
+    public function test_seeded_perfume_collection_contains_30_perfumes_with_notes(): void
+    {
+        $this->assertEquals(30, ComboPerfume::count());
+        $this->assertEquals(14, ComboPerfume::where('gender', 'male')->count());
+        $this->assertEquals(4, ComboPerfume::where('gender', 'unisex')->count());
+        $this->assertEquals(12, ComboPerfume::where('gender', 'female')->count());
+        $this->assertEquals(0, ComboPerfume::whereNull('notes')->orWhere('notes', '')->count());
+        $this->assertDatabaseHas('combo_perfumes', ['name' => 'Bleu de Chanel', 'gender' => 'male']);
+        $this->assertDatabaseHas('combo_perfumes', ['name' => 'Lataffa Khamrah', 'gender' => 'unisex']);
+        $this->assertDatabaseHas('combo_perfumes', ['name' => 'Gucci Flora Gorgeous Gardenia', 'gender' => 'female']);
+        $this->assertDatabaseHas('combo_perfumes', ['name' => 'Vampire Blood', 'gender' => 'female']);
     }
 
     public function test_home_page_renders_custom_combo_feature_section_and_checkout_supports_combo(): void

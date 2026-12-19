@@ -26,7 +26,7 @@ class SinglePerfumeProductService
      * @return array{created: int, updated: int, with_images: int}
      */
     public function syncFromCustomCombo(
-        array $sizePrices = ['6ml' => 199.0, '15ml' => 349.0, '30ml' => 499.0],
+        array $sizePrices = ['5ml' => 149.0, '6ml' => 199.0, '15ml' => 349.0, '30ml' => 499.0],
         float $deliveryCharge = 70.0,
         int $defaultStock = 100,
         bool $overwriteImages = true
@@ -147,6 +147,7 @@ class SinglePerfumeProductService
 
         $sizeKey = strtolower(preg_replace('/\s+/', '', $displaySize));
         $bottleInfo = match ($sizeKey) {
+            '5ml' => 'ultra-compact 5ml mini pocket spray bottle — perfect for trying new scents, everyday pocket carry, or travel',
             '6ml' => 'compact 6ml pocket spray bottle — ideal for testing your favourite scent, daily pocket carry, or travel',
             '15ml' => 'handy 15ml everyday spray bottle — balanced size for office, university, and regular outings',
             '30ml' => 'generous 30ml signature spray bottle — designed for long-term daily wear and gifting',
@@ -154,6 +155,7 @@ class SinglePerfumeProductService
         };
 
         $approxSprays = match ($sizeKey) {
+            '5ml' => 'Approx. 65–80 sprays',
             '6ml' => 'Approx. 80–100 sprays',
             '15ml' => 'Approx. 200–250 sprays',
             '30ml' => 'Approx. 400–500 sprays',
@@ -204,7 +206,7 @@ class SinglePerfumeProductService
             "Spray gently on pulse points — wrists, neck, and behind the ears (or lightly on clothes from 6–8 inches away) for best projection and longevity.",
             "",
             "🎁 Want Multiple Scents?",
-            "Check out our Customise Perfume Combo page to mix and match your favourite 6ml, 15ml, or 30ml perfumes at a special combo price!",
+            "Check out our Customise Perfume Combo page to mix and match your favourite 5ml, 6ml, 15ml, or 30ml perfumes at a special combo price!",
         ]);
     }
 
@@ -224,6 +226,7 @@ class SinglePerfumeProductService
 
         $sizeKey = strtolower(preg_replace('/\s+/', '', $displaySize));
         $bottleInfoBn = match ($sizeKey) {
+            '5ml' => 'আল্ট্রা-কমপ্যাক্ট 5ml মিনি পকেট স্প্রে বোতল — নতুন ঘ্রাণ ট্রাই করা, পকেটে রাখা ও ট্রাভেলের জন্য দারুণ',
             '6ml' => 'কমপ্যাক্ট 6ml পকেট স্প্রে বোতল — পকেটে রাখা, ট্রাভেল ও পছন্দের ঘ্রাণ ট্রাই করার জন্য আদর্শ',
             '15ml' => 'সহজে বহনযোগ্য 15ml স্প্রে বোতল — অফিস, ইউনিভার্সিটি ও প্রতিদিনের ব্যবহারের জন্য দারুণ',
             '30ml' => 'প্রিমিয়াম 30ml সিগনেচার স্প্রে বোতল — দীর্ঘদিনের ব্যবহার ও উপহারের জন্য সেরা',

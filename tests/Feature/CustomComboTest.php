@@ -432,38 +432,49 @@ class CustomComboTest extends TestCase
             ->assertDontSee('btn-custom-combo-cta', false);
     }
 
-    public function test_migration_creates_all_90_single_perfume_products_with_prices_and_delivery(): void
+    public function test_migration_creates_all_120_single_perfume_products_with_prices_and_delivery(): void
     {
-        $this->assertEquals(90, Product::count());
+        $this->assertEquals(120, Product::count());
 
+        $bleu5 = Product::where('slug', 'bleu-de-chanel-5ml')->first();
         $bleu6 = Product::where('slug', 'bleu-de-chanel-6ml')->first();
         $bleu15 = Product::where('slug', 'bleu-de-chanel-15ml')->first();
         $bleu30 = Product::where('slug', 'bleu-de-chanel-30ml')->first();
 
+        $this->assertNotNull($bleu5);
         $this->assertNotNull($bleu6);
         $this->assertNotNull($bleu15);
         $this->assertNotNull($bleu30);
 
+        $this->assertEquals(149.0, (float) $bleu5->price);
         $this->assertEquals(199.0, (float) $bleu6->price);
         $this->assertEquals(349.0, (float) $bleu15->price);
         $this->assertEquals(499.0, (float) $bleu30->price);
+        $this->assertEquals(70.0, (float) $bleu5->delivery_charge);
         $this->assertEquals(70.0, (float) $bleu6->delivery_charge);
         $this->assertEquals(70.0, (float) $bleu15->delivery_charge);
         $this->assertEquals(70.0, (float) $bleu30->delivery_charge);
 
         // Duplicate perfume names across genders are disambiguated
+        $this->assertDatabaseHas('products', ['slug' => 'vampire-blood-unisex-5ml', 'price' => 149]);
         $this->assertDatabaseHas('products', ['slug' => 'vampire-blood-unisex-6ml', 'price' => 199]);
         $this->assertDatabaseHas('products', ['slug' => 'vampire-blood-female-6ml', 'price' => 199]);
 
         // Verify each bottle size is assigned to its own size category
+        $this->assertEquals('5ml', $bleu5->category->slug);
         $this->assertEquals('6ml', $bleu6->category->slug);
         $this->assertEquals('15ml', $bleu15->category->slug);
         $this->assertEquals('30ml', $bleu30->category->slug);
+        $this->assertEquals(30, Product::whereHas('category', fn ($q) => $q->where('slug', '5ml'))->count());
         $this->assertEquals(30, Product::whereHas('category', fn ($q) => $q->where('slug', '6ml'))->count());
         $this->assertEquals(30, Product::whereHas('category', fn ($q) => $q->where('slug', '15ml'))->count());
         $this->assertEquals(30, Product::whereHas('category', fn ($q) => $q->where('slug', '30ml'))->count());
 
         // Verify detailed English and Bangla descriptions are populated
+        $this->assertStringContainsString('Fragrance Notes:', $bleu5->description);
+        $this->assertStringContainsString('65–80 sprays', $bleu5->description);
+        $this->assertStringContainsString('৳149', $bleu5->description);
+        $this->assertStringContainsString('ফ্র্যাগ্রান্স নোটস:', $bleu5->description_bn);
         $this->assertStringContainsString('Fragrance Notes:', $bleu6->description);
         $this->assertStringContainsString('Key Highlights:', $bleu6->description);
         $this->assertStringContainsString('Product Specifications:', $bleu6->description);
@@ -517,6 +528,7 @@ class CustomComboTest extends TestCase
 
         // Also test the explicit Sync Single Products button endpoint with custom prices
         $this->actingAs($admin)->post(route('admin.custom-combos.sync-single-products'), [
+            'price_5ml' => 149,
             'price_6ml' => 199,
             'price_15ml' => 349,
             'price_30ml' => 499,

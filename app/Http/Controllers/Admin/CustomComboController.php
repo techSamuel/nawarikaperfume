@@ -166,6 +166,7 @@ class CustomComboController extends Controller
     public function syncSingleProducts(Request $request, SinglePerfumeProductService $singleService)
     {
         $request->validate([
+            'price_5ml' => 'nullable|numeric|min:0',
             'price_6ml' => 'required|numeric|min:0',
             'price_15ml' => 'required|numeric|min:0',
             'price_30ml' => 'required|numeric|min:0',
@@ -175,6 +176,7 @@ class CustomComboController extends Controller
 
         $stats = $singleService->syncFromCustomCombo(
             [
+                '5ml' => (float) $request->input('price_5ml', 149),
                 '6ml' => (float) $request->input('price_6ml', 199),
                 '15ml' => (float) $request->input('price_15ml', 349),
                 '30ml' => (float) $request->input('price_30ml', 499),

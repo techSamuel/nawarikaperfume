@@ -380,11 +380,15 @@
                     <div>
                         <strong style="font-size: 0.92rem; color: #6ee7b7;">🛍️ Create / Sync Single Perfume Products (From Perfumes & Bottle Stickers)</strong>
                         <p style="margin: 2px 0 0; font-size: 0.78rem; color: var(--text-muted);">
-                            Creates/updates individual 6ml, 15ml, and 30ml store products for every perfume below using its bottle+sticker mockup (or perfume/default image).
+                            Creates/updates individual 5ml, 6ml, 15ml, and 30ml store products (each in its matching size category) using its bottle+sticker mockup.
                         </p>
                     </div>
                 </div>
-                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; align-items: end;">
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; align-items: end;">
+                    <div>
+                        <label style="display:block; font-size: 0.74rem; margin-bottom: 3px;">5ml Price (৳)</label>
+                        <input type="number" name="price_5ml" value="149" step="0.01" min="0" class="form-control" style="padding: 6px 8px; font-size: 0.85rem;" required>
+                    </div>
                     <div>
                         <label style="display:block; font-size: 0.74rem; margin-bottom: 3px;">6ml Price (৳)</label>
                         <input type="number" name="price_6ml" value="199" step="0.01" min="0" class="form-control" style="padding: 6px 8px; font-size: 0.85rem;" required>

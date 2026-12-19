@@ -313,11 +313,11 @@
                     <button type="button" class="cyber-tab-btn active" onclick="switchCyberTab('desc', this)">
                         Description
                     </button>
-                    <button type="button" class="cyber-tab-btn" onclick="switchCyberTab('reviews', this)">
-                        Reviews ({{ $product->reviews ? $product->reviews->count() : 0 }})
-                    </button>
                     <button type="button" class="cyber-tab-btn" onclick="switchCyberTab('screenshots', this)">
                         Screenshot Reviews ({{ $screenshotReviews->count() }})
+                    </button>
+                    <button type="button" class="cyber-tab-btn" onclick="switchCyberTab('reviews', this)">
+                        Reviews ({{ $product->reviews ? $product->reviews->count() : 0 }})
                     </button>
                     <button type="button" class="cyber-tab-btn" onclick="switchCyberTab('specs', this)">
                         Specifications

@@ -31,10 +31,16 @@ class SinglePerfumeProductService
         int $defaultStock = 100,
         bool $overwriteImages = true
     ): array {
-        $category = $this->resolvePerfumeCategory();
         $variations = ComboBottleVariation::all()->keyBy(fn($v) => strtolower(trim($v->name)));
         $perfumes = ComboPerfume::with('stickers')->orderBy('sort_order')->orderBy('id')->get();
         $defaultFallbackPath = Setting::get('custom_combo_default_perfume_image');
+
+        $sizeCategories = [];
+        foreach ($sizePrices as $sizeKey => $price) {
+            $variation = $variations->get(strtolower(trim($sizeKey)));
+            $displaySize = $variation ? $variation->name : $sizeKey;
+            $sizeCategories[$sizeKey] = $this->resolveCategoryForSize($displaySize);
+        }
 
         $nameCounts = [];
         foreach ($perfumes as $perfume) {
@@ -57,6 +63,7 @@ class SinglePerfumeProductService
             foreach ($sizePrices as $sizeKey => $price) {
                 $variation = $variations->get(strtolower(trim($sizeKey)));
                 $displaySize = $variation ? $variation->name : $sizeKey;
+                $sizeCategory = $sizeCategories[$sizeKey];
                 $productName = $baseTitle . ' ' . $displaySize;
                 $targetSlug = Str::slug($productName);
 
@@ -82,6 +89,7 @@ class SinglePerfumeProductService
 
                 if ($existing) {
                     $updateData = [
+                        'category_id' => $sizeCategory->id,
                         'price' => (float) $price,
                         'delivery_charge' => $deliveryCharge,
                     ];
@@ -103,7 +111,7 @@ class SinglePerfumeProductService
                     $updated++;
                 } else {
                     Product::create([
-                        'category_id' => $category->id,
+                        'category_id' => $sizeCategory->id,
                         'name' => $productName,
                         'slug' => $this->ensureUniqueSlug($targetSlug),
                         'description' => $description,
@@ -127,20 +135,44 @@ class SinglePerfumeProductService
         ];
     }
 
-    private function resolvePerfumeCategory(): Category
+    private function resolveCategoryForSize(string $displaySize): Category
     {
-        $category = Category::where('slug', 'perfume')->first()
-            ?? Category::where('slug', 'single-perfumes')->first()
-            ?? Category::active()->first();
+        $trimmed = trim($displaySize);
+        $targetSlug = Str::slug($trimmed);
+        $compact = strtolower(preg_replace('/\s+/', '', $trimmed));
 
-        if ($category) {
-            return $category;
+        $categories = Category::orderBy('id')->get();
+
+        // 1. Exact slug or compact name match (e.g. "15ml", "15 ml", slug "15ml")
+        foreach ($categories as $cat) {
+            $catSlug = strtolower(trim($cat->slug));
+            $catCompact = strtolower(preg_replace('/\s+/', '', $cat->name));
+            if ($catSlug === $targetSlug || $catCompact === $compact) {
+                if (!$cat->is_active) {
+                    $cat->update(['is_active' => true]);
+                }
+                return $cat;
+            }
         }
 
+        // 2. Token match inside category name (e.g. "15ml Perfume", "Single 15 ml")
+        if (preg_match('/^(\d+)\s*([a-z]+)$/i', $trimmed, $m)) {
+            $pattern = '/(?<!\d)' . preg_quote($m[1], '/') . '\s*' . preg_quote($m[2], '/') . '(?![a-z0-9])/i';
+            foreach ($categories as $cat) {
+                if (preg_match($pattern, $cat->name)) {
+                    if (!$cat->is_active) {
+                        $cat->update(['is_active' => true]);
+                    }
+                    return $cat;
+                }
+            }
+        }
+
+        // 3. Create the size category if not present
         return Category::create([
-            'name' => 'Perfume',
-            'name_bn' => 'পারফিউম',
-            'slug' => 'perfume',
+            'name' => $trimmed,
+            'name_bn' => $trimmed,
+            'slug' => $targetSlug !== '' ? $targetSlug : strtolower(Str::random(6)),
             'is_active' => true,
         ]);
     }

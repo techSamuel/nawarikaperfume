@@ -454,6 +454,14 @@ class CustomComboTest extends TestCase
         // Duplicate perfume names across genders are disambiguated
         $this->assertDatabaseHas('products', ['slug' => 'vampire-blood-unisex-6ml', 'price' => 199]);
         $this->assertDatabaseHas('products', ['slug' => 'vampire-blood-female-6ml', 'price' => 199]);
+
+        // Verify each bottle size is assigned to its own size category
+        $this->assertEquals('6ml', $bleu6->category->slug);
+        $this->assertEquals('15ml', $bleu15->category->slug);
+        $this->assertEquals('30ml', $bleu30->category->slug);
+        $this->assertEquals(30, Product::whereHas('category', fn ($q) => $q->where('slug', '6ml'))->count());
+        $this->assertEquals(30, Product::whereHas('category', fn ($q) => $q->where('slug', '15ml'))->count());
+        $this->assertEquals(30, Product::whereHas('category', fn ($q) => $q->where('slug', '30ml'))->count());
     }
 
     public function test_sync_single_products_and_sticker_updates_use_bottle_sticker_images(): void

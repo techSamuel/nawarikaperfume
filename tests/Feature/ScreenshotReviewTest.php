@@ -129,6 +129,15 @@ class ScreenshotReviewTest extends TestCase
             $response->assertSee('review-screenshots/active1.jpg');
             $response->assertSee('review-screenshots/active2.jpg');
             $response->assertDontSee('review-screenshots/hidden.jpg');
+            $response->assertSee('css/app.css?v=');
         }
+    }
+
+    public function test_clear_cache_url_clears_application_caches(): void
+    {
+        $response = $this->get('/clear-cache');
+
+        $response->assertStatus(200);
+        $response->assertSee('All caches cleared successfully!');
     }
 }

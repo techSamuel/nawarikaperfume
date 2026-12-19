@@ -71,6 +71,26 @@ Route::get('/run-setup', function () {
     }
 });
 
+Route::get('/clear-cache', function () {
+    try {
+        \Illuminate\Support\Facades\Artisan::call('optimize:clear');
+        $optimizeOutput = \Illuminate\Support\Facades\Artisan::output();
+        \Illuminate\Support\Facades\Artisan::call('view:clear');
+        \Illuminate\Support\Facades\Artisan::call('cache:clear');
+        \Illuminate\Support\Facades\Artisan::call('config:clear');
+        \Illuminate\Support\Facades\Artisan::call('route:clear');
+        \Illuminate\Support\Facades\Cache::forget('site_settings');
+
+        return response(
+            'All caches cleared successfully! (config, cache, views, routes, site_settings)<br><pre>' . e($optimizeOutput) . '</pre>',
+            200,
+            ['Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0']
+        );
+    } catch (\Exception $e) {
+        return response('Error: ' . e($e->getMessage()), 500);
+    }
+});
+
 // Cart Routes
 Route::get('/cart', [CartController::class, 'index'])->name('cart.index');
 Route::post('/cart/add/{id}', [CartController::class, 'add'])->name('cart.add');

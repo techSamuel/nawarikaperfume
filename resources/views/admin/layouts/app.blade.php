@@ -7,8 +7,8 @@
     @if(isset($settings['web_icon']) && $settings['web_icon'])
         <link rel="icon" href="{{ asset('uploads/' . $settings['web_icon']) }}">
     @endif
-    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/admin.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ file_exists(public_path('css/app.css')) ? filemtime(public_path('css/app.css')) : time() }}">
+    <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v={{ file_exists(public_path('css/admin.css')) ? filemtime(public_path('css/admin.css')) : time() }}">
 </head>
 <body>
     <div class="admin-wrapper">

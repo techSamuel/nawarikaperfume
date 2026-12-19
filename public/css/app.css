@@ -3859,7 +3859,7 @@ tbody tr:hover {
 /* ── SCREENSHOT REVIEWS GRID & LIGHTBOX COUNTER ── */
 .cyber-screenshots-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
     gap: 10px;
     width: 100%;
 }
@@ -3907,10 +3907,10 @@ tbody tr:hover {
 
 .cyber-screenshot-zoom-hint {
     position: absolute;
-    bottom: 5px;
-    right: 5px;
-    width: 22px;
-    height: 22px;
+    bottom: 4px;
+    right: 4px;
+    width: 20px;
+    height: 20px;
     border-radius: 50%;
     background: rgba(10, 14, 22, 0.72);
     border: 1px solid rgba(255, 255, 255, 0.28);
@@ -3923,8 +3923,8 @@ tbody tr:hover {
 }
 
 .cyber-screenshot-zoom-hint svg {
-    width: 11px;
-    height: 11px;
+    width: 10px;
+    height: 10px;
 }
 
 .cyber-screenshot-card:hover .cyber-screenshot-zoom-hint {
@@ -3933,8 +3933,8 @@ tbody tr:hover {
 }
 
 .cyber-screenshot-caption {
-    padding: 4px 6px;
-    font-size: 0.68rem;
+    padding: 3px 5px;
+    font-size: 0.65rem;
     font-weight: 600;
     color: var(--text-secondary);
     border-top: 1px solid var(--border-color);
@@ -3969,14 +3969,14 @@ tbody tr:hover {
 
 @media (max-width: 1024px) {
     .cyber-screenshots-grid {
-        grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
         gap: 8px;
     }
 }
 
 @media (max-width: 640px) {
     .cyber-screenshots-grid {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
         gap: 8px;
     }
 
@@ -3990,7 +3990,7 @@ tbody tr:hover {
 
 @media (max-width: 380px) {
     .cyber-screenshots-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 6px;
     }
 }

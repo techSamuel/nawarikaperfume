@@ -5,7 +5,10 @@ namespace Tests\Feature;
 use App\Models\ComboBottleVariation;
 use App\Models\ComboPack;
 use App\Models\ComboPerfume;
+use App\Models\ComboPerfumeSticker;
+use App\Models\Category;
 use App\Models\Order;
+use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -221,5 +224,172 @@ class CustomComboTest extends TestCase
         $this->assertCount(1, $order->items);
         $this->assertNull($order->items[0]->product_id);
         $this->assertEquals('4 Pcs 15ml Signature Pack (Oud Wood (x2), Amber Night (x2))', $order->items[0]->product_name);
+    }
+
+    private function makeFakeBottleWithBlackLabel(string $filename = 'bottle.png'): UploadedFile
+    {
+        $w = 300;
+        $h = 400;
+        $img = imagecreatetruecolor($w, $h);
+        $white = imagecolorallocate($img, 255, 255, 255);
+        $black = imagecolorallocate($img, 10, 10, 10);
+        imagefilledrectangle($img, 0, 0, $w, $h, $white);
+        // Black cap near top (should be skipped by lower-body label detector)
+        imagefilledrectangle($img, 100, 35, 200, 115, $black);
+        // Black label area on bottle body (x=75..225 [25%..75%], y=180..340 [45%..85%])
+        imagefilledrectangle($img, 75, 180, 225, 340, $black);
+
+        $tmp = sys_get_temp_dir() . DIRECTORY_SEPARATOR . uniqid('bottle_', true) . '.png';
+        imagepng($img, $tmp);
+        imagedestroy($img);
+
+        return new UploadedFile($tmp, $filename, 'image/png', null, true);
+    }
+
+    private function makeColoredSticker(int $r, int $g, int $b, string $filename = 'sticker.png', int $w = 240, int $h = 300): UploadedFile
+    {
+        $img = imagecreatetruecolor($w, $h);
+        $color = imagecolorallocate($img, $r, $g, $b);
+        imagefilledrectangle($img, 0, 0, $w, $h, $color);
+
+        $tmp = sys_get_temp_dir() . DIRECTORY_SEPARATOR . uniqid('sticker_', true) . '.png';
+        imagepng($img, $tmp);
+        imagedestroy($img);
+
+        return new UploadedFile($tmp, $filename, 'image/png', null, true);
+    }
+
+    public function test_auto_detects_black_label_and_composites_separate_stickers_per_variation(): void
+    {
+        Storage::fake('public');
+        $admin = $this->createAdmin();
+
+        $var6 = ComboBottleVariation::where('name', '6ml')->firstOrFail();
+        $var15 = ComboBottleVariation::where('name', '15ml')->firstOrFail();
+
+        // Upload 6ml & 15ml base bottles with black label boxes
+        $this->actingAs($admin)->put(route('admin.custom-combos.variations.update', $var6), [
+            'name' => '6ml',
+            'image' => $this->makeFakeBottleWithBlackLabel('6ml-bottle.png'),
+            'auto_detect' => '1',
+            'is_active' => '1',
+        ])->assertRedirect(route('admin.custom-combos.index'));
+
+        $this->actingAs($admin)->put(route('admin.custom-combos.variations.update', $var15), [
+            'name' => '15ml',
+            'image' => $this->makeFakeBottleWithBlackLabel('15ml-bottle.png'),
+            'auto_detect' => '1',
+            'is_active' => '1',
+        ])->assertRedirect(route('admin.custom-combos.index'));
+
+        $var6->refresh();
+        $var15->refresh();
+
+        $this->assertNotNull($var6->label_x);
+        $this->assertEqualsWithDelta(25.0, (float) $var6->label_x, 3.0);
+        $this->assertEqualsWithDelta(45.0, (float) $var6->label_y, 3.0);
+        $this->assertEqualsWithDelta(50.0, (float) $var6->label_w, 4.0);
+        $this->assertEqualsWithDelta(40.0, (float) $var6->label_h, 4.0);
+
+        // Attach separate red (6ml) and wide landscape blue (15ml) stickers to a perfume
+        $perfume = ComboPerfume::firstOrFail();
+        $this->actingAs($admin)->put(route('admin.custom-combos.perfumes.update', $perfume), [
+            'name' => $perfume->name,
+            'gender' => $perfume->gender,
+            'is_active' => '1',
+            'variation_stickers' => [
+                $var6->id => $this->makeColoredSticker(220, 30, 30, '6ml-sticker.png', 200, 300),
+                $var15->id => $this->makeColoredSticker(30, 80, 230, '15ml-sticker.png', 600, 260),
+            ],
+        ])->assertRedirect(route('admin.custom-combos.index'));
+
+        $sticker6 = ComboPerfumeSticker::where('combo_perfume_id', $perfume->id)
+            ->where('combo_bottle_variation_id', $var6->id)
+            ->first();
+        $sticker15 = ComboPerfumeSticker::where('combo_perfume_id', $perfume->id)
+            ->where('combo_bottle_variation_id', $var15->id)
+            ->first();
+
+        $this->assertNotNull($sticker6?->generated_image);
+        $this->assertNotNull($sticker15?->generated_image);
+        Storage::disk('public')->assertExists($sticker6->generated_image);
+        Storage::disk('public')->assertExists($sticker15->generated_image);
+
+        // Verify the sticker pixel actually replaced the black label center on the generated 6ml bottle
+        $genAbs = Storage::disk('public')->path($sticker6->generated_image);
+        $genImg = imagecreatefromstring(file_get_contents($genAbs));
+        $centerRgb = imagecolorat($genImg, 150, 260);
+        $r = ($centerRgb >> 16) & 0xFF;
+        $g = ($centerRgb >> 8) & 0xFF;
+        $b = $centerRgb & 0xFF;
+        imagedestroy($genImg);
+        $this->assertGreaterThan(180, $r);
+        $this->assertLessThan(70, $g);
+        $this->assertLessThan(70, $b);
+
+        // Home page renders generated_image mockups in custom combo section
+        $this->get(route('home'))
+            ->assertStatus(200)
+            ->assertSee($sticker6->generated_image);
+
+        // Updating variation coordinates regenerates existing bottle mockup with a new file
+        $oldGenerated6 = $sticker6->generated_image;
+        $this->actingAs($admin)->put(route('admin.custom-combos.variations.update', $var6), [
+            'name' => '6ml',
+            'label_x' => 26,
+            'label_y' => 46,
+            'label_w' => 48,
+            'label_h' => 38,
+            'is_active' => '1',
+        ])->assertRedirect(route('admin.custom-combos.index'));
+
+        $sticker6->refresh();
+        $this->assertNotEquals($oldGenerated6, $sticker6->generated_image);
+        Storage::disk('public')->assertMissing($oldGenerated6);
+        Storage::disk('public')->assertExists($sticker6->generated_image);
+    }
+
+    public function test_regular_product_bottle_mockup_is_off_by_default_and_works_when_enabled(): void
+    {
+        Storage::fake('public');
+        $admin = $this->createAdmin();
+        $category = Category::create([
+            'name' => 'Single Bottles',
+            'slug' => 'single-bottles',
+            'is_active' => true,
+        ]);
+
+        // Off by default: create page does not render the Bottle + Sticker Auto-Generator box
+        $this->assertEquals('0', Setting::get('regular_product_bottle_mockup_enabled', '0'));
+        $this->actingAs($admin)->get(route('admin.products.create'))
+            ->assertStatus(200)
+            ->assertDontSee('Bottle + Sticker Auto-Generator');
+
+        // Enable regular product bottle mockup via Custom Combos settings
+        $this->actingAs($admin)->post(route('admin.custom-combos.settings'), [
+            'custom_combo_enabled' => '1',
+            'regular_product_bottle_mockup_enabled' => '1',
+        ])->assertRedirect(route('admin.custom-combos.index'));
+
+        $this->assertEquals('1', Setting::get('regular_product_bottle_mockup_enabled'));
+        $this->actingAs($admin)->get(route('admin.products.create'))
+            ->assertStatus(200)
+            ->assertSee('Bottle + Sticker Auto-Generator');
+
+        // Create a regular product using a custom base bottle + sticker (no separate main image upload)
+        $this->actingAs($admin)->post(route('admin.products.store'), [
+            'name' => 'Sauvage Regular 30ml',
+            'category_id' => $category->id,
+            'price' => 650,
+            'stock' => 25,
+            'is_active' => '1',
+            'mockup_base_bottle' => $this->makeFakeBottleWithBlackLabel('reg-bottle.png'),
+            'mockup_sticker_image' => $this->makeColoredSticker(20, 160, 80, 'reg-sticker.png'),
+        ])->assertRedirect(route('admin.products.index'));
+
+        $product = Product::where('name', 'Sauvage Regular 30ml')->first();
+        $this->assertNotNull($product);
+        $this->assertNotEmpty($product->image);
+        Storage::disk('public')->assertExists($product->image);
     }
 }

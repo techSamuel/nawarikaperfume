@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\ComboBottleVariation;
 use App\Models\ComboPack;
 use App\Models\ComboPerfume;
+use App\Models\ComboPerfumeSticker;
 use App\Models\Setting;
+use App\Services\BottleMockupService;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
@@ -16,17 +18,21 @@ use Illuminate\Validation\ValidationException;
 
 class CustomComboController extends Controller
 {
-    public function index()
+    public function __construct(private BottleMockupService $mockupService)
     {
-        $variations = ComboBottleVariation::ordered()->get();
-        $packs = ComboPack::ordered()->get();
-        $perfumes = ComboPerfume::ordered()->get();
-        $settings = Setting::pluck('value', 'key')->toArray();
-
-        return view('admin.custom-combos.index', compact('variations', 'packs', 'perfumes', 'settings'));
     }
 
-    private function storePublicImage(UploadedFile $file, string $directory, string $errorKey): string
+    public function index()
+    {
+        $packs = ComboPack::orderBy('sort_order')->orderBy('id')->get();
+        $perfumes = ComboPerfume::with('stickers')->orderBy('sort_order')->orderBy('id')->get();
+        $variations = ComboBottleVariation::orderBy('sort_order')->orderBy('id')->get();
+        $settings = Setting::pluck('value', 'key')->toArray();
+
+        return view('admin.custom-combos.index', compact('packs', 'perfumes', 'variations', 'settings'));
+    }
+
+    private function storePublicImage(UploadedFile $file, string $directory, string $errorKey = 'image'): string
     {
         if (!$file->isValid()) {
             throw ValidationException::withMessages([
@@ -49,6 +55,100 @@ class CustomComboController extends Controller
         return $path;
     }
 
+    private function syncPerfumeStickers(Request $request, ComboPerfume $perfume): void
+    {
+        $removeIds = array_map('intval', (array) $request->input('remove_variation_stickers', []));
+        if (!empty($removeIds)) {
+            $toRemove = ComboPerfumeSticker::where('combo_perfume_id', $perfume->id)
+                ->whereIn('combo_bottle_variation_id', $removeIds)
+                ->get();
+
+            foreach ($toRemove as $sticker) {
+                if ($sticker->sticker_image) {
+                    Storage::disk('public')->delete($sticker->sticker_image);
+                }
+                if ($sticker->generated_image) {
+                    Storage::disk('public')->delete($sticker->generated_image);
+                }
+                $sticker->delete();
+            }
+        }
+
+        $uploadedStickers = $request->file('variation_stickers', []);
+        if (!is_array($uploadedStickers) || empty($uploadedStickers)) {
+            return;
+        }
+
+        foreach ($uploadedStickers as $variationId => $file) {
+            if (!$file instanceof UploadedFile) {
+                continue;
+            }
+
+            $variation = ComboBottleVariation::find((int) $variationId);
+            if (!$variation) {
+                continue;
+            }
+
+            $stickerPath = $this->storePublicImage($file, 'combos/stickers', "variation_stickers.{$variationId}");
+
+            $sticker = ComboPerfumeSticker::firstOrNew([
+                'combo_perfume_id' => $perfume->id,
+                'combo_bottle_variation_id' => $variation->id,
+            ]);
+
+            if ($sticker->sticker_image) {
+                Storage::disk('public')->delete($sticker->sticker_image);
+            }
+            if ($sticker->generated_image) {
+                Storage::disk('public')->delete($sticker->generated_image);
+            }
+
+            $sticker->sticker_image = $stickerPath;
+            $sticker->generated_image = null;
+
+            if ($variation->image) {
+                $generatedPath = $this->mockupService->compositeAndStore(
+                    $variation->image,
+                    $stickerPath,
+                    'combos/generated',
+                    $variation->getLabelBox()
+                );
+                if ($generatedPath) {
+                    $sticker->generated_image = $generatedPath;
+                }
+            }
+
+            $sticker->save();
+        }
+    }
+
+    private function regenerateStickersForVariation(ComboBottleVariation $variation): void
+    {
+        $stickers = ComboPerfumeSticker::where('combo_bottle_variation_id', $variation->id)->get();
+        $box = $variation->getLabelBox();
+
+        foreach ($stickers as $sticker) {
+            if ($sticker->generated_image) {
+                Storage::disk('public')->delete($sticker->generated_image);
+                $sticker->generated_image = null;
+            }
+
+            if ($variation->image && $sticker->sticker_image) {
+                $generatedPath = $this->mockupService->compositeAndStore(
+                    $variation->image,
+                    $sticker->sticker_image,
+                    'combos/generated',
+                    $box
+                );
+                if ($generatedPath) {
+                    $sticker->generated_image = $generatedPath;
+                }
+            }
+
+            $sticker->save();
+        }
+    }
+
     public function updateSettings(Request $request)
     {
         $request->validate([
@@ -60,6 +160,11 @@ class CustomComboController extends Controller
         Setting::updateOrCreate(
             ['key' => 'custom_combo_enabled'],
             ['value' => $request->has('custom_combo_enabled') && $request->input('custom_combo_enabled') == '1' ? '1' : '0']
+        );
+
+        Setting::updateOrCreate(
+            ['key' => 'regular_product_bottle_mockup_enabled'],
+            ['value' => $request->has('regular_product_bottle_mockup_enabled') && $request->input('regular_product_bottle_mockup_enabled') == '1' ? '1' : '0']
         );
 
         Setting::updateOrCreate(
@@ -192,6 +297,7 @@ class CustomComboController extends Controller
             'gender' => 'nullable|in:male,female,unisex',
             'notes' => 'nullable|string|max:255',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp,avif|max:10240',
+            'variation_stickers.*' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp,avif|max:10240',
         ]);
 
         $rawName = trim($request->input('name'));
@@ -200,8 +306,6 @@ class CustomComboController extends Controller
         $isActive = $request->has('is_active');
         $nextOrder = (ComboPerfume::max('sort_order') ?? 0) + 1;
 
-        // Support adding multiple perfume names (one per line) when no single custom image is attached,
-        // or a single perfume with optional custom image.
         $lines = preg_split('/\r\n|\r|\n/', $rawName);
         $names = array_values(array_filter(array_map('trim', $lines), fn($n) => $n !== ''));
 
@@ -211,8 +315,9 @@ class CustomComboController extends Controller
         }
 
         $createdCount = 0;
+        $firstPerfume = null;
         foreach ($names as $index => $perfumeName) {
-            ComboPerfume::create([
+            $perfume = ComboPerfume::create([
                 'name' => mb_substr($perfumeName, 0, 255),
                 'gender' => $gender,
                 'notes' => $notes,
@@ -220,12 +325,17 @@ class CustomComboController extends Controller
                 'sort_order' => $nextOrder++,
                 'is_active' => $isActive,
             ]);
+            if ($index === 0) {
+                $firstPerfume = $perfume;
+            }
             $createdCount++;
         }
 
-        return redirect()
-            ->route('admin.custom-combos.index')
-            ->with('success', $createdCount . ' perfume option(s) added to Custom Combo.');
+        if ($firstPerfume) {
+            $this->syncPerfumeStickers($request, $firstPerfume);
+        }
+
+        return redirect()->route('admin.custom-combos.index')->with('success', $createdCount . ' perfume option(s) added.');
     }
 
     public function updatePerfume(Request $request, ComboPerfume $comboPerfume)
@@ -236,6 +346,7 @@ class CustomComboController extends Controller
             'notes' => 'nullable|string|max:255',
             'sort_order' => 'nullable|integer|min:0',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp,avif|max:10240',
+            'variation_stickers.*' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp,avif|max:10240',
         ]);
 
         $data = [
@@ -260,6 +371,7 @@ class CustomComboController extends Controller
         }
 
         $comboPerfume->update($data);
+        $this->syncPerfumeStickers($request, $comboPerfume);
 
         return redirect()->route('admin.custom-combos.index')->with('success', 'Perfume option updated.');
     }
@@ -269,6 +381,16 @@ class CustomComboController extends Controller
         if ($comboPerfume->image) {
             Storage::disk('public')->delete($comboPerfume->image);
         }
+
+        foreach ($comboPerfume->stickers as $sticker) {
+            if ($sticker->sticker_image) {
+                Storage::disk('public')->delete($sticker->sticker_image);
+            }
+            if ($sticker->generated_image) {
+                Storage::disk('public')->delete($sticker->generated_image);
+            }
+        }
+
         $comboPerfume->delete();
 
         return redirect()->route('admin.custom-combos.index')->with('success', 'Perfume option deleted.');
@@ -280,6 +402,10 @@ class CustomComboController extends Controller
             'name' => 'required|string|max:50|unique:combo_bottle_variations,name',
             'description' => 'nullable|string|max:255',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp,avif|max:10240',
+            'label_x' => 'nullable|numeric|min:0|max:100',
+            'label_y' => 'nullable|numeric|min:0|max:100',
+            'label_w' => 'nullable|numeric|min:1|max:100',
+            'label_h' => 'nullable|numeric|min:1|max:100',
         ]);
 
         $data = [
@@ -289,8 +415,28 @@ class CustomComboController extends Controller
             'is_active' => $request->has('is_active'),
         ];
 
+        $hasManualBox = $request->filled('label_x') && $request->filled('label_y')
+            && $request->filled('label_w') && $request->filled('label_h');
+
+        if ($hasManualBox) {
+            $data['label_x'] = (float) $request->input('label_x');
+            $data['label_y'] = (float) $request->input('label_y');
+            $data['label_w'] = (float) $request->input('label_w');
+            $data['label_h'] = (float) $request->input('label_h');
+        }
+
         if ($request->hasFile('image')) {
             $data['image'] = $this->storePublicImage($request->file('image'), 'combos/variations', 'image');
+
+            if (!$hasManualBox || $request->boolean('auto_detect')) {
+                $detected = $this->mockupService->detectBlackStickerBox(Storage::disk('public')->path($data['image']));
+                if ($detected) {
+                    $data['label_x'] = $detected['x'];
+                    $data['label_y'] = $detected['y'];
+                    $data['label_w'] = $detected['w'];
+                    $data['label_h'] = $detected['h'];
+                }
+            }
         }
 
         ComboBottleVariation::create($data);
@@ -305,6 +451,10 @@ class CustomComboController extends Controller
             'description' => 'nullable|string|max:255',
             'sort_order' => 'nullable|integer|min:0',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp,avif|max:10240',
+            'label_x' => 'nullable|numeric|min:0|max:100',
+            'label_y' => 'nullable|numeric|min:0|max:100',
+            'label_w' => 'nullable|numeric|min:1|max:100',
+            'label_h' => 'nullable|numeric|min:1|max:100',
         ]);
 
         $data = [
@@ -314,20 +464,64 @@ class CustomComboController extends Controller
             'is_active' => $request->has('is_active'),
         ];
 
+        $needsRegen = false;
+
         if ($request->boolean('remove_image') && $variation->image) {
             Storage::disk('public')->delete($variation->image);
             $data['image'] = null;
+            $data['label_x'] = null;
+            $data['label_y'] = null;
+            $data['label_w'] = null;
+            $data['label_h'] = null;
+            $needsRegen = true;
         }
 
+        $newImage = null;
         if ($request->hasFile('image')) {
             $newImage = $this->storePublicImage($request->file('image'), 'combos/variations', 'image');
             if ($variation->image) {
                 Storage::disk('public')->delete($variation->image);
             }
             $data['image'] = $newImage;
+            $needsRegen = true;
+        }
+
+        $activeImagePath = $newImage ?? ($data['image'] ?? $variation->image);
+
+        if ($activeImagePath && ($request->boolean('auto_detect') || ($newImage && !$request->filled('label_x')))) {
+            $detected = $this->mockupService->detectBlackStickerBox(Storage::disk('public')->path($activeImagePath));
+            if ($detected) {
+                $data['label_x'] = $detected['x'];
+                $data['label_y'] = $detected['y'];
+                $data['label_w'] = $detected['w'];
+                $data['label_h'] = $detected['h'];
+                $needsRegen = true;
+            }
+        } elseif ($request->filled('label_x') && $request->filled('label_y')
+            && $request->filled('label_w') && $request->filled('label_h')) {
+            $nx = (float) $request->input('label_x');
+            $ny = (float) $request->input('label_y');
+            $nw = (float) $request->input('label_w');
+            $nh = (float) $request->input('label_h');
+
+            if (abs($nx - (float) $variation->label_x) > 0.05
+                || abs($ny - (float) $variation->label_y) > 0.05
+                || abs($nw - (float) $variation->label_w) > 0.05
+                || abs($nh - (float) $variation->label_h) > 0.05) {
+                $needsRegen = true;
+            }
+
+            $data['label_x'] = $nx;
+            $data['label_y'] = $ny;
+            $data['label_w'] = $nw;
+            $data['label_h'] = $nh;
         }
 
         $variation->update($data);
+
+        if ($needsRegen) {
+            $this->regenerateStickersForVariation($variation->fresh());
+        }
 
         return redirect()->route('admin.custom-combos.index')->with('success', 'Bottle variation updated.');
     }
@@ -337,6 +531,16 @@ class CustomComboController extends Controller
         if ($variation->image) {
             Storage::disk('public')->delete($variation->image);
         }
+
+        foreach ($variation->stickers as $sticker) {
+            if ($sticker->sticker_image) {
+                Storage::disk('public')->delete($sticker->sticker_image);
+            }
+            if ($sticker->generated_image) {
+                Storage::disk('public')->delete($sticker->generated_image);
+            }
+        }
+
         $variation->delete();
 
         return redirect()->route('admin.custom-combos.index')->with('success', 'Bottle variation deleted.');

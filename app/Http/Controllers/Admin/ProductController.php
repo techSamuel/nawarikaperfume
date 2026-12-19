@@ -3,8 +3,11 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\ComboBottleVariation;
 use App\Models\Product;
 use App\Models\Category;
+use App\Models\Setting;
+use App\Services\BottleMockupService;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
@@ -37,7 +40,12 @@ class ProductController extends Controller
     public function create()
     {
         $categories = Category::active()->get();
-        return view('admin.products.create', compact('categories'));
+        $regularMockupEnabled = Setting::get('regular_product_bottle_mockup_enabled', '0') === '1';
+        $bottleVariations = $regularMockupEnabled
+            ? ComboBottleVariation::active()->whereNotNull('image')->orderBy('sort_order')->get()
+            : collect();
+
+        return view('admin.products.create', compact('categories', 'regularMockupEnabled', 'bottleVariations'));
     }
 
     /**
@@ -65,7 +73,55 @@ class ProductController extends Controller
             'remove_videos.*' => 'string',
             'is_active' => 'boolean',
             'is_featured' => 'boolean',
+            'mockup_variation_id' => 'nullable|integer|exists:combo_bottle_variations,id',
+            'mockup_base_bottle' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp,avif|max:10240',
+            'mockup_sticker_image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp,avif|max:10240',
         ];
+    }
+
+    /**
+     * Generate a composited bottle + sticker image if the regular-product mockup feature is turned ON.
+     */
+    private function generateRegularProductMockup(Request $request): ?string
+    {
+        if (Setting::get('regular_product_bottle_mockup_enabled', '0') !== '1') {
+            return null;
+        }
+
+        if (!$request->hasFile('mockup_sticker_image')) {
+            return null;
+        }
+
+        $mockupService = app(BottleMockupService::class);
+        $basePath = null;
+        $tempBasePath = null;
+        $box = null;
+
+        if ($request->hasFile('mockup_base_bottle')) {
+            $tempBasePath = $this->storePublicUpload($request->file('mockup_base_bottle'), 'products/bottles', 'mockup_base_bottle');
+            $basePath = $tempBasePath;
+            $box = $mockupService->detectBlackStickerBox(Storage::disk('public')->path($basePath));
+        } elseif ($request->filled('mockup_variation_id')) {
+            $variation = ComboBottleVariation::find($request->input('mockup_variation_id'));
+            if ($variation && $variation->image) {
+                $basePath = $variation->image;
+                $box = $variation->getLabelBox();
+            }
+        }
+
+        if (!$basePath) {
+            return null;
+        }
+
+        $stickerPath = $this->storePublicUpload($request->file('mockup_sticker_image'), 'products/stickers', 'mockup_sticker_image');
+        $generatedPath = $mockupService->compositeAndStore($basePath, $stickerPath, 'products', $box);
+
+        Storage::disk('public')->delete($stickerPath);
+        if ($tempBasePath) {
+            Storage::disk('public')->delete($tempBasePath);
+        }
+
+        return $generatedPath;
     }
 
     /**
@@ -108,7 +164,11 @@ class ProductController extends Controller
             $data['slug'] .= '-' . ($count + 1);
         }
 
-        if ($request->hasFile('image')) {
+        $mockupGeneratedPath = $this->generateRegularProductMockup($request);
+
+        if ($mockupGeneratedPath) {
+            $data['image'] = $mockupGeneratedPath;
+        } elseif ($request->hasFile('image')) {
             $data['image'] = $this->storePublicUpload($request->file('image'), 'products', 'image');
         }
 
@@ -136,7 +196,12 @@ class ProductController extends Controller
     public function edit(Product $product)
     {
         $categories = Category::active()->get();
-        return view('admin.products.edit', compact('product', 'categories'));
+        $regularMockupEnabled = Setting::get('regular_product_bottle_mockup_enabled', '0') === '1';
+        $bottleVariations = $regularMockupEnabled
+            ? ComboBottleVariation::active()->whereNotNull('image')->orderBy('sort_order')->get()
+            : collect();
+
+        return view('admin.products.edit', compact('product', 'categories', 'regularMockupEnabled', 'bottleVariations'));
     }
 
     public function update(Request $request, Product $product)
@@ -151,7 +216,14 @@ class ProductController extends Controller
             $data['sale_price'] = null;
         }
 
-        if ($request->hasFile('image')) {
+        $mockupGeneratedPath = $this->generateRegularProductMockup($request);
+
+        if ($mockupGeneratedPath) {
+            if ($product->image) {
+                Storage::disk('public')->delete($product->image);
+            }
+            $data['image'] = $mockupGeneratedPath;
+        } elseif ($request->hasFile('image')) {
             $newImagePath = $this->storePublicUpload($request->file('image'), 'products', 'image');
             if ($product->image) {
                 Storage::disk('public')->delete($product->image);

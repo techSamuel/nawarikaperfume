@@ -91,10 +91,12 @@
                     </div>
                     <div class="form-group">
                         <label for="image">Main Product Image *</label>
-                        <input type="file" id="image" name="image" class="form-control" accept="image/*" required>
+                        <input type="file" id="image" name="image" class="form-control" accept="image/*" required data-was-required="1">
                         @error('image') <div class="form-error">{{ $message }}</div> @enderror
                     </div>
                 </div>
+
+                @include('admin.products._bottle_mockup_box')
 
                 <div class="form-row">
                     <div class="form-group">

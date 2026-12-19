@@ -16,9 +16,22 @@
     $globalDelivery = (float) ($settings['global_delivery_charge'] ?? 50);
 
     $variationMap = $comboVariations->keyBy(fn($v) => strtolower(trim($v->name)));
+    $variationIdToKey = $comboVariations->mapWithKeys(fn($v) => [$v->id => strtolower(trim($v->name))])->toArray();
     $variationImagesJson = $comboVariations->mapWithKeys(function ($v) use ($defaultPerfumeImg) {
         return [strtolower(trim($v->name)) => $v->getImageUrl($defaultPerfumeImg)];
     })->toArray();
+
+    $stickerImagesJson = [];
+    foreach ($comboPerfumes as $p) {
+        $pStickers = $p->relationLoaded('stickers') ? $p->stickers : $p->stickers()->get();
+        foreach ($pStickers as $st) {
+            $vKey = $variationIdToKey[$st->combo_bottle_variation_id] ?? null;
+            $stFile = $st->generated_image ?: $st->sticker_image;
+            if ($vKey && $stFile) {
+                $stickerImagesJson[$p->id][$vKey] = asset('uploads/' . $stFile);
+            }
+        }
+    }
 
     $firstPack = $comboPacks->first();
     $firstSizeKey = $firstPack ? strtolower(trim($firstPack->bottle_size)) : '';
@@ -170,7 +183,9 @@
                 @foreach($comboPerfumes as $perfume)
                     @php
                         $hasCustomImg = !empty($perfume->image);
-                        $pImg = $hasCustomImg ? asset('uploads/' . $perfume->image) : $firstVariationImg;
+                        $customImgUrl = $hasCustomImg ? asset('uploads/' . $perfume->image) : '';
+                        $pImg = $stickerImagesJson[$perfume->id][$firstSizeKey]
+                            ?? ($hasCustomImg ? $customImgUrl : $firstVariationImg);
                         $genderVal = $perfume->gender ?: 'unisex';
                         $genderText = match($genderVal) {
                             'male' => '♂ Male',
@@ -182,7 +197,8 @@
                          data-perfume-id="{{ $perfume->id }}"
                          data-perfume-name="{{ $perfume->name }}"
                          data-gender="{{ $genderVal }}"
-                         data-has-custom-img="{{ $hasCustomImg ? '1' : '0' }}">
+                         data-has-custom-img="{{ $hasCustomImg ? '1' : '0' }}"
+                         data-custom-img="{{ $customImgUrl }}">
                         <div class="combo-perfume-thumb" onclick="adjustComboPerfume({{ $perfume->id }}, 1)">
                             <img src="{{ $pImg }}" alt="{{ $perfume->name }}" loading="lazy" class="combo-perfume-img">
                             <span class="combo-gender-badge combo-gender-{{ $genderVal }}">{{ $genderText }}</span>
@@ -237,6 +253,7 @@
         let activePackSize = @json($firstPack->bottle_size);
         let activePackPrice = {{ (float) $firstPack->price }};
         const variationImages = @json($variationImagesJson);
+        const stickerImages = @json($stickerImagesJson);
         const defaultFallbackImg = @json($defaultImgUrl);
         const selectedPerfumes = {}; // { perfumeId: { name, qty } }
 
@@ -245,17 +262,22 @@
                 btn.classList.toggle('active', btn.dataset.variationKey === varKey);
             });
 
-            updateFallbackImagesForSize(varKey);
+            updatePerfumeImagesForSize(varKey);
 
             if (matchingPackId) {
                 selectComboPack(matchingPackId);
             }
         };
 
-        function updateFallbackImagesForSize(sizeKey) {
+        function updatePerfumeImagesForSize(sizeKey) {
             const fallbackUrl = variationImages[sizeKey] || defaultFallbackImg;
-            document.querySelectorAll('.combo-perfume-card[data-has-custom-img="0"] .combo-perfume-img').forEach(img => {
-                img.src = fallbackUrl;
+            document.querySelectorAll('.combo-perfume-card').forEach(card => {
+                const img = card.querySelector('.combo-perfume-img');
+                if (!img) return;
+                const pid = card.dataset.perfumeId;
+                const customImg = card.dataset.customImg || '';
+                const generatedUrl = stickerImages[pid] && stickerImages[pid][sizeKey] ? stickerImages[pid][sizeKey] : '';
+                img.src = generatedUrl || customImg || fallbackUrl;
             });
         }
 
@@ -296,7 +318,7 @@
             document.querySelectorAll('.combo-variation-pill').forEach(btn => {
                 btn.classList.toggle('active', btn.dataset.variationKey === sizeKey);
             });
-            updateFallbackImagesForSize(sizeKey);
+            updatePerfumeImagesForSize(sizeKey);
 
             document.getElementById('comboPackIdInput').value = String(packId);
             document.getElementById('comboSelectedPackTitle').textContent = `${activePackName} — Choose ${activePackTarget} Perfumes (${activePackSize})`;

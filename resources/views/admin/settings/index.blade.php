@@ -50,6 +50,15 @@
                     <small style="color: var(--text-muted); display:block; margin-top: 4px;">Prefix used for product IDs on the product specification page.</small>
                 </div>
 
+                <div class="form-group" style="margin-bottom: 20px; padding: 12px; background: rgba(168, 85, 247, 0.08); border: 1px solid rgba(168, 85, 247, 0.3); border-radius: 8px;">
+                    <label style="display:flex; align-items:center; gap:10px; cursor:pointer; font-weight:600; color:#e9d5ff;">
+                        <input type="hidden" name="regular_product_bottle_mockup_enabled" value="0">
+                        <input type="checkbox" name="regular_product_bottle_mockup_enabled" value="1" {{ ($settings['regular_product_bottle_mockup_enabled'] ?? '0') == '1' ? 'checked' : '' }} style="width: 18px; height: 18px; accent-color: #a855f7;">
+                        Enable Bottle + Sticker Auto-Generator on Regular Products
+                    </label>
+                    <small style="color: var(--text-muted); display:block; margin-top: 4px;">Turned off by default. When enabled, Create/Edit Regular Product shows a bottle + sticker compositor option.</small>
+                </div>
+
                 <div class="form-group" style="margin-bottom: 20px;">
                     <label for="site_logo_dark" style="display:block; margin-bottom: 8px;">Site Logo (Dark Theme)</label>
                     @if(isset($settings['site_logo_dark']) && $settings['site_logo_dark'])

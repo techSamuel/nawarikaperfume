@@ -19,7 +19,7 @@ class HomeController extends Controller
         $newArrivals = Product::active()->inStock()->with('category')->orderBy('sort_order', 'asc')->orderBy('id', 'asc')->take(4)->get();
         $comboVariations = ComboBottleVariation::active()->ordered()->get();
         $comboPacks = ComboPack::active()->ordered()->get();
-        $comboPerfumes = ComboPerfume::active()->ordered()->get();
+        $comboPerfumes = ComboPerfume::active()->with('stickers')->ordered()->get();
         return view('home', compact('featuredProducts', 'categories', 'newArrivals', 'comboVariations', 'comboPacks', 'comboPerfumes'));
     }
 

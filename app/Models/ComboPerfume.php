@@ -20,6 +20,11 @@ class ComboPerfume extends Model
         'is_active' => 'boolean',
     ];
 
+    public function stickers()
+    {
+        return $this->hasMany(ComboPerfumeSticker::class, 'combo_perfume_id');
+    }
+
     public function getGenderLabelAttribute(): string
     {
         return match ($this->gender) {

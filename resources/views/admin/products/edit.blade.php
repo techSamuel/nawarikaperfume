@@ -111,6 +111,8 @@
                     </div>
                 </div>
 
+                @include('admin.products._bottle_mockup_box')
+
                 <div class="form-row">
                     <div class="form-group">
                         <label for="gallery">Additional Images (Gallery)</label>

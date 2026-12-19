@@ -5,6 +5,7 @@
 @section('content')
 @php
     $comboEnabled = ($settings['custom_combo_enabled'] ?? '1') === '1';
+    $regularMockupEnabled = ($settings['regular_product_bottle_mockup_enabled'] ?? '0') === '1';
     $defaultImgPath = $settings['custom_combo_default_perfume_image'] ?? null;
     $defaultImgUrl = $defaultImgPath ? asset('uploads/' . $defaultImgPath) : \App\Models\ComboPerfume::fallbackPlaceholderDataUri();
     $variationMap = ($variations ?? collect())->keyBy(fn($v) => strtolower(trim($v->name)));
@@ -72,11 +73,16 @@
                         </div>
                     </div>
 
-                    <div class="form-group" style="display: flex; align-items: center; justify-content: flex-end; gap: 16px;">
+                    <div class="form-group" style="display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 10px;">
                         <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; color: #fff;">
                             <input type="hidden" name="custom_combo_enabled" value="0">
                             <input type="checkbox" name="custom_combo_enabled" value="1" {{ $comboEnabled ? 'checked' : '' }} style="width: 18px; height: 18px; accent-color: #10b981;">
                             Show Section on Home Page
+                        </label>
+                        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; color: #cbd5e1; font-size: 0.86rem;" title="Off by default. Turn on to allow Sticker-on-Bottle generation on Regular Product pages.">
+                            <input type="hidden" name="regular_product_bottle_mockup_enabled" value="0">
+                            <input type="checkbox" name="regular_product_bottle_mockup_enabled" value="1" {{ $regularMockupEnabled ? 'checked' : '' }} style="width: 17px; height: 17px; accent-color: #a855f7;">
+                            Enable Bottle Sticker Generator for Regular Products
                         </label>
                         <button type="submit" class="btn btn-primary">💾 Save Section Settings</button>
                     </div>
@@ -111,7 +117,7 @@
                         <input type="text" name="description" class="form-control" placeholder="e.g. Pocket spray bottle">
                     </div>
                     <div>
-                        <label style="display:block; font-size: 0.78rem; margin-bottom: 4px;">Bottle Image (Optional)</label>
+                        <label style="display:block; font-size: 0.78rem; margin-bottom: 4px;">Base Bottle Image <small style="color:#a78bfa;">(Auto-detects black sticker area)</small></label>
                         <input type="file" name="image" class="form-control" accept="image/*">
                     </div>
                     <div style="display: flex; align-items: center; gap: 12px; justify-content: flex-end;">
@@ -126,18 +132,30 @@
 
             {{-- Existing Variations Grid --}}
             @if($variations->count() > 0)
-                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px;">
+                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px;">
                     @foreach($variations as $variation)
+                        @php
+                            $box = $variation->getLabelBox();
+                        @endphp
                         <div style="background: var(--bg-tertiary); border: 1px solid {{ $variation->is_active ? 'var(--border-color)' : 'rgba(239,68,68,0.35)' }}; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; opacity: {{ $variation->is_active ? '1' : '0.68' }};">
-                            <div style="position: relative; aspect-ratio: 4 / 3; background: #0b0f17; overflow: hidden;">
+                            <div style="position: relative; aspect-ratio: 3 / 4; background: #0b0f17; overflow: hidden;">
                                 <img src="{{ $variation->getImageUrl($defaultImgPath) }}" alt="{{ $variation->name }}"
-                                     style="width: 100%; height: 100%; object-fit: cover; display: block;">
+                                     style="width: 100%; height: 100%; object-fit: contain; padding: 6px; display: block;">
+                                @if($variation->image && $box)
+                                    <div title="Detected sticker box ({{ $box['x'] }}%, {{ $box['y'] }}%, {{ $box['w'] }}% × {{ $box['h'] }}%)"
+                                         style="position: absolute; left: calc(6px + (100% - 12px) * {{ $box['x'] / 100 }}); top: calc(6px + (100% - 12px) * {{ $box['y'] / 100 }}); width: calc((100% - 12px) * {{ $box['w'] / 100 }}); height: calc((100% - 12px) * {{ $box['h'] / 100 }}); border: 1.5px dashed rgba(16, 185, 129, 0.85); background: rgba(16, 185, 129, 0.08); pointer-events: none;"></div>
+                                @endif
                                 <span style="position: absolute; top: 8px; left: 8px; font-size: 0.75rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: rgba(16, 185, 129, 0.9); color: #000;">
                                     {{ $variation->name }}
                                 </span>
                                 <span style="position: absolute; top: 8px; right: 8px; font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(0,0,0,0.72); color: #fff;">
                                     #{{ $variation->sort_order }}
                                 </span>
+                                @if($box)
+                                    <span style="position: absolute; bottom: 8px; left: 8px; font-size: 0.66rem; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: rgba(16,185,129,0.2); border: 1px solid rgba(16,185,129,0.5); color: #6ee7b7;">
+                                        ✓ Black Area Locked
+                                    </span>
+                                @endif
                             </div>
                             <div style="padding: 12px; display: flex; flex-direction: column; gap: 8px; flex: 1;">
                                 <form action="{{ route('admin.custom-combos.variations.update', $variation) }}" method="POST" enctype="multipart/form-data" style="display: flex; flex-direction: column; gap: 8px;">
@@ -147,10 +165,25 @@
                                     <input type="text" name="description" value="{{ $variation->description }}" placeholder="Description (optional)" class="form-control" style="padding: 6px 8px; font-size: 0.8rem;">
                                     <input type="file" name="image" accept="image/*" class="form-control" style="padding: 4px 6px; font-size: 0.75rem;">
                                     @if($variation->image)
-                                        <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.72rem; color: #fca5a5; cursor: pointer;">
-                                            <input type="checkbox" name="remove_image" value="1" style="accent-color: #ef4444;">
-                                            Remove image
-                                        </label>
+                                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;">
+                                            <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.72rem; color: #6ee7b7; cursor: pointer;">
+                                                <input type="checkbox" name="auto_detect" value="1" style="accent-color: #10b981;">
+                                                Auto-detect black area
+                                            </label>
+                                            <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.72rem; color: #fca5a5; cursor: pointer;">
+                                                <input type="checkbox" name="remove_image" value="1" style="accent-color: #ef4444;">
+                                                Remove image
+                                            </label>
+                                        </div>
+                                        <details style="font-size: 0.72rem; color: var(--text-muted); background: rgba(255,255,255,0.03); border: 1px solid var(--border-color); border-radius: 6px; padding: 6px 8px;">
+                                            <summary style="cursor: pointer; color: #cbd5e1; font-weight: 600;">Fine-Tune Sticker Coordinates (%)</summary>
+                                            <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 6px;">
+                                                <label>X% <input type="number" step="0.1" min="0" max="100" name="label_x" value="{{ $variation->label_x }}" class="form-control" style="padding: 3px 6px; font-size: 0.74rem;"></label>
+                                                <label>Y% <input type="number" step="0.1" min="0" max="100" name="label_y" value="{{ $variation->label_y }}" class="form-control" style="padding: 3px 6px; font-size: 0.74rem;"></label>
+                                                <label>W% <input type="number" step="0.1" min="1" max="100" name="label_w" value="{{ $variation->label_w }}" class="form-control" style="padding: 3px 6px; font-size: 0.74rem;"></label>
+                                                <label>H% <input type="number" step="0.1" min="1" max="100" name="label_h" value="{{ $variation->label_h }}" class="form-control" style="padding: 3px 6px; font-size: 0.74rem;"></label>
+                                            </div>
+                                        </details>
                                     @endif
                                     <div style="display: flex; align-items: center; gap: 8px;">
                                         <label style="font-size: 0.75rem; color: var(--text-muted);">Serial:</label>
@@ -360,11 +393,31 @@
                         <label for="perfume_notes">Scent Notes / Subtitle (Optional)</label>
                         <input type="text" id="perfume_notes" name="notes" class="form-control" placeholder="e.g. Woody, Fresh Citrus, Amber" style="margin-bottom: 10px;">
 
-                        <label for="perfume_image">Perfume Image (Optional)</label>
+                        <label for="perfume_image">Perfume Image (Optional Fallback)</label>
                         <input type="file" id="perfume_image" name="image" class="form-control" accept="image/*">
-                        <small style="color: var(--text-muted); display: block; margin-top: 4px;">Leave empty to use the Default / Bottle Variation Image.</small>
+                        <small style="color: var(--text-muted); display: block; margin-top: 4px;">Used if no per-bottle sticker is uploaded below.</small>
                     </div>
                 </div>
+                @if($variations->count() > 0)
+                    <div style="margin-top: 10px; margin-bottom: 12px; padding: 12px; background: rgba(15, 23, 42, 0.45); border: 1px solid var(--border-color); border-radius: 8px;">
+                        <div style="font-size: 0.8rem; font-weight: 700; color: #a7f3d0; margin-bottom: 8px;">
+                            🏷️ Upload Separate Sticker per Bottle Variation (Auto-placed onto bottle black area)
+                        </div>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px;">
+                            @foreach($variations as $variation)
+                                <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border-color); border-radius: 6px; padding: 8px;">
+                                    <label style="display: block; font-size: 0.76rem; font-weight: 700; color: #fff; margin-bottom: 4px;">
+                                        {{ $variation->name }} Sticker
+                                        @if(!$variation->image)
+                                            <span style="color: #fbbf24; font-weight: 500;">(No base bottle yet)</span>
+                                        @endif
+                                    </label>
+                                    <input type="file" name="variation_stickers[{{ $variation->id }}]" accept="image/*" class="form-control" style="padding: 4px 6px; font-size: 0.74rem;">
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
                 <div style="display: flex; align-items: center; justify-content: flex-end; gap: 14px;">
                     <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; cursor: pointer;">
                         <input type="checkbox" name="is_active" value="1" checked style="accent-color: #10b981;">
@@ -376,7 +429,7 @@
 
             {{-- Existing Perfumes Grid --}}
             @if($perfumes->count() > 0)
-                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px;">
+                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px;">
                     @foreach($perfumes as $perfume)
                         @php
                             $genderBg = match($perfume->gender) {
@@ -389,21 +442,47 @@
                                 'female' => '♀ Female',
                                 default => '⚧ Unisex',
                             };
+                            $stickersByVar = $perfume->stickers->keyBy('combo_bottle_variation_id');
+                            $firstGenerated = $perfume->stickers->first(fn($s) => !empty($s->generated_image));
+                            $mainPreviewUrl = $firstGenerated
+                                ? asset('uploads/' . $firstGenerated->generated_image)
+                                : $perfume->getImageUrl($defaultImgPath);
                         @endphp
                         <div style="background: var(--bg-tertiary); border: 1px solid {{ $perfume->is_active ? 'var(--border-color)' : 'rgba(239,68,68,0.35)' }}; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; opacity: {{ $perfume->is_active ? '1' : '0.68' }};">
-                            <div style="position: relative; aspect-ratio: 1 / 1; background: #0b0f17; overflow: hidden;">
-                                <img src="{{ $perfume->getImageUrl($defaultImgPath) }}" alt="{{ $perfume->name }}"
-                                     style="width: 100%; height: 100%; object-fit: cover; display: block;">
+                            <div style="position: relative; aspect-ratio: 3 / 4; background: #0b0f17; overflow: hidden;">
+                                <img id="adminPerfumePreview_{{ $perfume->id }}" src="{{ $mainPreviewUrl }}" alt="{{ $perfume->name }}"
+                                     style="width: 100%; height: 100%; object-fit: contain; padding: 6px; display: block;">
                                 <span style="position: absolute; top: 8px; left: 8px; font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: {{ $genderBg }}; color: #fff;">
                                     {{ $genderIcon }}
                                 </span>
                                 <span style="position: absolute; top: 8px; right: 8px; font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(0,0,0,0.72); color: #fff;">
                                     #{{ $perfume->sort_order }}
                                 </span>
-                                <span style="position: absolute; bottom: 8px; left: 8px; font-size: 0.68rem; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: rgba(15,23,42,0.8); color: #cbd5e1;">
-                                    {{ $perfume->image ? 'Custom Image' : 'Default Image' }}
+                                <span style="position: absolute; bottom: 8px; left: 8px; font-size: 0.68rem; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: rgba(15,23,42,0.85); color: #cbd5e1;">
+                                    @if($perfume->stickers->count() > 0)
+                                        🏷️ {{ $perfume->stickers->count() }} Bottle Sticker(s)
+                                    @else
+                                        {{ $perfume->image ? 'Custom Image' : 'Default Image' }}
+                                    @endif
                                 </span>
                             </div>
+
+                            @if($perfume->stickers->count() > 0)
+                                <div style="display: flex; gap: 6px; padding: 8px 10px 0; flex-wrap: wrap;">
+                                    @foreach($variations as $v)
+                                        @php $st = $stickersByVar->get($v->id); @endphp
+                                        @if($st && ($st->generated_image || $st->sticker_image))
+                                            @php $thumbUrl = asset('uploads/' . ($st->generated_image ?: $st->sticker_image)); @endphp
+                                            <button type="button"
+                                                    onclick="document.getElementById('adminPerfumePreview_{{ $perfume->id }}').src='{{ $thumbUrl }}'"
+                                                    style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.35); border-radius: 6px; color: #a7f3d0; font-size: 0.68rem; font-weight: 700; cursor: pointer;">
+                                                <img src="{{ $thumbUrl }}" alt="{{ $v->name }}" style="width: 18px; height: 22px; object-fit: contain;">
+                                                {{ $v->name }}
+                                            </button>
+                                        @endif
+                                    @endforeach
+                                </div>
+                            @endif
 
                             <div style="padding: 12px; display: flex; flex-direction: column; gap: 8px; flex: 1;">
                                 <form action="{{ route('admin.custom-combos.perfumes.update', $perfume) }}" method="POST" enctype="multipart/form-data" style="display: flex; flex-direction: column; gap: 8px;">
@@ -416,13 +495,44 @@
                                         <option value="unisex" {{ ($perfume->gender ?? 'unisex') === 'unisex' ? 'selected' : '' }}>⚧ Unisex</option>
                                     </select>
                                     <input type="text" name="notes" value="{{ $perfume->notes }}" placeholder="Notes (optional)" class="form-control" style="padding: 6px 8px; font-size: 0.8rem;">
-                                    <input type="file" name="image" accept="image/*" class="form-control" style="padding: 4px 6px; font-size: 0.75rem;">
+                                    <input type="file" name="image" accept="image/*" class="form-control" style="padding: 4px 6px; font-size: 0.75rem;" title="Custom fallback image">
                                     @if($perfume->image)
                                         <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.72rem; color: #fca5a5; cursor: pointer;">
                                             <input type="checkbox" name="remove_image" value="1" style="accent-color: #ef4444;">
                                             Use default image instead
                                         </label>
                                     @endif
+
+                                    @if($variations->count() > 0)
+                                        <details style="background: rgba(15,23,42,0.5); border: 1px solid var(--border-color); border-radius: 6px; padding: 6px 8px;">
+                                            <summary style="cursor: pointer; font-size: 0.76rem; font-weight: 700; color: #93c5fd;">
+                                                🏷️ Bottle Stickers ({{ $stickersByVar->count() }}/{{ $variations->count() }})
+                                            </summary>
+                                            <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 8px;">
+                                                @foreach($variations as $v)
+                                                    @php $st = $stickersByVar->get($v->id); @endphp
+                                                    <div style="padding: 6px; background: rgba(255,255,255,0.03); border: 1px solid var(--border-color); border-radius: 6px;">
+                                                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px;">
+                                                            <span style="font-size: 0.74rem; font-weight: 700; color: #fff;">{{ $v->name }}</span>
+                                                            @if($st && ($st->generated_image || $st->sticker_image))
+                                                                <span style="font-size: 0.66rem; color: {{ $st->generated_image ? '#34d399' : '#fbbf24' }};">
+                                                                    {{ $st->generated_image ? '✓ Bottle Merged' : 'Sticker Saved' }}
+                                                                </span>
+                                                            @endif
+                                                        </div>
+                                                        <input type="file" name="variation_stickers[{{ $v->id }}]" accept="image/*" class="form-control" style="padding: 3px 5px; font-size: 0.72rem;">
+                                                        @if($st)
+                                                            <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.68rem; color: #fca5a5; margin-top: 4px; cursor: pointer;">
+                                                                <input type="checkbox" name="remove_variation_stickers[]" value="{{ $v->id }}" style="accent-color: #ef4444;">
+                                                                Remove {{ $v->name }} sticker
+                                                            </label>
+                                                        @endif
+                                                    </div>
+                                                @endforeach
+                                            </div>
+                                        </details>
+                                    @endif
+
                                     <div style="display: flex; align-items: center; gap: 8px;">
                                         <label style="font-size: 0.75rem; color: var(--text-muted);">Serial:</label>
                                         <input type="number" name="sort_order" value="{{ $perfume->sort_order }}" min="0" class="form-control" style="width: 65px; padding: 4px 6px; font-size: 0.8rem;">

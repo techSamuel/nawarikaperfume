@@ -168,16 +168,21 @@ class CustomComboTest extends TestCase
 
         $homeRes = $this->get(route('home'));
         $homeRes->assertStatus(200);
-        $homeRes->assertSee('Customise Your Perfume Combo');
-        $homeRes->assertSee('4 Pcs 15ml Signature Pack');
-        $homeRes->assertSee('Oud Wood');
-        $homeRes->assertSee('Amber Night');
-        $homeRes->assertSee('combos/variations/15ml-bottle.png');
-        $homeRes->assertSee('combos/perfumes/amber.jpg');
-        $homeRes->assertSee('♂ Male', false);
-        $homeRes->assertSee('♀ Female', false);
-        $homeRes->assertSee('data-gender="male"', false);
-        $homeRes->assertSee('data-gender="female"', false);
+        $homeRes->assertSee(route('custom-combo.index'));
+        $homeRes->assertDontSee('id="custom-combo-builder"', false);
+
+        $comboRes = $this->get(route('custom-combo.index'));
+        $comboRes->assertStatus(200);
+        $comboRes->assertSee('Customise Your Perfume Combo');
+        $comboRes->assertSee('4 Pcs 15ml Signature Pack');
+        $comboRes->assertSee('Oud Wood');
+        $comboRes->assertSee('Amber Night');
+        $comboRes->assertSee('combos/variations/15ml-bottle.png');
+        $comboRes->assertSee('combos/perfumes/amber.jpg');
+        $comboRes->assertSee('♂ Male', false);
+        $comboRes->assertSee('♀ Female', false);
+        $comboRes->assertSee('data-gender="male"', false);
+        $comboRes->assertSee('data-gender="female"', false);
 
         // Reject incomplete selection (3 out of 4)
         $this->postJson(route('cart.add-combo'), [
@@ -327,8 +332,8 @@ class CustomComboTest extends TestCase
         $this->assertLessThan(70, $g);
         $this->assertLessThan(70, $b);
 
-        // Home page renders generated_image mockups in custom combo section
-        $this->get(route('home'))
+        // Dedicated custom combo page renders generated_image mockups in custom combo section
+        $this->get(route('custom-combo.index'))
             ->assertStatus(200)
             ->assertSee($sticker6->generated_image);
 
@@ -391,5 +396,39 @@ class CustomComboTest extends TestCase
         $this->assertNotNull($product);
         $this->assertNotEmpty($product->image);
         Storage::disk('public')->assertExists($product->image);
+    }
+
+    public function test_every_product_page_displays_visible_custom_combo_button(): void
+    {
+        $category = Category::create([
+            'name' => 'Signature Fragrances',
+            'slug' => 'signature-fragrances',
+            'is_active' => true,
+        ]);
+
+        $product = Product::create([
+            'category_id' => $category->id,
+            'name' => 'Oud Noir Intense',
+            'slug' => 'oud-noir-intense',
+            'price' => 1450,
+            'stock' => 12,
+            'is_active' => true,
+        ]);
+
+        Setting::updateOrCreate(['key' => 'custom_combo_enabled'], ['value' => '1']);
+        Cache::forget('site_settings');
+
+        $this->get(route('product.show', $product->slug))
+            ->assertStatus(200)
+            ->assertSee('btn-custom-combo-cta', false)
+            ->assertSee(route('custom-combo.index'));
+
+        // Hidden when custom combo is disabled
+        Setting::updateOrCreate(['key' => 'custom_combo_enabled'], ['value' => '0']);
+        Cache::forget('site_settings');
+
+        $this->get(route('product.show', $product->slug))
+            ->assertStatus(200)
+            ->assertDontSee('btn-custom-combo-cta', false);
     }
 }

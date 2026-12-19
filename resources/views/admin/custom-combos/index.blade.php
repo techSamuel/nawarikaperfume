@@ -28,13 +28,13 @@
     <div class="admin-card">
         <div class="admin-card-header" style="padding: 16px 24px; border-bottom: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
             <div>
-                <h3 style="margin: 0; font-size: 1.05rem;">🧪 Custom Combo Storefront Section & Default Image</h3>
+                <h3 style="margin: 0; font-size: 1.05rem;">🧪 Custom Combo Storefront Page & Default Image</h3>
                 <p style="margin: 4px 0 0; color: var(--text-muted); font-size: 0.83rem;">
-                    Control whether the Custom Combo Builder appears on the Home Page and set the fallback image used when a perfume has no custom image.
+                    Control whether the dedicated Customise Combo page & product-page buttons are active, and set the fallback image used when a perfume has no custom image.
                 </p>
             </div>
             <span style="font-size: 0.8rem; font-weight: 700; padding: 5px 12px; border-radius: 999px; background: {{ $comboEnabled ? 'rgba(16,185,129,0.15)' : 'rgba(239,68,68,0.15)' }}; color: {{ $comboEnabled ? '#34d399' : '#fca5a5' }};">
-                {{ $comboEnabled ? 'Visible on Home Page' : 'Hidden on Home Page' }}
+                {{ $comboEnabled ? 'Active (/custom-combo)' : 'Disabled' }}
             </span>
         </div>
         <div class="admin-card-body">

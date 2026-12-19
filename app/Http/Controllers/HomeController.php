@@ -17,10 +17,16 @@ class HomeController extends Controller
         $featuredProducts = Product::active()->featured()->inStock()->with('category')->orderBy('featured_order', 'asc')->orderBy('id', 'asc')->take(8)->get();
         $categories = Category::active()->withCount('products')->get();
         $newArrivals = Product::active()->inStock()->with('category')->orderBy('sort_order', 'asc')->orderBy('id', 'asc')->take(4)->get();
+        return view('home', compact('featuredProducts', 'categories', 'newArrivals'));
+    }
+
+    public function customCombo()
+    {
         $comboVariations = ComboBottleVariation::active()->ordered()->get();
         $comboPacks = ComboPack::active()->ordered()->get();
         $comboPerfumes = ComboPerfume::active()->with('stickers')->ordered()->get();
-        return view('home', compact('featuredProducts', 'categories', 'newArrivals', 'comboVariations', 'comboPacks', 'comboPerfumes'));
+
+        return view('custom-combo', compact('comboVariations', 'comboPacks', 'comboPerfumes'));
     }
 
     public function trackPage()

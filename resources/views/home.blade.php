@@ -194,8 +194,25 @@
 </section>
 @endif
 
-{{-- CUSTOMISE PERFUME COMBO FEATURE SECTION --}}
-@include('partials.custom_combo_section')
+{{-- CUSTOMISE PERFUME COMBO PROMO BANNER --}}
+@if(($settings['custom_combo_enabled'] ?? '1') === '1')
+<section class="section custom-combo-promo-section">
+    <div class="container">
+        <div class="custom-combo-home-promo">
+            <div class="promo-copy">
+                <span class="promo-badge">✨ Build Your Own Box</span>
+                <h2>{{ !empty($settings['custom_combo_section_title']) ? $settings['custom_combo_section_title'] : 'Customise Your Perfume Combo' }}</h2>
+                <p>{{ !empty($settings['custom_combo_section_subtitle']) ? $settings['custom_combo_section_subtitle'] : 'Pick your bottle pack (8 pcs 6ml, 4 pcs 15ml, 2 pcs 30ml) and choose your favourite fragrances.' }}</p>
+            </div>
+            <div class="promo-action">
+                <a href="{{ route('custom-combo.index') }}" class="btn btn-primary promo-cta-btn">
+                    🧪 Customise Combo Now →
+                </a>
+            </div>
+        </div>
+    </div>
+</section>
+@endif
 
 {{-- CATEGORIES --}}
 @if($categories->count() > 0)

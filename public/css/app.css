@@ -4535,3 +4535,104 @@ tbody tr:hover {
         flex-shrink: 0;
     }
 }
+
+/* =====================================================
+   CUSTOM COMBO PRODUCT PAGE CTA BUTTON & HOME PROMO
+   ===================================================== */
+.product-custom-combo-cta-wrap {
+    margin: 14px 0 22px;
+}
+
+.btn-custom-combo-cta {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 13px 16px;
+    border-radius: var(--radius-md);
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(168, 85, 247, 0.16));
+    border: 1.5px solid rgba(16, 185, 129, 0.65);
+    color: var(--text-primary);
+    text-decoration: none;
+    transition: transform var(--transition-fast), box-shadow var(--transition-fast), border-color var(--transition-fast);
+    box-shadow: 0 4px 16px rgba(16, 185, 129, 0.12);
+}
+
+.btn-custom-combo-cta:hover {
+    transform: translateY(-2px);
+    border-color: var(--accent-primary);
+    box-shadow: 0 8px 24px rgba(16, 185, 129, 0.25);
+    color: var(--text-primary);
+}
+
+.btn-custom-combo-cta .combo-cta-icon {
+    font-size: 1.45rem;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.btn-custom-combo-cta .combo-cta-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+}
+
+.btn-custom-combo-cta .combo-cta-text strong {
+    font-size: 0.96rem;
+    font-weight: 800;
+    color: var(--text-primary);
+}
+
+.btn-custom-combo-cta .combo-cta-text small {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+}
+
+.btn-custom-combo-cta .combo-cta-arrow {
+    font-size: 1.2rem;
+    font-weight: 800;
+    color: var(--accent-primary);
+    flex-shrink: 0;
+}
+
+.custom-combo-home-promo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+    padding: 28px 32px;
+    border-radius: var(--radius-lg);
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(168, 85, 247, 0.12));
+    border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.custom-combo-home-promo .promo-badge {
+    display: inline-block;
+    font-size: 0.75rem;
+    font-weight: 800;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.18);
+    color: var(--accent-primary);
+    margin-bottom: 8px;
+}
+
+.custom-combo-home-promo h2 {
+    margin: 0 0 6px;
+    font-size: 1.5rem;
+}
+
+.custom-combo-home-promo p {
+    margin: 0;
+    color: var(--text-secondary);
+    max-width: 620px;
+}
+
+.custom-combo-home-promo .promo-cta-btn {
+    padding: 13px 26px;
+    font-weight: 700;
+    white-space: nowrap;
+}

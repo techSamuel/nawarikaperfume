@@ -224,6 +224,9 @@
                 </div>
                 <li><a href="{{ route('home') }}" class="{{ request()->routeIs('home') ? 'active' : '' }}">{{ __('messages.home') }}</a></li>
                 <li><a href="{{ route('shop') }}" class="{{ request()->routeIs('shop') ? 'active' : '' }}">{{ __('messages.shop') }}</a></li>
+                @if(($settings['custom_combo_enabled'] ?? '1') === '1')
+                    <li><a href="{{ route('custom-combo.index') }}" class="{{ request()->routeIs('custom-combo.*') ? 'active' : '' }}">Customise Combo</a></li>
+                @endif
                 <li><a href="{{ route('order.track.page') }}">{{ __('messages.track_order') }}</a></li>
                 @auth
                     <li><a href="{{ route('account.orders') }}" class="{{ request()->routeIs('account.*') ? 'active' : '' }}">{{ __('messages.my_orders') }}</a></li>
@@ -345,6 +348,9 @@
                     <h4>Shop</h4>
                     <ul class="footer-links">
                         <li><a href="{{ route('shop') }}">All Products</a></li>
+                        @if(($settings['custom_combo_enabled'] ?? '1') === '1')
+                            <li><a href="{{ route('custom-combo.index') }}">Customise Combo</a></li>
+                        @endif
                         <li><a href="{{ route('shop', ['sort' => 'latest']) }}">New Arrivals</a></li>
                         <li><a href="{{ route('shop', ['sort' => 'price_low']) }}">Best Deals</a></li>
                     </ul>

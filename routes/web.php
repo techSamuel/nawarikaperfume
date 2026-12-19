@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Route;
 // Public Routes
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/shop', [ShopController::class, 'index'])->name('shop');
+Route::get('/custom-combo', [HomeController::class, 'customCombo'])->name('custom-combo.index');
 Route::get('/product/{slug}', [ShopController::class, 'show'])->name('product.show');
 Route::get('/track', [HomeController::class, 'trackPage'])->name('order.track.page');
 Route::get('/track-order', [HomeController::class, 'trackOrder'])->name('order.track');

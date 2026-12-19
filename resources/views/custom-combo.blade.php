@@ -1,0 +1,33 @@
+@extends('layouts.app')
+
+@section('title', (!empty($settings['custom_combo_section_title']) ? $settings['custom_combo_section_title'] : 'Customise Your Perfume Combo') . ' - ' . ($settings['site_name'] ?? 'Store'))
+@section('meta_description', !empty($settings['custom_combo_section_subtitle']) ? $settings['custom_combo_section_subtitle'] : 'Pick your bottle pack (8 pcs 6ml, 4 pcs 15ml, 2 pcs 30ml) and choose your favourite perfumes.')
+
+@section('content')
+@php
+    $comboEnabled = ($settings['custom_combo_enabled'] ?? '1') === '1';
+@endphp
+
+<div class="custom-combo-page-header" style="background: var(--bg-secondary); border-bottom: 1px solid var(--border-color); padding: 18px 0;">
+    <div class="container">
+        <nav class="cyber-breadcrumb" aria-label="breadcrumb" style="margin-bottom: 0;">
+            <a href="{{ route('home') }}">{{ __('messages.home') }}</a>
+            <span class="separator">/</span>
+            <span class="current">{{ !empty($settings['custom_combo_section_title']) ? $settings['custom_combo_section_title'] : 'Customise Perfume Combo' }}</span>
+        </nav>
+    </div>
+</div>
+
+@if($comboEnabled && ($comboPacks->count() > 0) && ($comboPerfumes->count() > 0))
+    @include('partials.custom_combo_section')
+@else
+    <section class="section">
+        <div class="container" style="text-align: center; padding: 60px 20px;">
+            <div style="font-size: 3rem; margin-bottom: 12px;">🧪</div>
+            <h2 style="margin-bottom: 8px;">Customise Combo Builder</h2>
+            <p style="color: var(--text-secondary); margin-bottom: 24px;">Custom perfume combos are not available right now. Please browse our catalog.</p>
+            <a href="{{ route('shop') }}" class="btn btn-primary">Explore Shop</a>
+        </div>
+    </section>
+@endif
+@endsection

@@ -259,6 +259,19 @@
                         </div>
                     @endif
 
+                    @if(($settings['custom_combo_enabled'] ?? '1') === '1')
+                        <div class="product-custom-combo-cta-wrap">
+                            <a href="{{ route('custom-combo.index') }}" class="btn-custom-combo-cta">
+                                <span class="combo-cta-icon">🧪</span>
+                                <span class="combo-cta-text">
+                                    <strong>{{ !empty($settings['custom_combo_section_title']) ? $settings['custom_combo_section_title'] : 'Customise Perfume Combo' }}</strong>
+                                    <small>Pick 6ml, 15ml or 30ml bottles with your favourite scents</small>
+                                </span>
+                                <span class="combo-cta-arrow">→</span>
+                            </a>
+                        </div>
+                    @endif
+
                     {{-- TRUST BADGES MATRIX (DESKTOP) --}}
                     <div class="cyber-trust-matrix cyber-trust-matrix-desktop">
                         <div class="cyber-trust-card">

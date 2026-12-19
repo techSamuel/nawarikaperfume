@@ -8,6 +8,7 @@ class ComboPerfume extends Model
 {
     protected $fillable = [
         'name',
+        'gender',
         'notes',
         'image',
         'sort_order',
@@ -18,6 +19,15 @@ class ComboPerfume extends Model
         'sort_order' => 'integer',
         'is_active' => 'boolean',
     ];
+
+    public function getGenderLabelAttribute(): string
+    {
+        return match ($this->gender) {
+            'male' => 'Male',
+            'female' => 'Female',
+            default => 'Unisex',
+        };
+    }
 
     public function scopeActive($query)
     {

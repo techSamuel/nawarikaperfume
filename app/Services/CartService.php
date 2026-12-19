@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\ComboBottleVariation;
 use App\Models\ComboPack;
 use App\Models\ComboPerfume;
 use App\Models\Product;
@@ -43,6 +44,10 @@ class CartService
             ? ComboPack::whereIn('id', array_unique($comboPackIds))->get()->keyBy('id')
             : collect();
 
+        $variationImages = !empty($comboPackIds)
+            ? ComboBottleVariation::active()->get()->keyBy(fn($v) => strtolower(trim($v->name)))
+            : collect();
+
         $defaultComboImg = Setting::get('custom_combo_default_perfume_image');
 
         $items = [];
@@ -62,11 +67,15 @@ class CartService
                     ? ($pack->delivery_charge !== null ? (float) $pack->delivery_charge : null)
                     : (isset($item['delivery_charge']) && $item['delivery_charge'] !== null ? (float) $item['delivery_charge'] : null);
 
+                $matchedVariation = $pack ? $variationImages->get(strtolower(trim((string) $pack->bottle_size))) : null;
+
                 $imageUrl = null;
                 if ($pack && !empty($pack->image)) {
                     $imageUrl = asset('uploads/' . $pack->image);
                 } elseif (!empty($item['image'])) {
                     $imageUrl = asset('uploads/' . $item['image']);
+                } elseif ($matchedVariation && !empty($matchedVariation->image)) {
+                    $imageUrl = asset('uploads/' . $matchedVariation->image);
                 } elseif (!empty($defaultComboImg)) {
                     $imageUrl = asset('uploads/' . $defaultComboImg);
                 } else {

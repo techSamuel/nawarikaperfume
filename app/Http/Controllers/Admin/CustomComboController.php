@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\ComboBottleVariation;
 use App\Models\ComboPack;
 use App\Models\ComboPerfume;
 use App\Models\Setting;
@@ -17,11 +18,12 @@ class CustomComboController extends Controller
 {
     public function index()
     {
+        $variations = ComboBottleVariation::ordered()->get();
         $packs = ComboPack::ordered()->get();
         $perfumes = ComboPerfume::ordered()->get();
         $settings = Setting::pluck('value', 'key')->toArray();
 
-        return view('admin.custom-combos.index', compact('packs', 'perfumes', 'settings'));
+        return view('admin.custom-combos.index', compact('variations', 'packs', 'perfumes', 'settings'));
     }
 
     private function storePublicImage(UploadedFile $file, string $directory, string $errorKey): string
@@ -187,11 +189,13 @@ class CustomComboController extends Controller
     {
         $request->validate([
             'name' => 'required|string|max:1000',
+            'gender' => 'nullable|in:male,female,unisex',
             'notes' => 'nullable|string|max:255',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp,avif|max:10240',
         ]);
 
         $rawName = trim($request->input('name'));
+        $gender = $request->input('gender', 'unisex');
         $notes = $request->filled('notes') ? trim($request->input('notes')) : null;
         $isActive = $request->has('is_active');
         $nextOrder = (ComboPerfume::max('sort_order') ?? 0) + 1;
@@ -210,6 +214,7 @@ class CustomComboController extends Controller
         foreach ($names as $index => $perfumeName) {
             ComboPerfume::create([
                 'name' => mb_substr($perfumeName, 0, 255),
+                'gender' => $gender,
                 'notes' => $notes,
                 'image' => ($index === 0) ? $uploadedPath : null,
                 'sort_order' => $nextOrder++,
@@ -227,6 +232,7 @@ class CustomComboController extends Controller
     {
         $request->validate([
             'name' => 'required|string|max:255',
+            'gender' => 'nullable|in:male,female,unisex',
             'notes' => 'nullable|string|max:255',
             'sort_order' => 'nullable|integer|min:0',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp,avif|max:10240',
@@ -234,6 +240,7 @@ class CustomComboController extends Controller
 
         $data = [
             'name' => trim($request->input('name')),
+            'gender' => $request->input('gender', $comboPerfume->gender ?? 'unisex'),
             'notes' => $request->filled('notes') ? trim($request->input('notes')) : null,
             'sort_order' => (int) $request->input('sort_order', $comboPerfume->sort_order),
             'is_active' => $request->has('is_active'),
@@ -265,5 +272,73 @@ class CustomComboController extends Controller
         $comboPerfume->delete();
 
         return redirect()->route('admin.custom-combos.index')->with('success', 'Perfume option deleted.');
+    }
+
+    public function storeVariation(Request $request)
+    {
+        $request->validate([
+            'name' => 'required|string|max:50|unique:combo_bottle_variations,name',
+            'description' => 'nullable|string|max:255',
+            'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp,avif|max:10240',
+        ]);
+
+        $data = [
+            'name' => trim($request->input('name')),
+            'description' => $request->filled('description') ? trim($request->input('description')) : null,
+            'sort_order' => (ComboBottleVariation::max('sort_order') ?? 0) + 1,
+            'is_active' => $request->has('is_active'),
+        ];
+
+        if ($request->hasFile('image')) {
+            $data['image'] = $this->storePublicImage($request->file('image'), 'combos/variations', 'image');
+        }
+
+        ComboBottleVariation::create($data);
+
+        return redirect()->route('admin.custom-combos.index')->with('success', 'Bottle variation added.');
+    }
+
+    public function updateVariation(Request $request, ComboBottleVariation $variation)
+    {
+        $request->validate([
+            'name' => 'required|string|max:50|unique:combo_bottle_variations,name,' . $variation->id,
+            'description' => 'nullable|string|max:255',
+            'sort_order' => 'nullable|integer|min:0',
+            'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp,avif|max:10240',
+        ]);
+
+        $data = [
+            'name' => trim($request->input('name')),
+            'description' => $request->filled('description') ? trim($request->input('description')) : null,
+            'sort_order' => (int) $request->input('sort_order', $variation->sort_order),
+            'is_active' => $request->has('is_active'),
+        ];
+
+        if ($request->boolean('remove_image') && $variation->image) {
+            Storage::disk('public')->delete($variation->image);
+            $data['image'] = null;
+        }
+
+        if ($request->hasFile('image')) {
+            $newImage = $this->storePublicImage($request->file('image'), 'combos/variations', 'image');
+            if ($variation->image) {
+                Storage::disk('public')->delete($variation->image);
+            }
+            $data['image'] = $newImage;
+        }
+
+        $variation->update($data);
+
+        return redirect()->route('admin.custom-combos.index')->with('success', 'Bottle variation updated.');
+    }
+
+    public function destroyVariation(ComboBottleVariation $variation)
+    {
+        if ($variation->image) {
+            Storage::disk('public')->delete($variation->image);
+        }
+        $variation->delete();
+
+        return redirect()->route('admin.custom-combos.index')->with('success', 'Bottle variation deleted.');
     }
 }

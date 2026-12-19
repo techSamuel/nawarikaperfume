@@ -154,6 +154,9 @@ Route::middleware(['auth', \App\Http\Middleware\AdminMiddleware::class])
         Route::post('/custom-combos/perfumes', [CustomComboController::class, 'storePerfume'])->name('custom-combos.perfumes.store');
         Route::put('/custom-combos/perfumes/{comboPerfume}', [CustomComboController::class, 'updatePerfume'])->name('custom-combos.perfumes.update');
         Route::delete('/custom-combos/perfumes/{comboPerfume}', [CustomComboController::class, 'destroyPerfume'])->name('custom-combos.perfumes.destroy');
+        Route::post('/custom-combos/variations', [CustomComboController::class, 'storeVariation'])->name('custom-combos.variations.store');
+        Route::put('/custom-combos/variations/{variation}', [CustomComboController::class, 'updateVariation'])->name('custom-combos.variations.update');
+        Route::delete('/custom-combos/variations/{variation}', [CustomComboController::class, 'destroyVariation'])->name('custom-combos.variations.destroy');
 
         Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
         Route::post('/orders/bulk-status', [OrderController::class, 'bulkStatus'])->name('orders.bulk-status');

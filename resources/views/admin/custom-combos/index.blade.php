@@ -7,6 +7,7 @@
     $comboEnabled = ($settings['custom_combo_enabled'] ?? '1') === '1';
     $defaultImgPath = $settings['custom_combo_default_perfume_image'] ?? null;
     $defaultImgUrl = $defaultImgPath ? asset('uploads/' . $defaultImgPath) : \App\Models\ComboPerfume::fallbackPlaceholderDataUri();
+    $variationMap = ($variations ?? collect())->keyBy(fn($v) => strtolower(trim($v->name)));
 @endphp
 
 <div style="display: flex; flex-direction: column; gap: 24px;">
@@ -84,6 +85,102 @@
         </div>
     </div>
 
+    {{-- 1.5 BOTTLE VARIATIONS (6ml, 15ml, 30ml, etc. WITH IMAGES) --}}
+    <div class="admin-card">
+        <div class="admin-card-header" style="padding: 16px 24px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <div>
+                <h3 style="margin: 0; font-size: 1.05rem;">🍾 Bottle Variations ({{ $variations->count() }})</h3>
+                <p style="margin: 4px 0 0; color: var(--text-muted); font-size: 0.83rem;">
+                    Add bottle sizes like <strong>6ml</strong>, <strong>15ml</strong>, <strong>30ml</strong> with bottle images. Used on pack options and shown to customers when choosing sizes.
+                </p>
+            </div>
+        </div>
+        <div class="admin-card-body">
+            {{-- Add Variation Form --}}
+            <form action="{{ route('admin.custom-combos.variations.store') }}" method="POST" enctype="multipart/form-data"
+                  style="background: rgba(168, 85, 247, 0.06); border: 1px solid rgba(168, 85, 247, 0.25); border-radius: 10px; padding: 16px; margin-bottom: 20px;">
+                @csrf
+                <h4 style="margin: 0 0 12px; font-size: 0.95rem; color: #c4b5fd;">+ Add Bottle Variation</h4>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; align-items: end;">
+                    <div>
+                        <label style="display:block; font-size: 0.78rem; margin-bottom: 4px;">Variation Name / Size *</label>
+                        <input type="text" name="name" class="form-control" placeholder="e.g. 6ml, 15ml, 30ml, 50ml" required>
+                    </div>
+                    <div>
+                        <label style="display:block; font-size: 0.78rem; margin-bottom: 4px;">Description (Optional)</label>
+                        <input type="text" name="description" class="form-control" placeholder="e.g. Pocket spray bottle">
+                    </div>
+                    <div>
+                        <label style="display:block; font-size: 0.78rem; margin-bottom: 4px;">Bottle Image (Optional)</label>
+                        <input type="file" name="image" class="form-control" accept="image/*">
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 12px; justify-content: flex-end;">
+                        <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; cursor: pointer;">
+                            <input type="checkbox" name="is_active" value="1" checked style="accent-color: #10b981;">
+                            Active
+                        </label>
+                        <button type="submit" class="btn btn-primary btn-sm">+ Add Variation</button>
+                    </div>
+                </div>
+            </form>
+
+            {{-- Existing Variations Grid --}}
+            @if($variations->count() > 0)
+                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px;">
+                    @foreach($variations as $variation)
+                        <div style="background: var(--bg-tertiary); border: 1px solid {{ $variation->is_active ? 'var(--border-color)' : 'rgba(239,68,68,0.35)' }}; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; opacity: {{ $variation->is_active ? '1' : '0.68' }};">
+                            <div style="position: relative; aspect-ratio: 4 / 3; background: #0b0f17; overflow: hidden;">
+                                <img src="{{ $variation->getImageUrl($defaultImgPath) }}" alt="{{ $variation->name }}"
+                                     style="width: 100%; height: 100%; object-fit: cover; display: block;">
+                                <span style="position: absolute; top: 8px; left: 8px; font-size: 0.75rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: rgba(16, 185, 129, 0.9); color: #000;">
+                                    {{ $variation->name }}
+                                </span>
+                                <span style="position: absolute; top: 8px; right: 8px; font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(0,0,0,0.72); color: #fff;">
+                                    #{{ $variation->sort_order }}
+                                </span>
+                            </div>
+                            <div style="padding: 12px; display: flex; flex-direction: column; gap: 8px; flex: 1;">
+                                <form action="{{ route('admin.custom-combos.variations.update', $variation) }}" method="POST" enctype="multipart/form-data" style="display: flex; flex-direction: column; gap: 8px;">
+                                    @csrf
+                                    @method('PUT')
+                                    <input type="text" name="name" value="{{ $variation->name }}" class="form-control" style="padding: 6px 8px; font-size: 0.84rem; font-weight: 700;" required>
+                                    <input type="text" name="description" value="{{ $variation->description }}" placeholder="Description (optional)" class="form-control" style="padding: 6px 8px; font-size: 0.8rem;">
+                                    <input type="file" name="image" accept="image/*" class="form-control" style="padding: 4px 6px; font-size: 0.75rem;">
+                                    @if($variation->image)
+                                        <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.72rem; color: #fca5a5; cursor: pointer;">
+                                            <input type="checkbox" name="remove_image" value="1" style="accent-color: #ef4444;">
+                                            Remove image
+                                        </label>
+                                    @endif
+                                    <div style="display: flex; align-items: center; gap: 8px;">
+                                        <label style="font-size: 0.75rem; color: var(--text-muted);">Serial:</label>
+                                        <input type="number" name="sort_order" value="{{ $variation->sort_order }}" min="0" class="form-control" style="width: 65px; padding: 4px 6px; font-size: 0.8rem;">
+                                        <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.78rem; margin-left: auto; cursor: pointer;">
+                                            <input type="checkbox" name="is_active" value="1" {{ $variation->is_active ? 'checked' : '' }} style="accent-color: #10b981;">
+                                            Active
+                                        </label>
+                                    </div>
+                                    <button type="submit" class="btn btn-outline btn-sm" style="width: 100%; font-size: 0.78rem;">💾 Save</button>
+                                </form>
+                                <form action="{{ route('admin.custom-combos.variations.destroy', $variation) }}" method="POST" onsubmit="return confirm('Delete this bottle variation?');" style="margin-top: auto;">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn btn-danger btn-sm" style="width: 100%; font-size: 0.75rem;">🗑️ Delete</button>
+                                </form>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+    </div>
+
+    <datalist id="bottleVariationOptions">
+        @foreach($variations as $variation)
+            <option value="{{ $variation->name }}">
+        @endforeach
+    </datalist>
+
     {{-- 2. COMBO PACKS (8 pcs 6ml, 4 pcs 15ml, 2 pcs 30ml, etc.) --}}
     <div class="admin-card">
         <div class="admin-card-header" style="padding: 16px 24px; border-bottom: 1px solid var(--border-color);">
@@ -105,7 +202,7 @@
                     </div>
                     <div>
                         <label style="display:block; font-size: 0.78rem; margin-bottom: 4px;">Bottle Size *</label>
-                        <input type="text" name="bottle_size" class="form-control" placeholder="e.g. 6ml / 15ml / 30ml" required>
+                        <input type="text" name="bottle_size" list="bottleVariationOptions" class="form-control" placeholder="e.g. 6ml / 15ml / 30ml" required>
                     </div>
                     <div>
                         <label style="display:block; font-size: 0.78rem; margin-bottom: 4px;">Perfume Count (Pcs) *</label>
@@ -145,13 +242,19 @@
             {{-- Existing Packs List --}}
             <div style="display: flex; flex-direction: column; gap: 14px;">
                 @foreach($packs as $pack)
+                    @php
+                        $matchedVar = $variationMap->get(strtolower(trim($pack->bottle_size)));
+                        $packAdminThumb = $pack->image
+                            ? asset('uploads/' . $pack->image)
+                            : ($matchedVar && $matchedVar->image ? asset('uploads/' . $matchedVar->image) : $defaultImgUrl);
+                    @endphp
                     <div style="background: var(--bg-tertiary); border: 1px solid {{ $pack->is_active ? 'var(--border-color)' : 'rgba(239,68,68,0.35)' }}; border-radius: 10px; padding: 14px;">
                         <form action="{{ route('admin.custom-combos.packs.update', $pack) }}" method="POST" enctype="multipart/form-data">
                             @csrf
                             @method('PUT')
                             <div style="display: grid; grid-template-columns: 72px 1fr; gap: 14px; align-items: start;">
                                 <div>
-                                    <img src="{{ $pack->image ? asset('uploads/' . $pack->image) : $defaultImgUrl }}" alt="{{ $pack->name }}"
+                                    <img src="{{ $packAdminThumb }}" alt="{{ $pack->name }}"
                                          style="width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border-color); display: block;">
                                     @if($pack->image)
                                         <label style="display: flex; align-items: center; gap: 4px; font-size: 0.7rem; color: #fca5a5; margin-top: 4px; cursor: pointer;">
@@ -168,7 +271,7 @@
                                     </div>
                                     <div>
                                         <label style="display:block; font-size: 0.72rem; color: var(--text-muted); margin-bottom: 3px;">Size</label>
-                                        <input type="text" name="bottle_size" value="{{ $pack->bottle_size }}" class="form-control" style="padding: 6px 8px; font-size: 0.84rem;" required>
+                                        <input type="text" name="bottle_size" list="bottleVariationOptions" value="{{ $pack->bottle_size }}" class="form-control" style="padding: 6px 8px; font-size: 0.84rem;" required>
                                     </div>
                                     <div>
                                         <label style="display:block; font-size: 0.72rem; color: var(--text-muted); margin-bottom: 3px;">Pcs Count</label>
@@ -247,12 +350,19 @@
                         <textarea id="perfume_names" name="name" rows="3" class="form-control" placeholder="e.g.&#10;Dior Sauvage&#10;Creed Aventus&#10;Bleu de Chanel" required></textarea>
                     </div>
                     <div class="form-group">
+                        <label for="perfume_gender">Gender *</label>
+                        <select id="perfume_gender" name="gender" class="form-control" style="margin-bottom: 10px;">
+                            <option value="male">♂ Male</option>
+                            <option value="female">♀ Female</option>
+                            <option value="unisex" selected>⚧ Unisex (Both)</option>
+                        </select>
+
                         <label for="perfume_notes">Scent Notes / Subtitle (Optional)</label>
                         <input type="text" id="perfume_notes" name="notes" class="form-control" placeholder="e.g. Woody, Fresh Citrus, Amber" style="margin-bottom: 10px;">
 
                         <label for="perfume_image">Perfume Image (Optional)</label>
                         <input type="file" id="perfume_image" name="image" class="form-control" accept="image/*">
-                        <small style="color: var(--text-muted); display: block; margin-top: 4px;">Leave empty to use the Default Perfume Image.</small>
+                        <small style="color: var(--text-muted); display: block; margin-top: 4px;">Leave empty to use the Default / Bottle Variation Image.</small>
                     </div>
                 </div>
                 <div style="display: flex; align-items: center; justify-content: flex-end; gap: 14px;">
@@ -268,15 +378,30 @@
             @if($perfumes->count() > 0)
                 <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px;">
                     @foreach($perfumes as $perfume)
+                        @php
+                            $genderBg = match($perfume->gender) {
+                                'male' => 'rgba(59, 130, 246, 0.9)',
+                                'female' => 'rgba(236, 72, 153, 0.9)',
+                                default => 'rgba(139, 92, 246, 0.9)',
+                            };
+                            $genderIcon = match($perfume->gender) {
+                                'male' => '♂ Male',
+                                'female' => '♀ Female',
+                                default => '⚧ Unisex',
+                            };
+                        @endphp
                         <div style="background: var(--bg-tertiary); border: 1px solid {{ $perfume->is_active ? 'var(--border-color)' : 'rgba(239,68,68,0.35)' }}; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; opacity: {{ $perfume->is_active ? '1' : '0.68' }};">
                             <div style="position: relative; aspect-ratio: 1 / 1; background: #0b0f17; overflow: hidden;">
                                 <img src="{{ $perfume->getImageUrl($defaultImgPath) }}" alt="{{ $perfume->name }}"
                                      style="width: 100%; height: 100%; object-fit: cover; display: block;">
-                                <span style="position: absolute; top: 8px; left: 8px; font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: {{ $perfume->image ? 'rgba(59,130,246,0.9)' : 'rgba(15,23,42,0.8)' }}; color: #fff;">
-                                    {{ $perfume->image ? 'Custom Image' : 'Default Image' }}
+                                <span style="position: absolute; top: 8px; left: 8px; font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: {{ $genderBg }}; color: #fff;">
+                                    {{ $genderIcon }}
                                 </span>
                                 <span style="position: absolute; top: 8px; right: 8px; font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(0,0,0,0.72); color: #fff;">
                                     #{{ $perfume->sort_order }}
+                                </span>
+                                <span style="position: absolute; bottom: 8px; left: 8px; font-size: 0.68rem; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: rgba(15,23,42,0.8); color: #cbd5e1;">
+                                    {{ $perfume->image ? 'Custom Image' : 'Default Image' }}
                                 </span>
                             </div>
 
@@ -285,6 +410,11 @@
                                     @csrf
                                     @method('PUT')
                                     <input type="text" name="name" value="{{ $perfume->name }}" class="form-control" style="padding: 6px 8px; font-size: 0.84rem;" required>
+                                    <select name="gender" class="form-control" style="padding: 6px 8px; font-size: 0.82rem;">
+                                        <option value="male" {{ ($perfume->gender ?? 'unisex') === 'male' ? 'selected' : '' }}>♂ Male</option>
+                                        <option value="female" {{ ($perfume->gender ?? 'unisex') === 'female' ? 'selected' : '' }}>♀ Female</option>
+                                        <option value="unisex" {{ ($perfume->gender ?? 'unisex') === 'unisex' ? 'selected' : '' }}>⚧ Unisex</option>
+                                    </select>
                                     <input type="text" name="notes" value="{{ $perfume->notes }}" placeholder="Notes (optional)" class="form-control" style="padding: 6px 8px; font-size: 0.8rem;">
                                     <input type="file" name="image" accept="image/*" class="form-control" style="padding: 4px 6px; font-size: 0.75rem;">
                                     @if($perfume->image)

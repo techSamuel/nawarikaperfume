@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ComboBottleVariation;
 use App\Models\ComboPack;
 use App\Models\ComboPerfume;
 use App\Models\Order;
@@ -77,29 +78,48 @@ class CustomComboTest extends TestCase
         $this->assertEquals(980.0, (float) $pack->price);
         $this->assertEquals(0.0, (float) $pack->delivery_charge);
 
-        // Add perfume WITH custom image
+        // Add bottle variation with image (e.g. 50ml) & update seeded 6ml variation with image
+        $varImg50 = UploadedFile::fake()->image('50ml-bottle.png', 400, 400);
+        $this->actingAs($admin)->post(route('admin.custom-combos.variations.store'), [
+            'name' => '50ml',
+            'description' => 'Luxury 50ml bottle',
+            'image' => $varImg50,
+            'is_active' => '1',
+        ])->assertRedirect(route('admin.custom-combos.index'));
+
+        $var50 = ComboBottleVariation::where('name', '50ml')->first();
+        $this->assertNotNull($var50);
+        $this->assertNotNull($var50->image);
+        Storage::disk('public')->assertExists($var50->image);
+
+        // Add perfume WITH custom image and gender = male
         $perfumeImg = UploadedFile::fake()->image('sauvage.jpg', 400, 400);
         $this->actingAs($admin)->post(route('admin.custom-combos.perfumes.store'), [
             'name' => 'Dior Sauvage',
+            'gender' => 'male',
             'notes' => 'Bergamot, Ambroxan',
             'image' => $perfumeImg,
             'is_active' => '1',
         ])->assertRedirect(route('admin.custom-combos.index'));
 
-        // Add multiple perfumes WITHOUT images (falls back to default image)
+        // Add multiple female perfumes WITHOUT images (falls back to default/variation image)
         $this->actingAs($admin)->post(route('admin.custom-combos.perfumes.store'), [
-            'name' => "Creed Aventus\nBleu de Chanel",
+            'name' => "Miss Dior\nCoco Mademoiselle",
+            'gender' => 'female',
             'is_active' => '1',
         ])->assertRedirect(route('admin.custom-combos.index'));
 
         $sauvage = ComboPerfume::where('name', 'Dior Sauvage')->first();
-        $aventus = ComboPerfume::where('name', 'Creed Aventus')->first();
-        $bleu = ComboPerfume::where('name', 'Bleu de Chanel')->first();
+        $missDior = ComboPerfume::where('name', 'Miss Dior')->first();
+        $coco = ComboPerfume::where('name', 'Coco Mademoiselle')->first();
 
+        $this->assertEquals('male', $sauvage->gender);
+        $this->assertEquals('female', $missDior->gender);
+        $this->assertEquals('female', $coco->gender);
         $this->assertNotNull($sauvage->image);
-        $this->assertNull($aventus->image);
-        $this->assertNull($bleu->image);
-        $this->assertStringContainsString($storedDefault, $aventus->getImageUrl($storedDefault));
+        $this->assertNull($missDior->image);
+        $this->assertNull($coco->image);
+        $this->assertStringContainsString($storedDefault, $missDior->getImageUrl($storedDefault));
     }
 
     public function test_home_page_renders_custom_combo_feature_section_and_checkout_supports_combo(): void
@@ -122,8 +142,13 @@ class CustomComboTest extends TestCase
             'is_active' => true,
         ]);
 
-        $p1 = ComboPerfume::create(['name' => 'Oud Wood', 'sort_order' => 1, 'is_active' => true]);
-        $p2 = ComboPerfume::create(['name' => 'Amber Night', 'image' => 'combos/perfumes/amber.jpg', 'sort_order' => 2, 'is_active' => true]);
+        $var15 = ComboBottleVariation::where('name', '15ml')->first();
+        if ($var15) {
+            $var15->update(['image' => 'combos/variations/15ml-bottle.png']);
+        }
+
+        $p1 = ComboPerfume::create(['name' => 'Oud Wood', 'gender' => 'male', 'sort_order' => 1, 'is_active' => true]);
+        $p2 = ComboPerfume::create(['name' => 'Amber Night', 'gender' => 'female', 'image' => 'combos/perfumes/amber.jpg', 'sort_order' => 2, 'is_active' => true]);
 
         $homeRes = $this->get(route('home'));
         $homeRes->assertStatus(200);
@@ -131,8 +156,12 @@ class CustomComboTest extends TestCase
         $homeRes->assertSee('4 Pcs 15ml Signature Pack');
         $homeRes->assertSee('Oud Wood');
         $homeRes->assertSee('Amber Night');
-        $homeRes->assertSee('combos/defaults/fallback.png');
+        $homeRes->assertSee('combos/variations/15ml-bottle.png');
         $homeRes->assertSee('combos/perfumes/amber.jpg');
+        $homeRes->assertSee('♂ Male', false);
+        $homeRes->assertSee('♀ Female', false);
+        $homeRes->assertSee('data-gender="male"', false);
+        $homeRes->assertSee('data-gender="female"', false);
 
         // Reject incomplete selection (3 out of 4)
         $this->postJson(route('cart.add-combo'), [

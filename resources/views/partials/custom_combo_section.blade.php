@@ -1,5 +1,6 @@
 @php
     $comboEnabled = ($settings['custom_combo_enabled'] ?? '1') === '1';
+    $comboVariations = $comboVariations ?? collect();
     $comboPacks = $comboPacks ?? collect();
     $comboPerfumes = $comboPerfumes ?? collect();
     $defaultPerfumeImg = $settings['custom_combo_default_perfume_image'] ?? null;
@@ -13,6 +14,19 @@
         ? $settings['custom_combo_section_subtitle']
         : 'Pick your bottle pack (8 pcs 6ml, 4 pcs 15ml, 2 pcs 30ml) and choose your favourite fragrances.';
     $globalDelivery = (float) ($settings['global_delivery_charge'] ?? 50);
+
+    $variationMap = $comboVariations->keyBy(fn($v) => strtolower(trim($v->name)));
+    $variationImagesJson = $comboVariations->mapWithKeys(function ($v) use ($defaultPerfumeImg) {
+        return [strtolower(trim($v->name)) => $v->getImageUrl($defaultPerfumeImg)];
+    })->toArray();
+
+    $firstPack = $comboPacks->first();
+    $firstSizeKey = $firstPack ? strtolower(trim($firstPack->bottle_size)) : '';
+    $firstVariationImg = $variationImagesJson[$firstSizeKey] ?? $defaultImgUrl;
+
+    $maleCount = $comboPerfumes->where('gender', 'male')->count();
+    $femaleCount = $comboPerfumes->where('gender', 'female')->count();
+    $unisexCount = $comboPerfumes->whereNotIn('gender', ['male', 'female'])->count();
 @endphp
 
 @if($comboEnabled && $comboPacks->count() > 0 && $comboPerfumes->count() > 0)
@@ -23,11 +37,42 @@
             <p>{{ $sectionSubtitle }}</p>
         </div>
 
+        {{-- BOTTLE VARIATIONS BAR (6ml, 15ml, 30ml WITH IMAGES) --}}
+        @if($comboVariations->count() > 0)
+            <div class="combo-variations-bar">
+                @foreach($comboVariations as $variation)
+                    @php
+                        $varKey = strtolower(trim($variation->name));
+                        $matchingPack = $comboPacks->first(fn($p) => strtolower(trim($p->bottle_size)) === $varKey);
+                        $isActiveVar = $firstPack && strtolower(trim($firstPack->bottle_size)) === $varKey;
+                    @endphp
+                    <button type="button"
+                            class="combo-variation-pill {{ $isActiveVar ? 'active' : '' }}"
+                            data-variation-key="{{ $varKey }}"
+                            onclick="selectBottleVariation('{{ $varKey }}', {{ $matchingPack ? $matchingPack->id : 'null' }})">
+                        <span class="combo-variation-thumb">
+                            <img src="{{ $variation->getImageUrl($defaultPerfumeImg) }}" alt="{{ $variation->name }}" loading="lazy">
+                        </span>
+                        <span class="combo-variation-meta">
+                            <strong>{{ $variation->name }}</strong>
+                            @if($variation->description)
+                                <small>{{ $variation->description }}</small>
+                            @endif
+                        </span>
+                    </button>
+                @endforeach
+            </div>
+        @endif
+
         {{-- STEP 1: PACK CARDS (Styled like Feature Product Cards with Images) --}}
         <div class="product-grid combo-pack-grid">
             @foreach($comboPacks as $index => $pack)
                 @php
-                    $packImgUrl = $pack->image ? asset('uploads/' . $pack->image) : $defaultImgUrl;
+                    $sizeKey = strtolower(trim($pack->bottle_size));
+                    $matchedVar = $variationMap->get($sizeKey);
+                    $packImgUrl = $pack->image
+                        ? asset('uploads/' . $pack->image)
+                        : ($matchedVar && $matchedVar->image ? asset('uploads/' . $matchedVar->image) : $defaultImgUrl);
                     $deliveryText = $pack->delivery_charge !== null
                         ? ((float) $pack->delivery_charge == 0 ? 'Free Delivery' : 'Delivery ৳' . number_format((float) $pack->delivery_charge, 0))
                         : 'Delivery ৳' . number_format($globalDelivery, 0);
@@ -36,6 +81,7 @@
                      data-pack-id="{{ $pack->id }}"
                      data-pack-name="{{ $pack->name }}"
                      data-pack-size="{{ $pack->bottle_size }}"
+                     data-pack-size-key="{{ $sizeKey }}"
                      data-pack-count="{{ $pack->item_count }}"
                      data-pack-price="{{ (float) $pack->price }}"
                      data-pack-delivery="{{ $deliveryText }}"
@@ -78,7 +124,6 @@
         </div>
 
         {{-- STEP 2: PERFUME PICKER WORKBENCH --}}
-        @php $firstPack = $comboPacks->first(); @endphp
         <div class="combo-builder-workbench" id="comboWorkbench">
             <div class="combo-workbench-header">
                 <div>
@@ -86,7 +131,7 @@
                         {{ $firstPack->name }} — Choose {{ $firstPack->item_count }} Perfumes ({{ $firstPack->bottle_size }})
                     </h3>
                     <p id="comboSelectionSummaryText" style="margin: 4px 0 0; font-size: 0.85rem; color: var(--text-secondary);">
-                        Tap + or click any perfume card to add it to your box. You can repeat a fragrance if you like!
+                        Tap + or click any perfume card to add it to your box. Filter by Male or Female below.
                     </p>
                 </div>
 
@@ -95,16 +140,52 @@
                 </div>
             </div>
 
+            {{-- Gender Filter Pills (Male / Female / Unisex / All) --}}
+            <div class="combo-gender-filters" role="tablist" aria-label="Filter perfumes by gender">
+                <button type="button" class="combo-gender-tab active" data-gender="all" onclick="filterComboGender('all', this)">
+                    All ({{ $comboPerfumes->count() }})
+                </button>
+                @if($maleCount > 0)
+                    <button type="button" class="combo-gender-tab" data-gender="male" onclick="filterComboGender('male', this)">
+                        ♂ Male ({{ $maleCount }})
+                    </button>
+                @endif
+                @if($femaleCount > 0)
+                    <button type="button" class="combo-gender-tab" data-gender="female" onclick="filterComboGender('female', this)">
+                        ♀ Female ({{ $femaleCount }})
+                    </button>
+                @endif
+                @if($unisexCount > 0)
+                    <button type="button" class="combo-gender-tab" data-gender="unisex" onclick="filterComboGender('unisex', this)">
+                        ⚧ Unisex ({{ $unisexCount }})
+                    </button>
+                @endif
+            </div>
+
             {{-- Selected Slots Summary Chips --}}
             <div class="combo-selected-chips" id="comboSelectedChips" style="display: none;"></div>
 
-            {{-- Perfume Grid with Images (or Default Image) --}}
+            {{-- Perfume Grid with Images (or Bottle Variation / Default Image) --}}
             <div class="combo-perfumes-grid">
                 @foreach($comboPerfumes as $perfume)
-                    @php $pImg = $perfume->getImageUrl($defaultPerfumeImg); @endphp
-                    <div class="combo-perfume-card" data-perfume-id="{{ $perfume->id }}" data-perfume-name="{{ $perfume->name }}">
+                    @php
+                        $hasCustomImg = !empty($perfume->image);
+                        $pImg = $hasCustomImg ? asset('uploads/' . $perfume->image) : $firstVariationImg;
+                        $genderVal = $perfume->gender ?: 'unisex';
+                        $genderText = match($genderVal) {
+                            'male' => '♂ Male',
+                            'female' => '♀ Female',
+                            default => '⚧ Unisex',
+                        };
+                    @endphp
+                    <div class="combo-perfume-card"
+                         data-perfume-id="{{ $perfume->id }}"
+                         data-perfume-name="{{ $perfume->name }}"
+                         data-gender="{{ $genderVal }}"
+                         data-has-custom-img="{{ $hasCustomImg ? '1' : '0' }}">
                         <div class="combo-perfume-thumb" onclick="adjustComboPerfume({{ $perfume->id }}, 1)">
-                            <img src="{{ $pImg }}" alt="{{ $perfume->name }}" loading="lazy">
+                            <img src="{{ $pImg }}" alt="{{ $perfume->name }}" loading="lazy" class="combo-perfume-img">
+                            <span class="combo-gender-badge combo-gender-{{ $genderVal }}">{{ $genderText }}</span>
                             <span class="combo-perfume-qty-badge" id="perfumeQtyBadge_{{ $perfume->id }}" style="display: none;">0</span>
                         </div>
                         <div class="combo-perfume-info">
@@ -122,7 +203,7 @@
                 @endforeach
             </div>
 
-            {{-- Sticky / Footer Submit Bar --}}
+            {{-- Footer Submit Bar --}}
             <form id="customComboAddForm" action="{{ route('cart.add-combo') }}" method="POST" class="combo-workbench-footer">
                 @csrf
                 <input type="hidden" name="combo_pack_id" id="comboPackIdInput" value="{{ $firstPack->id }}">
@@ -155,7 +236,39 @@
         let activePackName = @json($firstPack->name);
         let activePackSize = @json($firstPack->bottle_size);
         let activePackPrice = {{ (float) $firstPack->price }};
+        const variationImages = @json($variationImagesJson);
+        const defaultFallbackImg = @json($defaultImgUrl);
         const selectedPerfumes = {}; // { perfumeId: { name, qty } }
+
+        window.selectBottleVariation = function (varKey, matchingPackId) {
+            document.querySelectorAll('.combo-variation-pill').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.variationKey === varKey);
+            });
+
+            updateFallbackImagesForSize(varKey);
+
+            if (matchingPackId) {
+                selectComboPack(matchingPackId);
+            }
+        };
+
+        function updateFallbackImagesForSize(sizeKey) {
+            const fallbackUrl = variationImages[sizeKey] || defaultFallbackImg;
+            document.querySelectorAll('.combo-perfume-card[data-has-custom-img="0"] .combo-perfume-img').forEach(img => {
+                img.src = fallbackUrl;
+            });
+        }
+
+        window.filterComboGender = function (gender, btn) {
+            document.querySelectorAll('.combo-gender-tab').forEach(b => b.classList.remove('active'));
+            if (btn) btn.classList.add('active');
+
+            document.querySelectorAll('.combo-perfume-card').forEach(card => {
+                const cardGender = card.dataset.gender || 'unisex';
+                const show = gender === 'all' || cardGender === gender;
+                card.style.display = show ? 'flex' : 'none';
+            });
+        };
 
         window.selectComboPack = function (packId) {
             const card = document.querySelector(`.combo-pack-card[data-pack-id="${packId}"]`);
@@ -165,6 +278,7 @@
             activePackTarget = parseInt(card.dataset.packCount || '1', 10);
             activePackName = card.dataset.packName || 'Custom Combo';
             activePackSize = card.dataset.packSize || '';
+            const sizeKey = card.dataset.packSizeKey || '';
             activePackPrice = parseFloat(card.dataset.packPrice || '0');
             const deliveryText = card.dataset.packDelivery || '';
 
@@ -178,6 +292,11 @@
                     btn.textContent = isThis ? '✓ Selected Pack' : 'Select This Pack';
                 }
             });
+
+            document.querySelectorAll('.combo-variation-pill').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.variationKey === sizeKey);
+            });
+            updateFallbackImagesForSize(sizeKey);
 
             document.getElementById('comboPackIdInput').value = String(packId);
             document.getElementById('comboSelectedPackTitle').textContent = `${activePackName} — Choose ${activePackTarget} Perfumes (${activePackSize})`;
@@ -246,7 +365,6 @@
             const pill = document.getElementById('comboProgressPill');
             if (pill) pill.classList.toggle('is-complete', isComplete);
 
-            // Update perfume cards
             document.querySelectorAll('.combo-perfume-card').forEach(card => {
                 const pid = card.dataset.perfumeId;
                 const qty = selectedPerfumes[pid]?.qty || 0;
@@ -260,7 +378,6 @@
                 }
             });
 
-            // Selected chips & hidden inputs
             const chipsWrap = document.getElementById('comboSelectedChips');
             const hiddenWrap = document.getElementById('comboHiddenPerfumeInputs');
             chipsWrap.innerHTML = '';

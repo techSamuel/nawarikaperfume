@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Services\CartService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -19,24 +20,11 @@ class CheckoutController extends Controller
             return redirect()->route('cart.index')->with('error', 'Your cart is empty.');
         }
 
-        $cartItems = [];
-        $subtotal = 0;
+        $resolved = CartService::resolveCartItems($cart);
+        $cartItems = $resolved['items'];
+        $subtotal = $resolved['subtotal'];
 
-        foreach ($cart as $id => $item) {
-            $product = Product::find($id);
-            if ($product) {
-                $price = $product->sale_price ?? $product->price;
-                $cartItems[] = [
-                    'product' => $product,
-                    'quantity' => $item['quantity'],
-                    'price' => $price,
-                    'total' => $price * $item['quantity'],
-                ];
-                $subtotal += $price * $item['quantity'];
-            }
-        }
-
-        $shipping = $subtotal > 0 ? \App\Services\CartService::calculateShipping($cart, $subtotal) : 0;
+        $shipping = $subtotal > 0 ? CartService::calculateShipping($cart, $subtotal) : 0;
         $total = $subtotal + $shipping;
         $user = auth()->user();
 
@@ -44,21 +32,23 @@ class CheckoutController extends Controller
         $eventId = 'ic_' . uniqid() . '_' . bin2hex(random_bytes(4));
 
         $contents = [];
+        $contentIds = [];
         foreach ($cartItems as $ci) {
             $contents[] = [
-                'id' => (string) $ci['product']->id,
+                'id' => $ci['capi_id'],
                 'quantity' => (int) $ci['quantity'],
                 'item_price' => (float) $ci['price'],
             ];
+            $contentIds[] = $ci['capi_id'];
         }
 
         \App\Jobs\SendFacebookCapiEvent::send('InitiateCheckout', [
             'value' => (float) $total,
             'currency' => 'BDT',
-            'content_ids' => array_values(array_map('strval', array_keys($cart))),
+            'content_ids' => array_values($contentIds),
             'contents' => $contents,
             'content_type' => 'product',
-            'num_items' => (int) count($cart),
+            'num_items' => (int) count($cartItems),
         ], [], $eventId);
 
         return view('checkout', compact('cartItems', 'subtotal', 'shipping', 'total', 'user', 'eventId'));
@@ -67,52 +57,39 @@ class CheckoutController extends Controller
     public function sidebar(Request $request)
     {
         $cart = session()->get('cart', []);
-        
-        $cartItems = [];
-        $subtotal = 0;
 
-        if (!empty($cart)) {
-            foreach ($cart as $id => $item) {
-                $product = Product::find($id);
-                if ($product) {
-                    $price = $product->sale_price ?? $product->price;
-                    $cartItems[] = [
-                        'product' => $product,
-                        'quantity' => $item['quantity'],
-                        'price' => $price,
-                        'total' => $price * $item['quantity'],
-                    ];
-                    $subtotal += $price * $item['quantity'];
-                }
-            }
-        }
+        $resolved = CartService::resolveCartItems($cart);
+        $cartItems = $resolved['items'];
+        $subtotal = $resolved['subtotal'];
 
-        $shipping = $subtotal > 0 ? \App\Services\CartService::calculateShipping($cart, $subtotal) : 0;
+        $shipping = $subtotal > 0 ? CartService::calculateShipping($cart, $subtotal) : 0;
         $total = $subtotal + $shipping;
 
         $eventId = null;
         $isRefresh = $request->boolean('refresh');
 
         // Only fire InitiateCheckout on genuine checkout opening, not on quantity +/- adjustments
-        if (count($cart) > 0 && !$isRefresh) {
+        if (count($cartItems) > 0 && !$isRefresh) {
             $eventId = 'ic_' . uniqid() . '_' . bin2hex(random_bytes(4));
 
             $contents = [];
+            $contentIds = [];
             foreach ($cartItems as $ci) {
                 $contents[] = [
-                    'id' => (string) $ci['product']->id,
+                    'id' => $ci['capi_id'],
                     'quantity' => (int) $ci['quantity'],
                     'item_price' => (float) $ci['price'],
                 ];
+                $contentIds[] = $ci['capi_id'];
             }
 
             \App\Jobs\SendFacebookCapiEvent::send('InitiateCheckout', [
                 'value' => (float) $total,
                 'currency' => 'BDT',
-                'content_ids' => array_values(array_map('strval', array_keys($cart))),
+                'content_ids' => array_values($contentIds),
                 'contents' => $contents,
                 'content_type' => 'product',
-                'num_items' => (int) count($cart),
+                'num_items' => (int) count($cartItems),
             ], [], $eventId);
         }
 
@@ -144,31 +121,36 @@ class CheckoutController extends Controller
         try {
             DB::beginTransaction();
 
+            $resolved = CartService::resolveCartItems($cart);
+            if (empty($resolved['items'])) {
+                DB::rollBack();
+                return redirect()->route('cart.index')->with('error', 'Your cart is empty.');
+            }
+
             $subtotal = 0;
             $orderItems = [];
 
-            foreach ($cart as $id => $item) {
-                $product = Product::find($id);
-                if (!$product || $product->stock < $item['quantity']) {
-                    DB::rollBack();
-                    return back()->with('error', "Product '{$product->name}' is out of stock or insufficient quantity.");
+            foreach ($resolved['items'] as $item) {
+                if ($item['type'] === 'product') {
+                    $product = $item['product'];
+                    if (!$product || $product->stock < $item['quantity']) {
+                        DB::rollBack();
+                        $name = $product ? $product->name : 'Selected item';
+                        return back()->with('error', "Product '{$name}' is out of stock or insufficient quantity.");
+                    }
+                    $product->decrement('stock', $item['quantity']);
                 }
 
-                $price = $product->sale_price ?? $product->price;
-                $lineTotal = $price * $item['quantity'];
-                $subtotal += $lineTotal;
-
+                $subtotal += $item['total'];
                 $orderItems[] = [
-                    'product_id' => $product->id,
-                    'product_name' => $product->name,
-                    'price' => $price,
+                    'product_id' => $item['product'] ? $item['product']->id : null,
+                    'product_name' => $item['order_item_name'],
+                    'price' => $item['price'],
                     'quantity' => $item['quantity'],
                 ];
-
-                $product->decrement('stock', $item['quantity']);
             }
 
-            $shipping = $subtotal > 0 ? \App\Services\CartService::calculateShipping($cart, $subtotal) : 0;
+            $shipping = $subtotal > 0 ? CartService::calculateShipping($cart, $subtotal) : 0;
             $total = $subtotal + $shipping;
 
             $userAgent = $request->header('User-Agent', '');

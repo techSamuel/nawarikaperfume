@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ComboPack;
+use App\Models\ComboPerfume;
 use App\Models\Product;
 use App\Models\Category;
 use App\Models\Order;
@@ -14,7 +16,9 @@ class HomeController extends Controller
         $featuredProducts = Product::active()->featured()->inStock()->with('category')->orderBy('featured_order', 'asc')->orderBy('id', 'asc')->take(8)->get();
         $categories = Category::active()->withCount('products')->get();
         $newArrivals = Product::active()->inStock()->with('category')->orderBy('sort_order', 'asc')->orderBy('id', 'asc')->take(4)->get();
-        return view('home', compact('featuredProducts', 'categories', 'newArrivals'));
+        $comboPacks = ComboPack::active()->ordered()->get();
+        $comboPerfumes = ComboPerfume::active()->ordered()->get();
+        return view('home', compact('featuredProducts', 'categories', 'newArrivals', 'comboPacks', 'comboPerfumes'));
     }
 
     public function trackPage()

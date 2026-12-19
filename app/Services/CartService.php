@@ -2,43 +2,181 @@
 
 namespace App\Services;
 
+use App\Models\ComboPack;
+use App\Models\ComboPerfume;
 use App\Models\Product;
 use App\Models\Setting;
 
 class CartService
 {
+    /**
+     * Resolve session cart entries (standard products and custom combos) into unified display/order items.
+     */
+    public static function resolveCartItems(array $cart): array
+    {
+        if (empty($cart)) {
+            return [
+                'items' => [],
+                'subtotal' => 0.0,
+                'count' => 0,
+            ];
+        }
+
+        $productIds = [];
+        $comboPackIds = [];
+
+        foreach ($cart as $key => $item) {
+            if (($item['type'] ?? 'product') === 'combo') {
+                if (!empty($item['combo_pack_id'])) {
+                    $comboPackIds[] = (int) $item['combo_pack_id'];
+                }
+            } else {
+                $productIds[] = (int) $key;
+            }
+        }
+
+        $products = !empty($productIds)
+            ? Product::whereIn('id', array_unique($productIds))->get()->keyBy('id')
+            : collect();
+
+        $comboPacks = !empty($comboPackIds)
+            ? ComboPack::whereIn('id', array_unique($comboPackIds))->get()->keyBy('id')
+            : collect();
+
+        $defaultComboImg = Setting::get('custom_combo_default_perfume_image');
+
+        $items = [];
+        $subtotal = 0.0;
+        $count = 0;
+
+        foreach ($cart as $key => $item) {
+            $qty = max(1, (int) ($item['quantity'] ?? 1));
+
+            if (($item['type'] ?? 'product') === 'combo') {
+                $packId = (int) ($item['combo_pack_id'] ?? 0);
+                $pack = $comboPacks->get($packId);
+
+                $price = $pack ? (float) $pack->price : (float) ($item['price'] ?? 0);
+                $name = $pack ? $pack->name : ($item['name'] ?? 'Custom Perfume Combo');
+                $deliveryCharge = $pack
+                    ? ($pack->delivery_charge !== null ? (float) $pack->delivery_charge : null)
+                    : (isset($item['delivery_charge']) && $item['delivery_charge'] !== null ? (float) $item['delivery_charge'] : null);
+
+                $imageUrl = null;
+                if ($pack && !empty($pack->image)) {
+                    $imageUrl = asset('uploads/' . $pack->image);
+                } elseif (!empty($item['image'])) {
+                    $imageUrl = asset('uploads/' . $item['image']);
+                } elseif (!empty($defaultComboImg)) {
+                    $imageUrl = asset('uploads/' . $defaultComboImg);
+                } else {
+                    $imageUrl = ComboPerfume::fallbackPlaceholderDataUri();
+                }
+
+                $selectedPerfumes = $item['selected_perfumes'] ?? [];
+                $perfumeLabels = [];
+                foreach ($selectedPerfumes as $sp) {
+                    $pName = $sp['name'] ?? '';
+                    $pQty = (int) ($sp['qty'] ?? 1);
+                    if ($pName !== '') {
+                        $perfumeLabels[] = $pQty > 1 ? "{$pName} (x{$pQty})" : $pName;
+                    }
+                }
+                $subtitle = implode(', ', $perfumeLabels);
+
+                $lineTotal = $price * $qty;
+                $subtotal += $lineTotal;
+                $count += $qty;
+
+                $items[] = [
+                    'key' => (string) $key,
+                    'type' => 'combo',
+                    'product' => null,
+                    'combo_pack' => $pack,
+                    'name' => $name,
+                    'order_item_name' => $subtitle !== '' ? "{$name} ({$subtitle})" : $name,
+                    'subtitle' => $subtitle,
+                    'selected_perfumes' => $selectedPerfumes,
+                    'image_url' => $imageUrl,
+                    'url' => route('home') . '#custom-combo-builder',
+                    'price' => $price,
+                    'quantity' => $qty,
+                    'max_qty' => 99,
+                    'total' => $lineTotal,
+                    'delivery_charge' => $deliveryCharge,
+                    'capi_id' => 'combo_' . $packId,
+                ];
+            } else {
+                $product = $products->get((int) $key);
+                if (!$product) {
+                    continue;
+                }
+
+                $price = (float) ($product->sale_price ?? $product->price);
+                $lineTotal = $price * $qty;
+                $subtotal += $lineTotal;
+                $count += $qty;
+
+                $items[] = [
+                    'key' => (string) $key,
+                    'type' => 'product',
+                    'product' => $product,
+                    'combo_pack' => null,
+                    'name' => $product->name,
+                    'order_item_name' => $product->name,
+                    'subtitle' => null,
+                    'selected_perfumes' => [],
+                    'image_url' => $product->image ? asset('uploads/' . $product->image) : null,
+                    'url' => route('product.show', $product->slug),
+                    'price' => $price,
+                    'quantity' => $qty,
+                    'max_qty' => max(1, (int) $product->stock),
+                    'total' => $lineTotal,
+                    'delivery_charge' => $product->delivery_charge !== null ? (float) $product->delivery_charge : null,
+                    'capi_id' => (string) $product->id,
+                ];
+            }
+        }
+
+        return [
+            'items' => $items,
+            'subtotal' => $subtotal,
+            'count' => $count,
+        ];
+    }
+
     public static function calculateShipping($cart, $subtotal)
     {
         // 1. Check Free Delivery Threshold
         $freeThreshold = Setting::get('free_delivery_threshold');
-        if ($freeThreshold !== null && $freeThreshold !== '' && $subtotal >= (float)$freeThreshold) {
+        if ($freeThreshold !== null && $freeThreshold !== '' && $subtotal >= (float) $freeThreshold) {
             return 0; // Free delivery
         }
 
-        // 2. Calculate Individual Delivery Charges (Highest charge logic)
+        if (empty($cart)) {
+            return 0;
+        }
+
+        // 2. Calculate Individual Delivery Charges across Products & Combo Packs (Highest charge logic)
+        $resolved = self::resolveCartItems($cart);
         $maxDeliveryCharge = 0;
         $hasIndividualCharge = false;
 
-        if (empty($cart)) {
-            return 0; // No shipping if empty cart, shouldn't reach here normally, but safe.
-        }
-
-        foreach ($cart as $id => $item) {
-            $product = Product::find($id);
-            if ($product && $product->delivery_charge !== null) {
+        foreach ($resolved['items'] as $item) {
+            if ($item['delivery_charge'] !== null) {
                 $hasIndividualCharge = true;
-                if ($product->delivery_charge > $maxDeliveryCharge) {
-                    $maxDeliveryCharge = $product->delivery_charge;
+                if ($item['delivery_charge'] > $maxDeliveryCharge) {
+                    $maxDeliveryCharge = $item['delivery_charge'];
                 }
             }
         }
 
         if ($hasIndividualCharge) {
-            return (float)$maxDeliveryCharge;
+            return (float) $maxDeliveryCharge;
         }
 
         // 3. Fallback to Global Delivery Charge
         $globalCharge = Setting::get('global_delivery_charge', 50);
-        return (float)$globalCharge;
+        return (float) $globalCharge;
     }
 }

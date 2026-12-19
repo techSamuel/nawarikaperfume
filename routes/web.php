@@ -9,6 +9,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\ProductController;
+use App\Http\Controllers\Admin\CustomComboController;
 use App\Http\Controllers\Admin\OrderController;
 use App\Http\Controllers\Admin\ProductReviewController;
 use App\Http\Controllers\Admin\ScreenshotReviewController;
@@ -94,6 +95,7 @@ Route::get('/clear-cache', function () {
 // Cart Routes
 Route::get('/cart', [CartController::class, 'index'])->name('cart.index');
 Route::post('/cart/add/{id}', [CartController::class, 'add'])->name('cart.add');
+Route::post('/cart/add-combo', [CartController::class, 'addCombo'])->name('cart.add-combo');
 Route::patch('/cart/update/{id}', [CartController::class, 'update'])->name('cart.update');
 Route::delete('/cart/remove/{id}', [CartController::class, 'remove'])->name('cart.remove');
 Route::post('/cart/clear', [CartController::class, 'clear'])->name('cart.clear');
@@ -143,6 +145,15 @@ Route::middleware(['auth', \App\Http\Middleware\AdminMiddleware::class])
         Route::put('/screenshot-reviews/{screenshotReview}', [ScreenshotReviewController::class, 'update'])->name('screenshot-reviews.update');
         Route::post('/screenshot-reviews/{screenshotReview}/toggle-active', [ScreenshotReviewController::class, 'toggleActive'])->name('screenshot-reviews.toggle-active');
         Route::delete('/screenshot-reviews/{screenshotReview}', [ScreenshotReviewController::class, 'destroy'])->name('screenshot-reviews.destroy');
+
+        Route::get('/custom-combos', [CustomComboController::class, 'index'])->name('custom-combos.index');
+        Route::post('/custom-combos/settings', [CustomComboController::class, 'updateSettings'])->name('custom-combos.settings');
+        Route::post('/custom-combos/packs', [CustomComboController::class, 'storePack'])->name('custom-combos.packs.store');
+        Route::put('/custom-combos/packs/{comboPack}', [CustomComboController::class, 'updatePack'])->name('custom-combos.packs.update');
+        Route::delete('/custom-combos/packs/{comboPack}', [CustomComboController::class, 'destroyPack'])->name('custom-combos.packs.destroy');
+        Route::post('/custom-combos/perfumes', [CustomComboController::class, 'storePerfume'])->name('custom-combos.perfumes.store');
+        Route::put('/custom-combos/perfumes/{comboPerfume}', [CustomComboController::class, 'updatePerfume'])->name('custom-combos.perfumes.update');
+        Route::delete('/custom-combos/perfumes/{comboPerfume}', [CustomComboController::class, 'destroyPerfume'])->name('custom-combos.perfumes.destroy');
 
         Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
         Route::post('/orders/bulk-status', [OrderController::class, 'bulkStatus'])->name('orders.bulk-status');

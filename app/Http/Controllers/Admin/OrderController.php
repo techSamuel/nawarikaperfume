@@ -201,7 +201,7 @@ class OrderController extends Controller
         $contents = [];
         foreach ($order->items as $item) {
             $contents[] = [
-                'id' => (string) $item->product_id,
+                'id' => $item->product_id ? (string) $item->product_id : ('custom_combo_' . $item->id),
                 'quantity' => (int) $item->quantity,
                 'item_price' => (float) $item->price,
             ];
@@ -212,7 +212,7 @@ class OrderController extends Controller
             [
                 'value' => (float) $order->total,
                 'currency' => 'BDT',
-                'content_ids' => $order->items->pluck('product_id')->map(fn($id) => (string) $id)->values()->toArray(),
+                'content_ids' => $order->items->map(fn($item) => $item->product_id ? (string) $item->product_id : ('custom_combo_' . $item->id))->values()->toArray(),
                 'contents' => $contents,
                 'content_type' => 'product',
                 'num_items' => $order->items->sum('quantity'),
@@ -243,7 +243,7 @@ class OrderController extends Controller
             $contents = [];
             foreach ($order->items as $item) {
                 $contents[] = [
-                    'id' => (string) $item->product_id,
+                    'id' => $item->product_id ? (string) $item->product_id : ('custom_combo_' . $item->id),
                     'quantity' => (int) $item->quantity,
                     'item_price' => (float) $item->price,
                 ];
@@ -254,7 +254,7 @@ class OrderController extends Controller
                 [
                     'value' => (float) $order->total,
                     'currency' => 'BDT',
-                    'content_ids' => $order->items->pluck('product_id')->map(fn($id) => (string) $id)->values()->toArray(),
+                    'content_ids' => $order->items->map(fn($item) => $item->product_id ? (string) $item->product_id : ('custom_combo_' . $item->id))->values()->toArray(),
                     'contents' => $contents,
                     'content_type' => 'product',
                     'num_items' => $order->items->sum('quantity'),

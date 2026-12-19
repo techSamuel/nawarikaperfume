@@ -82,11 +82,14 @@
 @push('scripts')
 <script>
     if (typeof fbq === 'function') {
+        @php
+            $confirmContentIds = $order->items->map(fn($item) => $item->product_id ? (string) $item->product_id : ('custom_combo_' . $item->id))->values()->toArray();
+        @endphp
         @if($order->status === 'confirm')
             fbq('track', 'Purchase', {
                 value: {{ $order->total }},
                 currency: 'BDT',
-                content_ids: {!! json_encode($order->items->pluck('product_id')->map(fn($id) => (string) $id)->values()->toArray()) !!},
+                content_ids: {!! json_encode($confirmContentIds) !!},
                 content_type: 'product',
                 order_id: '{{ $order->order_number }}'
             }, { eventID: '{{ $order->order_number }}' });
@@ -95,7 +98,7 @@
             fbq('trackCustom', 'OrderSubmitted', {
                 value: {{ $order->total }},
                 currency: 'BDT',
-                content_ids: {!! json_encode($order->items->pluck('product_id')->map(fn($id) => (string) $id)->values()->toArray()) !!},
+                content_ids: {!! json_encode($confirmContentIds) !!},
                 content_type: 'product',
                 order_id: '{{ $order->order_number }}'
             }, { eventID: '{{ $order->order_number }}' });

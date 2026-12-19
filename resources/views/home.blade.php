@@ -194,6 +194,9 @@
 </section>
 @endif
 
+{{-- CUSTOMISE PERFUME COMBO FEATURE SECTION --}}
+@include('partials.custom_combo_section')
+
 {{-- CATEGORIES --}}
 @if($categories->count() > 0)
 <section class="section" style="background: var(--bg-secondary);">

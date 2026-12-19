@@ -11,25 +11,30 @@
                 @foreach($cartItems as $item)
                     <div class="cart-item">
                         <div class="cart-item-image">
-                            @if($item['product']->image)
-                                <img src="{{ asset('uploads/' . $item['product']->image) }}" alt="{{ $item['product']->name }}">
+                            @if(!empty($item['image_url']))
+                                <img src="{{ $item['image_url'] }}" alt="{{ $item['name'] }}">
                             @else
                                 <div class="img-placeholder">🛍️</div>
                             @endif
                         </div>
                         <div class="cart-item-info">
-                            <h3><a href="{{ route('product.show', $item['product']->slug) }}">{{ $item['product']->name }}</a></h3>
+                            <h3><a href="{{ $item['url'] }}">{{ $item['name'] }}</a></h3>
+                            @if(!empty($item['subtitle']))
+                                <div style="font-size:0.8rem; color:var(--text-secondary); margin: 4px 0;">
+                                    {{ $item['subtitle'] }}
+                                </div>
+                            @endif
                             <div class="cart-item-price">৳{{ number_format($item['price'], 2) }}</div>
                         </div>
                         <div class="cart-item-quantity">
-                            <form action="{{ route('cart.update', $item['product']->id) }}" method="POST" style="display:flex; align-items:center; gap:8px;">
+                            <form action="{{ route('cart.update', $item['key']) }}" method="POST" style="display:flex; align-items:center; gap:8px;">
                                 @csrf
                                 @method('PATCH')
-                                <input type="number" name="quantity" value="{{ $item['quantity'] }}" min="1" max="{{ $item['product']->stock }}" onchange="this.form.submit()">
+                                <input type="number" name="quantity" value="{{ $item['quantity'] }}" min="1" max="{{ $item['max_qty'] }}" onchange="this.form.submit()">
                             </form>
                         </div>
                         <div class="cart-item-total">৳{{ number_format($item['total'], 2) }}</div>
-                        <form action="{{ route('cart.remove', $item['product']->id) }}" method="POST">
+                        <form action="{{ route('cart.remove', $item['key']) }}" method="POST">
                             @csrf
                             @method('DELETE')
                             <button type="submit" class="cart-item-remove" title="Remove">

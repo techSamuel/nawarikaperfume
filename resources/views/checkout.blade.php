@@ -50,14 +50,17 @@
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; padding-bottom:12px; border-bottom:1px solid var(--border-color);">
                             <div style="display:flex; align-items:center; gap:12px; flex:1;">
                                 <div style="width:50px; height:50px; border-radius:8px; overflow:hidden; background:var(--bg-tertiary); flex-shrink:0;">
-                                    @if($item['product']->image)
-                                        <img src="{{ asset('uploads/' . $item['product']->image) }}" alt="" style="width:100%; height:100%; object-fit:cover;">
+                                    @if(!empty($item['image_url']))
+                                        <img src="{{ $item['image_url'] }}" alt="" style="width:100%; height:100%; object-fit:cover;">
                                     @else
                                         <div class="img-placeholder" style="font-size:1.2rem;">🛍️</div>
                                     @endif
                                 </div>
                                 <div style="min-width:0;">
-                                    <div style="font-size:0.85rem; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ $item['product']->name }}</div>
+                                    <div style="font-size:0.85rem; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ $item['name'] }}</div>
+                                    @if(!empty($item['subtitle']))
+                                        <div style="font-size:0.72rem; color:var(--text-secondary);">{{ $item['subtitle'] }}</div>
+                                    @endif
                                     <div style="font-size:0.75rem; color:var(--text-muted);">Qty: {{ $item['quantity'] }}</div>
                                 </div>
                             </div>
@@ -106,7 +109,7 @@
         fbq('track', 'InitiateCheckout', {
             value: {{ (float) $total }},
             currency: 'BDT',
-            content_ids: {!! json_encode(collect($cartItems ?? [])->pluck('product.id')->map(fn($id) => (string) $id)->values()->toArray()) !!},
+            content_ids: {!! json_encode(collect($cartItems ?? [])->map(fn($item) => (string) ($item['capi_id'] ?? ($item['product']->id ?? '')))->filter()->values()->toArray()) !!},
             content_type: 'product',
             num_items: {{ (int) collect($cartItems ?? [])->sum('quantity') }}
         }, { eventID: '{{ $eventId }}' });

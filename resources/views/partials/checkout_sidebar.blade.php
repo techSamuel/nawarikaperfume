@@ -21,21 +21,24 @@
                 @foreach($cartItems as $item)
                     <div class="sidebar-cart-item">
                         <div class="sidebar-cart-item-img">
-                            @if($item['product']->image)
-                                <img src="{{ asset('uploads/' . $item['product']->image) }}" alt="">
+                            @if(!empty($item['image_url']))
+                                <img src="{{ $item['image_url'] }}" alt="">
                             @else
                                 🛍️
                             @endif
                         </div>
                         <div class="sidebar-cart-item-info">
-                            <div class="sidebar-cart-item-title">{{ $item['product']->name }}</div>
+                            <div class="sidebar-cart-item-title">{{ $item['name'] }}</div>
+                            @if(!empty($item['subtitle']))
+                                <div style="font-size: 0.72rem; color: var(--text-secondary); margin-top: 2px; line-height: 1.35;">{{ $item['subtitle'] }}</div>
+                            @endif
                             <div class="sidebar-cart-item-controls" style="display: flex; align-items: center; gap: 8px; margin-top: 6px;">
                                 <div style="display: flex; align-items: center; border: 1px solid var(--border-color); border-radius: 4px; overflow: hidden; background: var(--bg-card);">
-                                    <button type="button" onclick="updateCartItem({{ $item['product']->id }}, {{ $item['quantity'] - 1 }})" style="padding: 2px 10px; background: none; border: none; cursor: pointer; font-weight: bold; color: var(--text-primary);">-</button>
+                                    <button type="button" onclick="updateCartItem('{{ $item['key'] }}', {{ $item['quantity'] - 1 }})" style="padding: 2px 10px; background: none; border: none; cursor: pointer; font-weight: bold; color: var(--text-primary);">-</button>
                                     <span style="padding: 2px 8px; font-size: 0.85rem; font-weight: 600; min-width: 20px; text-align: center;">{{ $item['quantity'] }}</span>
-                                    <button type="button" onclick="updateCartItem({{ $item['product']->id }}, {{ $item['quantity'] + 1 }})" style="padding: 2px 10px; background: none; border: none; cursor: pointer; font-weight: bold; color: var(--text-primary);">+</button>
+                                    <button type="button" onclick="updateCartItem('{{ $item['key'] }}', {{ $item['quantity'] + 1 }})" style="padding: 2px 10px; background: none; border: none; cursor: pointer; font-weight: bold; color: var(--text-primary);">+</button>
                                 </div>
-                                <button type="button" onclick="removeCartItem({{ $item['product']->id }})" style="color: #ef4444; background: none; border: none; cursor: pointer; padding: 4px; display: flex; align-items: center;" title="Remove Item">
+                                <button type="button" onclick="removeCartItem('{{ $item['key'] }}')" style="color: #ef4444; background: none; border: none; cursor: pointer; padding: 4px; display: flex; align-items: center;" title="Remove Item">
                                     <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                                 </button>
                             </div>
@@ -105,7 +108,7 @@
     <div id="sidebar-capi-meta" 
          data-event-id="{{ $eventId }}" 
          data-total="{{ (float) $total }}" 
-         data-content-ids='{!! json_encode(array_values(array_map(fn($item) => (string) $item["product"]->id, $cartItems))) !!}' 
+         data-content-ids='{!! json_encode(array_values(array_map(fn($item) => (string) $item["capi_id"], $cartItems))) !!}' 
          data-num-items="{{ (int) array_sum(array_column($cartItems, 'quantity')) }}"
          style="display:none;"></div>
 @endif
@@ -116,7 +119,7 @@
         fbq('track', 'InitiateCheckout', {
             value: {{ (float) $total }},
             currency: 'BDT',
-            content_ids: {!! json_encode(array_values(array_map(fn($item) => (string) $item['product']->id, $cartItems))) !!},
+            content_ids: {!! json_encode(array_values(array_map(fn($item) => (string) $item['capi_id'], $cartItems))) !!},
             content_type: 'product',
             num_items: {{ (int) array_sum(array_column($cartItems, 'quantity')) }}
         }, { eventID: '{{ $eventId }}' });

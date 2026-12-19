@@ -1,0 +1,342 @@
+@php
+    $comboEnabled = ($settings['custom_combo_enabled'] ?? '1') === '1';
+    $comboPacks = $comboPacks ?? collect();
+    $comboPerfumes = $comboPerfumes ?? collect();
+    $defaultPerfumeImg = $settings['custom_combo_default_perfume_image'] ?? null;
+    $defaultImgUrl = $defaultPerfumeImg
+        ? asset('uploads/' . $defaultPerfumeImg)
+        : \App\Models\ComboPerfume::fallbackPlaceholderDataUri();
+    $sectionTitle = !empty($settings['custom_combo_section_title'])
+        ? $settings['custom_combo_section_title']
+        : 'Customise Your Perfume Combo';
+    $sectionSubtitle = !empty($settings['custom_combo_section_subtitle'])
+        ? $settings['custom_combo_section_subtitle']
+        : 'Pick your bottle pack (8 pcs 6ml, 4 pcs 15ml, 2 pcs 30ml) and choose your favourite fragrances.';
+    $globalDelivery = (float) ($settings['global_delivery_charge'] ?? 50);
+@endphp
+
+@if($comboEnabled && $comboPacks->count() > 0 && $comboPerfumes->count() > 0)
+<section class="section custom-combo-section" id="custom-combo-builder">
+    <div class="container">
+        <div class="section-header">
+            <h2>{{ $sectionTitle }}</h2>
+            <p>{{ $sectionSubtitle }}</p>
+        </div>
+
+        {{-- STEP 1: PACK CARDS (Styled like Feature Product Cards with Images) --}}
+        <div class="product-grid combo-pack-grid">
+            @foreach($comboPacks as $index => $pack)
+                @php
+                    $packImgUrl = $pack->image ? asset('uploads/' . $pack->image) : $defaultImgUrl;
+                    $deliveryText = $pack->delivery_charge !== null
+                        ? ((float) $pack->delivery_charge == 0 ? 'Free Delivery' : 'Delivery ৳' . number_format((float) $pack->delivery_charge, 0))
+                        : 'Delivery ৳' . number_format($globalDelivery, 0);
+                @endphp
+                <div class="product-card combo-pack-card {{ $index === 0 ? 'is-selected' : '' }}"
+                     data-pack-id="{{ $pack->id }}"
+                     data-pack-name="{{ $pack->name }}"
+                     data-pack-size="{{ $pack->bottle_size }}"
+                     data-pack-count="{{ $pack->item_count }}"
+                     data-pack-price="{{ (float) $pack->price }}"
+                     data-pack-delivery="{{ $deliveryText }}"
+                     onclick="selectComboPack({{ $pack->id }})">
+                    <div class="product-card-image" style="cursor: pointer;">
+                        <img src="{{ $packImgUrl }}" alt="{{ $pack->name }}" loading="lazy">
+                        @if($pack->discount_percent > 0)
+                            <span class="product-card-badge badge-sale">-{{ $pack->discount_percent }}%</span>
+                        @elseif($pack->badge_text)
+                            <span class="product-card-badge badge-new">{{ $pack->badge_text }}</span>
+                        @endif
+                    </div>
+                    <div class="product-card-body" style="padding: 20px; display: flex; flex-direction: column; flex: 1;">
+                        <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 8px; flex-wrap: wrap;">
+                            <span class="combo-meta-chip">{{ $pack->item_count }} Pcs × {{ $pack->bottle_size }}</span>
+                            <span class="combo-meta-chip combo-delivery-chip">{{ $deliveryText }}</span>
+                        </div>
+                        <h3 class="product-card-title" style="margin-bottom: 8px; font-size: 1.1rem; font-weight: 700;">
+                            {{ $pack->name }}
+                        </h3>
+                        @if($pack->description)
+                            <p style="font-size: 0.84rem; color: var(--text-secondary); margin: 0 0 12px; line-height: 1.45;">
+                                {{ $pack->description }}
+                            </p>
+                        @endif
+                        <div class="product-card-price" style="margin-bottom: 14px; display: flex; gap: 8px; align-items: center;">
+                            <span class="price-current" style="font-weight: 800; font-size: 1.15rem; color: var(--accent-primary);">৳{{ number_format((float) $pack->price, 2) }}</span>
+                            @if($pack->original_price && (float) $pack->original_price > (float) $pack->price)
+                                <span class="price-original" style="text-decoration: line-through; color: var(--text-muted); font-size: 0.9rem;">৳{{ number_format((float) $pack->original_price, 2) }}</span>
+                            @endif
+                        </div>
+                        <button type="button"
+                                class="btn {{ $index === 0 ? 'btn-primary' : 'btn-outline' }} btn-block combo-select-pack-btn"
+                                style="margin-top: auto; border-radius: 0; padding: 12px;">
+                            {{ $index === 0 ? '✓ Selected Pack' : 'Select This Pack' }}
+                        </button>
+                    </div>
+                </div>
+            @endforeach
+        </div>
+
+        {{-- STEP 2: PERFUME PICKER WORKBENCH --}}
+        @php $firstPack = $comboPacks->first(); @endphp
+        <div class="combo-builder-workbench" id="comboWorkbench">
+            <div class="combo-workbench-header">
+                <div>
+                    <h3 id="comboSelectedPackTitle" style="margin: 0; font-size: 1.15rem; font-weight: 800; color: var(--text-primary);">
+                        {{ $firstPack->name }} — Choose {{ $firstPack->item_count }} Perfumes ({{ $firstPack->bottle_size }})
+                    </h3>
+                    <p id="comboSelectionSummaryText" style="margin: 4px 0 0; font-size: 0.85rem; color: var(--text-secondary);">
+                        Tap + or click any perfume card to add it to your box. You can repeat a fragrance if you like!
+                    </p>
+                </div>
+
+                <div class="combo-progress-pill" id="comboProgressPill">
+                    <span id="comboProgressCount">0</span> / <span id="comboProgressTarget">{{ $firstPack->item_count }}</span> Selected
+                </div>
+            </div>
+
+            {{-- Selected Slots Summary Chips --}}
+            <div class="combo-selected-chips" id="comboSelectedChips" style="display: none;"></div>
+
+            {{-- Perfume Grid with Images (or Default Image) --}}
+            <div class="combo-perfumes-grid">
+                @foreach($comboPerfumes as $perfume)
+                    @php $pImg = $perfume->getImageUrl($defaultPerfumeImg); @endphp
+                    <div class="combo-perfume-card" data-perfume-id="{{ $perfume->id }}" data-perfume-name="{{ $perfume->name }}">
+                        <div class="combo-perfume-thumb" onclick="adjustComboPerfume({{ $perfume->id }}, 1)">
+                            <img src="{{ $pImg }}" alt="{{ $perfume->name }}" loading="lazy">
+                            <span class="combo-perfume-qty-badge" id="perfumeQtyBadge_{{ $perfume->id }}" style="display: none;">0</span>
+                        </div>
+                        <div class="combo-perfume-info">
+                            <div class="combo-perfume-name" title="{{ $perfume->name }}">{{ $perfume->name }}</div>
+                            @if($perfume->notes)
+                                <div class="combo-perfume-notes" title="{{ $perfume->notes }}">{{ $perfume->notes }}</div>
+                            @endif
+                            <div class="combo-perfume-controls">
+                                <button type="button" class="combo-qty-btn" onclick="adjustComboPerfume({{ $perfume->id }}, -1)" aria-label="Remove {{ $perfume->name }}">−</button>
+                                <span class="combo-qty-val" id="perfumeQtyVal_{{ $perfume->id }}">0</span>
+                                <button type="button" class="combo-qty-btn combo-qty-plus" onclick="adjustComboPerfume({{ $perfume->id }}, 1)" aria-label="Add {{ $perfume->name }}">+</button>
+                            </div>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+
+            {{-- Sticky / Footer Submit Bar --}}
+            <form id="customComboAddForm" action="{{ route('cart.add-combo') }}" method="POST" class="combo-workbench-footer">
+                @csrf
+                <input type="hidden" name="combo_pack_id" id="comboPackIdInput" value="{{ $firstPack->id }}">
+                <input type="hidden" name="quantity" value="1">
+                <div id="comboHiddenPerfumeInputs"></div>
+
+                <div class="combo-footer-meta">
+                    <div>
+                        <span style="font-size: 0.78rem; color: var(--text-muted); display: block;">Combo Price</span>
+                        <strong id="comboFooterPrice" style="font-size: 1.3rem; color: var(--accent-primary);">৳{{ number_format((float) $firstPack->price, 2) }}</strong>
+                        <span id="comboFooterDelivery" style="font-size: 0.78rem; color: var(--text-secondary); margin-left: 8px;">({{ $firstPack->delivery_charge !== null ? ((float)$firstPack->delivery_charge == 0 ? 'Free Delivery' : 'Delivery ৳' . number_format((float)$firstPack->delivery_charge, 0)) : 'Delivery ৳' . number_format($globalDelivery, 0) }})</span>
+                    </div>
+                </div>
+
+                <div class="combo-footer-actions">
+                    <button type="button" class="btn btn-outline btn-sm" onclick="clearComboSelections()">Reset</button>
+                    <button type="submit" id="comboAddSubmitBtn" class="btn btn-primary" disabled style="padding: 13px 28px; font-weight: 700;">
+                        Select {{ $firstPack->item_count }} Perfumes to Order
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</section>
+
+<script>
+    (function () {
+        let activePackId = {{ $firstPack->id }};
+        let activePackTarget = {{ $firstPack->item_count }};
+        let activePackName = @json($firstPack->name);
+        let activePackSize = @json($firstPack->bottle_size);
+        let activePackPrice = {{ (float) $firstPack->price }};
+        const selectedPerfumes = {}; // { perfumeId: { name, qty } }
+
+        window.selectComboPack = function (packId) {
+            const card = document.querySelector(`.combo-pack-card[data-pack-id="${packId}"]`);
+            if (!card) return;
+
+            activePackId = packId;
+            activePackTarget = parseInt(card.dataset.packCount || '1', 10);
+            activePackName = card.dataset.packName || 'Custom Combo';
+            activePackSize = card.dataset.packSize || '';
+            activePackPrice = parseFloat(card.dataset.packPrice || '0');
+            const deliveryText = card.dataset.packDelivery || '';
+
+            document.querySelectorAll('.combo-pack-card').forEach(c => {
+                const isThis = parseInt(c.dataset.packId, 10) === packId;
+                c.classList.toggle('is-selected', isThis);
+                const btn = c.querySelector('.combo-select-pack-btn');
+                if (btn) {
+                    btn.classList.toggle('btn-primary', isThis);
+                    btn.classList.toggle('btn-outline', !isThis);
+                    btn.textContent = isThis ? '✓ Selected Pack' : 'Select This Pack';
+                }
+            });
+
+            document.getElementById('comboPackIdInput').value = String(packId);
+            document.getElementById('comboSelectedPackTitle').textContent = `${activePackName} — Choose ${activePackTarget} Perfumes (${activePackSize})`;
+            document.getElementById('comboProgressTarget').textContent = String(activePackTarget);
+            document.getElementById('comboFooterPrice').textContent = '৳' + activePackPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            document.getElementById('comboFooterDelivery').textContent = deliveryText ? `(${deliveryText})` : '';
+
+            // Trim excess selections if switching to a smaller pack
+            let total = getTotalSelected();
+            if (total > activePackTarget) {
+                const keys = Object.keys(selectedPerfumes);
+                for (let i = keys.length - 1; i >= 0 && total > activePackTarget; i--) {
+                    const k = keys[i];
+                    const take = Math.min(selectedPerfumes[k].qty, total - activePackTarget);
+                    selectedPerfumes[k].qty -= take;
+                    total -= take;
+                    if (selectedPerfumes[k].qty <= 0) delete selectedPerfumes[k];
+                }
+            }
+
+            syncComboUI();
+            document.getElementById('comboWorkbench')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        };
+
+        window.adjustComboPerfume = function (perfumeId, delta) {
+            const card = document.querySelector(`.combo-perfume-card[data-perfume-id="${perfumeId}"]`);
+            if (!card) return;
+            const name = card.dataset.perfumeName || 'Perfume';
+            const currentTotal = getTotalSelected();
+            const currentQty = selectedPerfumes[perfumeId]?.qty || 0;
+
+            if (delta > 0) {
+                if (currentTotal >= activePackTarget) {
+                    if (typeof showToast === 'function') {
+                        showToast(`Pack limit (${activePackTarget}) reached! Remove one or switch to a larger pack.`, 'info');
+                    }
+                    return;
+                }
+                selectedPerfumes[perfumeId] = { name, qty: currentQty + 1 };
+            } else if (delta < 0 && currentQty > 0) {
+                if (currentQty === 1) {
+                    delete selectedPerfumes[perfumeId];
+                } else {
+                    selectedPerfumes[perfumeId].qty = currentQty - 1;
+                }
+            }
+
+            syncComboUI();
+        };
+
+        window.clearComboSelections = function () {
+            Object.keys(selectedPerfumes).forEach(k => delete selectedPerfumes[k]);
+            syncComboUI();
+        };
+
+        function getTotalSelected() {
+            return Object.values(selectedPerfumes).reduce((sum, item) => sum + item.qty, 0);
+        }
+
+        function syncComboUI() {
+            const total = getTotalSelected();
+            const remaining = Math.max(0, activePackTarget - total);
+            const isComplete = total === activePackTarget;
+
+            document.getElementById('comboProgressCount').textContent = String(total);
+            const pill = document.getElementById('comboProgressPill');
+            if (pill) pill.classList.toggle('is-complete', isComplete);
+
+            // Update perfume cards
+            document.querySelectorAll('.combo-perfume-card').forEach(card => {
+                const pid = card.dataset.perfumeId;
+                const qty = selectedPerfumes[pid]?.qty || 0;
+                card.classList.toggle('is-picked', qty > 0);
+                const valEl = document.getElementById('perfumeQtyVal_' + pid);
+                const badgeEl = document.getElementById('perfumeQtyBadge_' + pid);
+                if (valEl) valEl.textContent = String(qty);
+                if (badgeEl) {
+                    badgeEl.textContent = String(qty);
+                    badgeEl.style.display = qty > 0 ? 'inline-flex' : 'none';
+                }
+            });
+
+            // Selected chips & hidden inputs
+            const chipsWrap = document.getElementById('comboSelectedChips');
+            const hiddenWrap = document.getElementById('comboHiddenPerfumeInputs');
+            chipsWrap.innerHTML = '';
+            hiddenWrap.innerHTML = '';
+
+            const entries = Object.entries(selectedPerfumes);
+            chipsWrap.style.display = entries.length > 0 ? 'flex' : 'none';
+
+            entries.forEach(([pid, item]) => {
+                const chip = document.createElement('span');
+                chip.className = 'combo-chip';
+                chip.innerHTML = `${escapeComboHtml(item.name)} <strong>×${item.qty}</strong> <button type="button" onclick="adjustComboPerfume(${pid}, -1)" aria-label="Decrease">×</button>`;
+                chipsWrap.appendChild(chip);
+
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = `perfumes[${pid}]`;
+                input.value = String(item.qty);
+                hiddenWrap.appendChild(input);
+            });
+
+            const submitBtn = document.getElementById('comboAddSubmitBtn');
+            if (submitBtn) {
+                submitBtn.disabled = !isComplete;
+                submitBtn.textContent = isComplete
+                    ? `Order Combo Now — ৳${activePackPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                    : `Select ${remaining} More Perfume${remaining === 1 ? '' : 's'}`;
+            }
+        }
+
+        function escapeComboHtml(str) {
+            const d = document.createElement('div');
+            d.textContent = str;
+            return d.innerHTML;
+        }
+
+        document.getElementById('customComboAddForm')?.addEventListener('submit', function (e) {
+            e.preventDefault();
+            if (getTotalSelected() !== activePackTarget) return;
+
+            const form = e.target;
+            const btn = document.getElementById('comboAddSubmitBtn');
+            const origText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = 'Adding Combo...';
+
+            fetch(form.action, {
+                method: 'POST',
+                body: new FormData(form),
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                }
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    if (typeof openCheckoutSidebar === 'function') {
+                        openCheckoutSidebar();
+                    } else {
+                        window.location.href = '{{ route("cart.index") }}';
+                    }
+                } else {
+                    alert(data.message || 'Could not add custom combo to cart.');
+                }
+            })
+            .catch(() => {
+                alert('Network error. Please try again.');
+            })
+            .finally(() => {
+                btn.disabled = getTotalSelected() !== activePackTarget;
+                btn.textContent = origText;
+            });
+        });
+
+        syncComboUI();
+    })();
+</script>
+@endif

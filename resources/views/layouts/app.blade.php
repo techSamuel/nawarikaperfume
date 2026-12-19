@@ -468,20 +468,9 @@
     {{-- STICKY BOTTOM CART BAR --}}
     @php
         $cart = session('cart', []);
-        $cartCount = 0;
-        $cartTotal = 0;
-        if(count($cart) > 0) {
-            $productIds = array_keys($cart);
-            $products = \App\Models\Product::whereIn('id', $productIds)->get()->keyBy('id');
-            foreach($cart as $id => $item) {
-                if(isset($products[$id])) {
-                    $p = $products[$id];
-                    $price = $p->sale_price ?? $p->price;
-                    $cartCount += $item['quantity'];
-                    $cartTotal += $price * $item['quantity'];
-                }
-            }
-        }
+        $resolvedBottomCart = \App\Services\CartService::resolveCartItems($cart);
+        $cartCount = $resolvedBottomCart['count'];
+        $cartTotal = $resolvedBottomCart['subtotal'];
     @endphp
 
     @if($cartCount > 0)

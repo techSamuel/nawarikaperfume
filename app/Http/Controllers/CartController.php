@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ComboPack;
+use App\Models\ComboPerfume;
 use App\Models\Product;
+use App\Services\CartService;
 use Illuminate\Http\Request;
 
 class CartController extends Controller
@@ -10,24 +13,11 @@ class CartController extends Controller
     public function index()
     {
         $cart = session()->get('cart', []);
-        $cartItems = [];
-        $subtotal = 0;
+        $resolved = CartService::resolveCartItems($cart);
+        $cartItems = $resolved['items'];
+        $subtotal = $resolved['subtotal'];
 
-        foreach ($cart as $id => $item) {
-            $product = Product::find($id);
-            if ($product) {
-                $price = $product->sale_price ?? $product->price;
-                $cartItems[] = [
-                    'product' => $product,
-                    'quantity' => $item['quantity'],
-                    'price' => $price,
-                    'total' => $price * $item['quantity'],
-                ];
-                $subtotal += $price * $item['quantity'];
-            }
-        }
-
-        $shipping = $subtotal > 0 ? \App\Services\CartService::calculateShipping($cart, $subtotal) : 0;
+        $shipping = $subtotal > 0 ? CartService::calculateShipping($cart, $subtotal) : 0;
         $total = $subtotal + $shipping;
 
         return view('cart', compact('cartItems', 'subtotal', 'shipping', 'total'));
@@ -104,15 +94,119 @@ class CartController extends Controller
         return back()->with('success', 'Product added to cart!');
     }
 
+    public function addCombo(Request $request)
+    {
+        $request->validate([
+            'combo_pack_id' => 'required|exists:combo_packs,id',
+            'perfumes' => 'required|array|min:1',
+            'quantity' => 'nullable|integer|min:1|max:20',
+        ]);
+
+        $pack = ComboPack::active()->findOrFail($request->input('combo_pack_id'));
+        $rawPerfumes = $request->input('perfumes', []);
+
+        // Normalize perfumes map: [perfume_id => qty]
+        $selectedQuantities = [];
+        $totalSelected = 0;
+
+        foreach ($rawPerfumes as $perfumeId => $pQty) {
+            $pQty = (int) $pQty;
+            if ($pQty > 0) {
+                $selectedQuantities[(int) $perfumeId] = $pQty;
+                $totalSelected += $pQty;
+            }
+        }
+
+        if ($totalSelected !== (int) $pack->item_count) {
+            $msg = "Please select exactly {$pack->item_count} perfume(s) for {$pack->name}. Currently selected: {$totalSelected}.";
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $msg], 422);
+            }
+            return back()->with('error', $msg);
+        }
+
+        $perfumes = ComboPerfume::active()
+            ->whereIn('id', array_keys($selectedQuantities))
+            ->get()
+            ->keyBy('id');
+
+        if ($perfumes->count() !== count($selectedQuantities)) {
+            $msg = 'One or more selected perfumes are unavailable.';
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $msg], 422);
+            }
+            return back()->with('error', $msg);
+        }
+
+        $selectedPerfumes = [];
+        foreach ($selectedQuantities as $pId => $pQty) {
+            $perfume = $perfumes->get($pId);
+            $selectedPerfumes[] = [
+                'id' => $perfume->id,
+                'name' => $perfume->name,
+                'qty' => $pQty,
+            ];
+        }
+
+        ksort($selectedQuantities);
+        $cartKey = 'combo_' . $pack->id . '_' . substr(md5(json_encode($selectedQuantities)), 0, 10);
+
+        $cart = session()->get('cart', []);
+        $qty = max(1, (int) $request->input('quantity', 1));
+
+        if (isset($cart[$cartKey])) {
+            $cart[$cartKey]['quantity'] += $qty;
+        } else {
+            $cart[$cartKey] = [
+                'type' => 'combo',
+                'combo_pack_id' => $pack->id,
+                'name' => $pack->name,
+                'price' => (float) $pack->price,
+                'delivery_charge' => $pack->delivery_charge !== null ? (float) $pack->delivery_charge : null,
+                'image' => $pack->image,
+                'selected_perfumes' => $selectedPerfumes,
+                'quantity' => $qty,
+            ];
+        }
+
+        session()->put('cart', $cart);
+
+        $eventId = 'atc_combo_' . $pack->id . '_' . bin2hex(random_bytes(6));
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => "{$pack->name} added to cart!",
+                'event_id' => $eventId,
+                'product' => [
+                    'id' => 'combo_' . $pack->id,
+                    'name' => $pack->name,
+                    'price' => (float) $pack->price,
+                    'quantity' => $qty,
+                    'total' => (float) ($pack->price * $qty),
+                ],
+            ]);
+        }
+
+        return back()->with('success', "{$pack->name} added to cart!");
+    }
+
     public function update(Request $request, $id)
     {
         $cart = session()->get('cart', []);
-        $product = Product::find($id);
 
-        if (isset($cart[$id]) && $product) {
-            $qty = max(1, (int)$request->input('quantity', 1));
-            $cart[$id]['quantity'] = min($qty, $product->stock);
-            session()->put('cart', $cart);
+        if (isset($cart[$id])) {
+            $qty = max(1, (int) $request->input('quantity', 1));
+            if (($cart[$id]['type'] ?? 'product') === 'combo') {
+                $cart[$id]['quantity'] = min($qty, 99);
+                session()->put('cart', $cart);
+            } else {
+                $product = Product::find($id);
+                if ($product) {
+                    $cart[$id]['quantity'] = min($qty, $product->stock);
+                    session()->put('cart', $cart);
+                }
+            }
         }
 
         if ($request->ajax() || $request->wantsJson()) {

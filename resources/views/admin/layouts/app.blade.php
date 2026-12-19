@@ -48,6 +48,9 @@
                     <a href="{{ route('admin.screenshot-reviews.index') }}" class="sidebar-link {{ request()->routeIs('admin.screenshot-reviews.*') ? 'active' : '' }}">
                         <span class="icon">📸</span> Screenshot Reviews
                     </a>
+                    <a href="{{ route('admin.custom-combos.index') }}" class="sidebar-link {{ request()->routeIs('admin.custom-combos.*') ? 'active' : '' }}">
+                        <span class="icon">🧪</span> Custom Combos
+                    </a>
                 </div>
                 <div class="sidebar-section">
                     <div class="sidebar-section-title">Sales</div>

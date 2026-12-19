@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\OrderController;
 use App\Http\Controllers\Admin\ProductReviewController;
+use App\Http\Controllers\Admin\ScreenshotReviewController;
 use App\Http\Controllers\Admin\VisitorLogController;
 use App\Http\Controllers\WishlistController;
 use Illuminate\Support\Facades\Route;
@@ -114,6 +115,12 @@ Route::middleware(['auth', \App\Http\Middleware\AdminMiddleware::class])
         Route::post('/products/{product}/save-ai-reviews', [ProductReviewController::class, 'saveAiReviews'])->name('products.save-ai-reviews');
         Route::post('/product-reviews', [ProductReviewController::class, 'store'])->name('product-reviews.store');
         Route::delete('/product-reviews/{review}', [ProductReviewController::class, 'destroy'])->name('product-reviews.destroy');
+
+        Route::get('/screenshot-reviews', [ScreenshotReviewController::class, 'index'])->name('screenshot-reviews.index');
+        Route::post('/screenshot-reviews', [ScreenshotReviewController::class, 'store'])->name('screenshot-reviews.store');
+        Route::put('/screenshot-reviews/{screenshotReview}', [ScreenshotReviewController::class, 'update'])->name('screenshot-reviews.update');
+        Route::post('/screenshot-reviews/{screenshotReview}/toggle-active', [ScreenshotReviewController::class, 'toggleActive'])->name('screenshot-reviews.toggle-active');
+        Route::delete('/screenshot-reviews/{screenshotReview}', [ScreenshotReviewController::class, 'destroy'])->name('screenshot-reviews.destroy');
 
         Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
         Route::post('/orders/bulk-status', [OrderController::class, 'bulkStatus'])->name('orders.bulk-status');

@@ -45,6 +45,9 @@
                     <a href="{{ route('admin.products.organizer') }}" class="sidebar-link {{ request()->routeIs('admin.products.organizer*') ? 'active' : '' }}">
                         <span class="icon">🔀</span> Product Organizer
                     </a>
+                    <a href="{{ route('admin.screenshot-reviews.index') }}" class="sidebar-link {{ request()->routeIs('admin.screenshot-reviews.*') ? 'active' : '' }}">
+                        <span class="icon">📸</span> Screenshot Reviews
+                    </a>
                 </div>
                 <div class="sidebar-section">
                     <div class="sidebar-section-title">Sales</div>

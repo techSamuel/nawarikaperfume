@@ -22,7 +22,7 @@ class ShopController extends Controller
             $searchEventId = 'srch_' . bin2hex(random_bytes(6));
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('description', 'like', "%{$search}%");
+                    ->orWhere('description', 'like', "%{$search}%");
             });
             \App\Jobs\SendFacebookCapiEvent::send('Search', ['search_string' => $search], [], $searchEventId);
         }
@@ -36,7 +36,7 @@ class ShopController extends Controller
         }
 
         $sort = $request->get('sort', 'latest');
-        $query = match($sort) {
+        $query = match ($sort) {
             'price_low' => $query->orderBy('price', 'asc'),
             'price_high' => $query->orderBy('price', 'desc'),
             'name' => $query->orderBy('name', 'asc'),
@@ -51,13 +51,18 @@ class ShopController extends Controller
 
     public function show($slug)
     {
-        $product = Product::where('slug', $slug)->active()->with(['category', 'reviews' => function($q) {
-            $q->where('is_approved', true)->latest();
-        }])->firstOrFail();
+        $product = Product::where('slug', $slug)->active()->with([
+            'category',
+            'reviews' => function ($q) {
+                $q->where('is_approved', true)->latest();
+            }
+        ])->firstOrFail();
         $relatedProducts = Product::active()->inStock()
             ->where('category_id', $product->category_id)
             ->where('id', '!=', $product->id)
             ->take(4)->get();
+
+        $screenshotReviews = \App\Models\ReviewScreenshot::active()->ordered()->get();
 
         $eventId = 'vc_' . $product->id . '_' . bin2hex(random_bytes(6));
 
@@ -69,7 +74,7 @@ class ShopController extends Controller
             'currency' => 'BDT'
         ], [], $eventId);
 
-        return view('product', compact('product', 'relatedProducts', 'eventId'));
+        return view('product', compact('product', 'relatedProducts', 'eventId', 'screenshotReviews'));
     }
 
     public function liveSearch(Request $request)
@@ -118,7 +123,7 @@ class ShopController extends Controller
     public function pingVisitorLog(Request $request)
     {
         $ip = $request->ip();
-        $duration = max(1, min(60, (int)$request->input('duration', 10)));
+        $duration = max(1, min(60, (int) $request->input('duration', 10)));
 
         $latestLog = \App\Models\VisitorLog::where('ip_address', $ip)
             ->where('created_at', '>=', now()->subMinutes(15))
@@ -141,7 +146,7 @@ class ShopController extends Controller
             ->orderBy('sort_order', 'asc')
             ->orderBy('id', 'asc')
             ->get();
-        $settings = \Illuminate\Support\Facades\Cache::remember('site_settings', 60*24, function () {
+        $settings = \Illuminate\Support\Facades\Cache::remember('site_settings', 60 * 24, function () {
             return \App\Models\Setting::pluck('value', 'key')->toArray();
         });
         $siteName = $settings['site_name'] ?? 'LUXE Perfumes';
@@ -155,23 +160,23 @@ class ShopController extends Controller
 
         foreach ($products as $product) {
             $item = $channel->addChild('item');
-            
+
             // Standard Product ID (matches Content ID in Facebook Commerce & Pixel content_ids)
             $item->addChild('g:id', (string) $product->id, 'http://base.google.com/ns/1.0');
             $item->addChild('g:title', htmlspecialchars($product->name), 'http://base.google.com/ns/1.0');
             $desc = strip_tags($product->description ?? $product->name);
             $item->addChild('g:description', htmlspecialchars(substr($desc, 0, 5000)), 'http://base.google.com/ns/1.0');
             $item->addChild('g:link', htmlspecialchars(route('product.show', $product->slug)), 'http://base.google.com/ns/1.0');
-            
+
             $imgUrl = $product->image ? asset('uploads/' . $product->image) : asset('images/placeholder.jpg');
             $item->addChild('g:image_link', htmlspecialchars($imgUrl), 'http://base.google.com/ns/1.0');
             $item->addChild('g:brand', htmlspecialchars($siteName), 'http://base.google.com/ns/1.0');
             $item->addChild('g:condition', 'new', 'http://base.google.com/ns/1.0');
             $item->addChild('g:availability', $product->isInStock() ? 'in stock' : 'out of stock', 'http://base.google.com/ns/1.0');
-            $item->addChild('g:price', number_format((float)$product->price, 2, '.', '') . ' BDT', 'http://base.google.com/ns/1.0');
+            $item->addChild('g:price', number_format((float) $product->price, 2, '.', '') . ' BDT', 'http://base.google.com/ns/1.0');
 
             if ($product->isOnSale()) {
-                $item->addChild('g:sale_price', number_format((float)$product->sale_price, 2, '.', '') . ' BDT', 'http://base.google.com/ns/1.0');
+                $item->addChild('g:sale_price', number_format((float) $product->sale_price, 2, '.', '') . ' BDT', 'http://base.google.com/ns/1.0');
             }
 
             if ($product->category) {

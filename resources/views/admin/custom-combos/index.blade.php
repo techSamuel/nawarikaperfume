@@ -372,6 +372,46 @@
             </div>
         </div>
         <div class="admin-card-body">
+            {{-- Sync All Single Perfume Products Form --}}
+            <form action="{{ route('admin.custom-combos.sync-single-products') }}" method="POST"
+                  style="background: rgba(16, 185, 129, 0.07); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 10px; padding: 14px 16px; margin-bottom: 18px;">
+                @csrf
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px;">
+                    <div>
+                        <strong style="font-size: 0.92rem; color: #6ee7b7;">🛍️ Create / Sync Single Perfume Products (From Perfumes & Bottle Stickers)</strong>
+                        <p style="margin: 2px 0 0; font-size: 0.78rem; color: var(--text-muted);">
+                            Creates/updates individual 6ml, 15ml, and 30ml store products for every perfume below using its bottle+sticker mockup (or perfume/default image).
+                        </p>
+                    </div>
+                </div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; align-items: end;">
+                    <div>
+                        <label style="display:block; font-size: 0.74rem; margin-bottom: 3px;">6ml Price (৳)</label>
+                        <input type="number" name="price_6ml" value="199" step="0.01" min="0" class="form-control" style="padding: 6px 8px; font-size: 0.85rem;" required>
+                    </div>
+                    <div>
+                        <label style="display:block; font-size: 0.74rem; margin-bottom: 3px;">15ml Price (৳)</label>
+                        <input type="number" name="price_15ml" value="349" step="0.01" min="0" class="form-control" style="padding: 6px 8px; font-size: 0.85rem;" required>
+                    </div>
+                    <div>
+                        <label style="display:block; font-size: 0.74rem; margin-bottom: 3px;">30ml Price (৳)</label>
+                        <input type="number" name="price_30ml" value="499" step="0.01" min="0" class="form-control" style="padding: 6px 8px; font-size: 0.85rem;" required>
+                    </div>
+                    <div>
+                        <label style="display:block; font-size: 0.74rem; margin-bottom: 3px;">Delivery Charge (৳)</label>
+                        <input type="number" name="delivery_charge" value="70" step="0.01" min="0" class="form-control" style="padding: 6px 8px; font-size: 0.85rem;" required>
+                    </div>
+                    <div>
+                        <label style="display:block; font-size: 0.74rem; margin-bottom: 3px;">Default Stock</label>
+                        <input type="number" name="stock" value="100" min="0" class="form-control" style="padding: 6px 8px; font-size: 0.85rem;">
+                    </div>
+                    <div>
+                        <button type="submit" class="btn btn-primary btn-sm" style="width: 100%; padding: 8px 12px;">
+                            🔄 Generate / Sync Single Products
+                        </button>
+                    </div>
+                </div>
+            </form>
             {{-- Add Perfume Form --}}
             <form action="{{ route('admin.custom-combos.perfumes.store') }}" method="POST" enctype="multipart/form-data"
                   style="background: rgba(59, 130, 246, 0.06); border: 1px solid rgba(59, 130, 246, 0.25); border-radius: 10px; padding: 16px; margin-bottom: 22px;">

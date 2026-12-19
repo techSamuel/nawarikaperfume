@@ -149,6 +149,7 @@ Route::middleware(['auth', \App\Http\Middleware\AdminMiddleware::class])
 
         Route::get('/custom-combos', [CustomComboController::class, 'index'])->name('custom-combos.index');
         Route::post('/custom-combos/settings', [CustomComboController::class, 'updateSettings'])->name('custom-combos.settings');
+        Route::post('/custom-combos/sync-single-products', [CustomComboController::class, 'syncSingleProducts'])->name('custom-combos.sync-single-products');
         Route::post('/custom-combos/packs', [CustomComboController::class, 'storePack'])->name('custom-combos.packs.store');
         Route::put('/custom-combos/packs/{comboPack}', [CustomComboController::class, 'updatePack'])->name('custom-combos.packs.update');
         Route::delete('/custom-combos/packs/{comboPack}', [CustomComboController::class, 'destroyPack'])->name('custom-combos.packs.destroy');

@@ -9,6 +9,7 @@ use App\Models\ComboPerfume;
 use App\Models\ComboPerfumeSticker;
 use App\Models\Setting;
 use App\Services\BottleMockupService;
+use App\Services\SinglePerfumeProductService;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
@@ -119,13 +120,21 @@ class CustomComboController extends Controller
             }
 
             $sticker->save();
+
+            $bestImage = $sticker->generated_image ?: $sticker->sticker_image;
+            if ($bestImage) {
+                app(SinglePerfumeProductService::class)->syncImageForPerfumeVariation($perfume, $variation, $bestImage);
+            }
         }
     }
 
     private function regenerateStickersForVariation(ComboBottleVariation $variation): void
     {
-        $stickers = ComboPerfumeSticker::where('combo_bottle_variation_id', $variation->id)->get();
+        $stickers = ComboPerfumeSticker::with('perfume')
+            ->where('combo_bottle_variation_id', $variation->id)
+            ->get();
         $box = $variation->getLabelBox();
+        $singleService = app(SinglePerfumeProductService::class);
 
         foreach ($stickers as $sticker) {
             if ($sticker->generated_image) {
@@ -146,7 +155,39 @@ class CustomComboController extends Controller
             }
 
             $sticker->save();
+
+            $bestImage = $sticker->generated_image ?: $sticker->sticker_image;
+            if ($bestImage && $sticker->perfume) {
+                $singleService->syncImageForPerfumeVariation($sticker->perfume, $variation, $bestImage);
+            }
         }
+    }
+
+    public function syncSingleProducts(Request $request, SinglePerfumeProductService $singleService)
+    {
+        $request->validate([
+            'price_6ml' => 'required|numeric|min:0',
+            'price_15ml' => 'required|numeric|min:0',
+            'price_30ml' => 'required|numeric|min:0',
+            'delivery_charge' => 'required|numeric|min:0',
+            'stock' => 'nullable|integer|min:0',
+        ]);
+
+        $stats = $singleService->syncFromCustomCombo(
+            [
+                '6ml' => (float) $request->input('price_6ml', 199),
+                '15ml' => (float) $request->input('price_15ml', 349),
+                '30ml' => (float) $request->input('price_30ml', 499),
+            ],
+            (float) $request->input('delivery_charge', 70),
+            (int) $request->input('stock', 100),
+            true
+        );
+
+        return redirect()->route('admin.custom-combos.index')->with(
+            'success',
+            "Single perfume products synced! Created: {$stats['created']}, Updated: {$stats['updated']}, Images synced: {$stats['with_images']}."
+        );
     }
 
     public function updateSettings(Request $request)

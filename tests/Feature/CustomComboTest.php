@@ -431,4 +431,85 @@ class CustomComboTest extends TestCase
             ->assertStatus(200)
             ->assertDontSee('btn-custom-combo-cta', false);
     }
+
+    public function test_migration_creates_all_90_single_perfume_products_with_prices_and_delivery(): void
+    {
+        $this->assertEquals(90, Product::count());
+
+        $bleu6 = Product::where('slug', 'bleu-de-chanel-6ml')->first();
+        $bleu15 = Product::where('slug', 'bleu-de-chanel-15ml')->first();
+        $bleu30 = Product::where('slug', 'bleu-de-chanel-30ml')->first();
+
+        $this->assertNotNull($bleu6);
+        $this->assertNotNull($bleu15);
+        $this->assertNotNull($bleu30);
+
+        $this->assertEquals(199.0, (float) $bleu6->price);
+        $this->assertEquals(349.0, (float) $bleu15->price);
+        $this->assertEquals(499.0, (float) $bleu30->price);
+        $this->assertEquals(70.0, (float) $bleu6->delivery_charge);
+        $this->assertEquals(70.0, (float) $bleu15->delivery_charge);
+        $this->assertEquals(70.0, (float) $bleu30->delivery_charge);
+
+        // Duplicate perfume names across genders are disambiguated
+        $this->assertDatabaseHas('products', ['slug' => 'vampire-blood-unisex-6ml', 'price' => 199]);
+        $this->assertDatabaseHas('products', ['slug' => 'vampire-blood-female-6ml', 'price' => 199]);
+    }
+
+    public function test_sync_single_products_and_sticker_updates_use_bottle_sticker_images(): void
+    {
+        Storage::fake('public');
+        $admin = $this->createAdmin();
+
+        $var6 = ComboBottleVariation::where('name', '6ml')->firstOrFail();
+        $var15 = ComboBottleVariation::where('name', '15ml')->firstOrFail();
+        $var30 = ComboBottleVariation::where('name', '30ml')->firstOrFail();
+
+        // Upload base bottle images with black sticker boxes
+        foreach ([$var6, $var15, $var30] as $var) {
+            $this->actingAs($admin)->put(route('admin.custom-combos.variations.update', $var), [
+                'name' => $var->name,
+                'image' => $this->makeFakeBottleWithBlackLabel($var->name . '-bottle.png'),
+                'auto_detect' => '1',
+                'is_active' => '1',
+            ])->assertRedirect(route('admin.custom-combos.index'));
+        }
+
+        // Upload stickers for Bleu de Chanel (uploading auto-updates matching existing single products too)
+        $bleu = ComboPerfume::where('name', 'Bleu de Chanel')->firstOrFail();
+        $this->actingAs($admin)->put(route('admin.custom-combos.perfumes.update', $bleu), [
+            'name' => $bleu->name,
+            'gender' => $bleu->gender,
+            'is_active' => '1',
+            'variation_stickers' => [
+                $var6->id => $this->makeColoredSticker(15, 75, 220, 'bleu-6ml.png'),
+                $var15->id => $this->makeColoredSticker(25, 95, 235, 'bleu-15ml.png'),
+                $var30->id => $this->makeColoredSticker(35, 115, 245, 'bleu-30ml.png'),
+            ],
+        ])->assertRedirect(route('admin.custom-combos.index'));
+
+        $bleu6 = Product::where('slug', 'bleu-de-chanel-6ml')->firstOrFail();
+        $bleu15 = Product::where('slug', 'bleu-de-chanel-15ml')->firstOrFail();
+        $bleu30 = Product::where('slug', 'bleu-de-chanel-30ml')->firstOrFail();
+
+        $this->assertNotEmpty($bleu6->image);
+        $this->assertNotEmpty($bleu15->image);
+        $this->assertNotEmpty($bleu30->image);
+        Storage::disk('public')->assertExists($bleu6->image);
+        Storage::disk('public')->assertExists($bleu15->image);
+        Storage::disk('public')->assertExists($bleu30->image);
+
+        // Also test the explicit Sync Single Products button endpoint with custom prices
+        $this->actingAs($admin)->post(route('admin.custom-combos.sync-single-products'), [
+            'price_6ml' => 199,
+            'price_15ml' => 349,
+            'price_30ml' => 499,
+            'delivery_charge' => 70,
+            'stock' => 100,
+        ])->assertRedirect(route('admin.custom-combos.index'));
+
+        $sauvage30 = Product::where('slug', 'dior-sauvage-30ml')->firstOrFail();
+        $this->assertNotEmpty($sauvage30->image); // Gets 30ml bottle variation fallback image at minimum
+        Storage::disk('public')->assertExists($sauvage30->image);
+    }
 }

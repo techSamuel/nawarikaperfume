@@ -166,6 +166,10 @@ class CheckoutController extends Controller
             }
 
             $userEmail = auth()->user()?->email ?? $request->email ?? null;
+            $detectedCity = \App\Jobs\SendFacebookCapiEvent::extractCityFromAddress($request->address);
+            $externalId = auth()->check()
+                ? 'user_' . auth()->id()
+                : ($request->attributes->get('meta_ext_id') ?? $request->cookie('_ext_id'));
 
             $order = Order::create([
                 'user_id' => auth()->id(),
@@ -174,7 +178,7 @@ class CheckoutController extends Controller
                 'email' => $userEmail,
                 'phone' => $cleanedPhone,
                 'address' => $request->address,
-                'city' => null,
+                'city' => $detectedCity,
                 'state' => null,
                 'zip' => null,
                 'subtotal' => $subtotal,
@@ -200,6 +204,53 @@ class CheckoutController extends Controller
 
             DB::commit();
             session()->forget('cart');
+
+            // Persist hashed customer match keys in session for higher EMQ on subsequent Pixel & CAPI events
+            [$fnHash, $lnHash] = \App\Jobs\SendFacebookCapiEvent::splitAndHashName((string) $order->name);
+            session([
+                'meta_customer_data' => array_filter([
+                    'em' => $order->email ? \App\Jobs\SendFacebookCapiEvent::hashEmail($order->email) : null,
+                    'ph' => $order->phone ? \App\Jobs\SendFacebookCapiEvent::hashPhone($order->phone) : null,
+                    'fn' => $fnHash,
+                    'ln' => $lnHash,
+                    'ct' => $detectedCity ? \App\Jobs\SendFacebookCapiEvent::hashCity($detectedCity) : null,
+                ]),
+            ]);
+
+            // Send server-side OrderSubmitted event matching browser Pixel eventID for high EMQ & deduplication
+            $submittedContents = collect($orderItems)->map(fn($item, $idx) => [
+                'id' => $item['product_id'] ? (string) $item['product_id'] : ('custom_combo_' . ($idx + 1)),
+                'quantity' => (int) $item['quantity'],
+                'item_price' => (float) $item['price'],
+            ])->values()->toArray();
+
+            \App\Jobs\SendFacebookCapiEvent::send(
+                'OrderSubmitted',
+                [
+                    'value' => (float) $order->total,
+                    'currency' => 'BDT',
+                    'content_ids' => array_column($submittedContents, 'id'),
+                    'contents' => $submittedContents,
+                    'content_type' => 'product',
+                    'num_items' => collect($orderItems)->sum('quantity'),
+                    'order_id' => $order->order_number,
+                ],
+                [
+                    'phone' => $order->phone,
+                    'email' => $order->email,
+                    'name' => $order->name,
+                    'city' => $order->city,
+                    'address' => $order->address,
+                    'external_id' => $externalId,
+                    'ip_address' => $order->ip_address,
+                    'user_agent' => $order->user_agent,
+                    'fbp' => $order->fbp,
+                    'fbc' => $order->fbc,
+                    'event_source_url' => route('order.confirmation', $order->order_number),
+                ],
+                $order->order_number,
+                time()
+            );
 
             // Dispatch Email Notifications (Admin alert + Customer confirmation)
             $mailService = app(\App\Services\MailConfigService::class);

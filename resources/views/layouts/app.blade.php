@@ -150,6 +150,37 @@
     @endif
 
     @if(isset($settings['fb_pixel_id']) && $settings['fb_pixel_id'])
+    @php
+        $metaExtIdRaw = auth()->check()
+            ? ('user_' . auth()->id())
+            : (request()->attributes->get('meta_ext_id') ?? request()->cookie('_ext_id') ?? ('sess_' . session()->getId()));
+        $metaSessionData = (array) session('meta_customer_data', []);
+        $metaAdvancedMatching = [
+            'country' => hash('sha256', 'bd'),
+            'external_id' => \App\Jobs\SendFacebookCapiEvent::hashExternalId($metaExtIdRaw),
+        ];
+        if (auth()->check()) {
+            $authUser = auth()->user();
+            if (!empty($authUser->email)) {
+                $metaAdvancedMatching['em'] = \App\Jobs\SendFacebookCapiEvent::hashEmail($authUser->email);
+            }
+            if (!empty($authUser->phone)) {
+                $metaAdvancedMatching['ph'] = \App\Jobs\SendFacebookCapiEvent::hashPhone($authUser->phone);
+            }
+            if (!empty($authUser->name)) {
+                [$authFn, $authLn] = \App\Jobs\SendFacebookCapiEvent::splitAndHashName($authUser->name);
+                if ($authFn) $metaAdvancedMatching['fn'] = $authFn;
+                if ($authLn) $metaAdvancedMatching['ln'] = $authLn;
+            }
+        }
+        foreach (['em', 'ph', 'fn', 'ln', 'ct'] as $matchKey) {
+            if (empty($metaAdvancedMatching[$matchKey]) && !empty($metaSessionData[$matchKey])) {
+                $metaAdvancedMatching[$matchKey] = $metaSessionData[$matchKey];
+            }
+        }
+        $metaAdvancedMatching = array_filter($metaAdvancedMatching);
+        $metaPageViewEventId = 'pv_' . bin2hex(random_bytes(6));
+    @endphp
     <!-- Facebook Pixel Code -->
     <script>
     !function(f,b,e,v,n,t,s)
@@ -160,8 +191,8 @@
     t.src=v;s=b.getElementsByTagName(e)[0];
     s.parentNode.insertBefore(t,s)}(window, document,'script',
     'https://connect.facebook.net/en_US/fbevents.js');
-    fbq('init', '{{ $settings['fb_pixel_id'] }}');
-    fbq('track', 'PageView');
+    fbq('init', '{{ $settings['fb_pixel_id'] }}', {!! json_encode($metaAdvancedMatching) !!});
+    fbq('track', 'PageView', {}, { eventID: '{{ $metaPageViewEventId }}' });
     </script>
     <noscript><img height="1" width="1" style="display:none"
     src="https://www.facebook.com/tr?id={{ $settings['fb_pixel_id'] }}&ev=PageView&noscript=1"

@@ -14,9 +14,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->encryptCookies(except: [
             '_fbp',
             '_fbc',
+            '_ext_id',
             'visitor_tz',
         ]);
         $middleware->web(append: [
+            \App\Http\Middleware\EnsureMetaTrackingCookies::class,
             \App\Http\Middleware\SetLocale::class,
             \App\Http\Middleware\TrackVisitorLog::class,
             \App\Http\Middleware\CheckBanned::class,

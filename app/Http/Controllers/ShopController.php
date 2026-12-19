@@ -62,7 +62,11 @@ class ShopController extends Controller
             ->where('id', '!=', $product->id)
             ->take(4)->get();
 
-        $screenshotReviews = \App\Models\ReviewScreenshot::active()->ordered()->get();
+        $randomScreenshotOrder = \App\Models\Setting::get('screenshot_reviews_random_order', '0') === '1';
+        $screenshotQuery = \App\Models\ReviewScreenshot::active();
+        $screenshotReviews = $randomScreenshotOrder
+            ? $screenshotQuery->inRandomOrder()->get()
+            : $screenshotQuery->ordered()->get();
 
         $eventId = 'vc_' . $product->id . '_' . bin2hex(random_bytes(6));
 

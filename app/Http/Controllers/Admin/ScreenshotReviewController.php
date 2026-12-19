@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\ReviewScreenshot;
+use App\Models\Setting;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -15,13 +17,15 @@ class ScreenshotReviewController extends Controller
     public function index()
     {
         $screenshots = ReviewScreenshot::ordered()->get();
-        return view('admin.screenshot-reviews.index', compact('screenshots'));
+        $randomScreenshotOrder = Setting::get('screenshot_reviews_random_order', '0') === '1';
+
+        return view('admin.screenshot-reviews.index', compact('screenshots', 'randomScreenshotOrder'));
     }
 
     public function store(Request $request)
     {
         $request->validate([
-            'screenshots' => 'required|array|min:1',
+            'screenshots' => 'required|array|min:1|max:100',
             'screenshots.*' => 'required|image|mimes:jpeg,png,jpg,gif,webp,avif|max:10240',
             'caption' => 'nullable|string|max:255',
         ]);
@@ -63,9 +67,71 @@ class ScreenshotReviewController extends Controller
             $uploadedCount++;
         }
 
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'uploaded' => $uploadedCount,
+                'message' => $uploadedCount . ' screenshot review(s) uploaded successfully.',
+            ]);
+        }
+
         return redirect()
             ->route('admin.screenshot-reviews.index')
             ->with('success', $uploadedCount . ' screenshot review(s) uploaded successfully.');
+    }
+
+    public function bulkAction(Request $request)
+    {
+        $request->validate([
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'integer|exists:review_screenshots,id',
+            'action' => 'required|in:activate,deactivate,delete',
+        ]);
+
+        $ids = $request->input('ids');
+        $action = $request->input('action');
+        $count = count($ids);
+
+        if ($action === 'activate') {
+            ReviewScreenshot::whereIn('id', $ids)->update(['is_active' => true]);
+            $message = "{$count} screenshot review(s) activated.";
+        } elseif ($action === 'deactivate') {
+            ReviewScreenshot::whereIn('id', $ids)->update(['is_active' => false]);
+            $message = "{$count} screenshot review(s) hidden / deactivated.";
+        } else {
+            $shots = ReviewScreenshot::whereIn('id', $ids)->get();
+            foreach ($shots as $shot) {
+                if ($shot->image) {
+                    Storage::disk('public')->delete($shot->image);
+                }
+            }
+            ReviewScreenshot::whereIn('id', $ids)->delete();
+            $message = "{$count} screenshot review(s) deleted permanently.";
+        }
+
+        return redirect()
+            ->route('admin.screenshot-reviews.index')
+            ->with('success', $message);
+    }
+
+    public function toggleRandomOrder(Request $request)
+    {
+        $current = Setting::get('screenshot_reviews_random_order', '0') === '1';
+        $newState = $request->has('enabled')
+            ? ($request->boolean('enabled') ? '1' : '0')
+            : ($current ? '0' : '1');
+
+        Setting::updateOrCreate(
+            ['key' => 'screenshot_reviews_random_order'],
+            ['value' => $newState]
+        );
+        Cache::forget('site_settings');
+
+        return redirect()
+            ->route('admin.screenshot-reviews.index')
+            ->with('success', $newState === '1'
+                ? 'Random screenshot reviews order is now ON for product pages.'
+                : 'Random screenshot reviews order is now OFF (using serial order).');
     }
 
     public function update(Request $request, ReviewScreenshot $screenshotReview)

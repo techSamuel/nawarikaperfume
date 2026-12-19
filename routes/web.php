@@ -138,6 +138,8 @@ Route::middleware(['auth', \App\Http\Middleware\AdminMiddleware::class])
 
         Route::get('/screenshot-reviews', [ScreenshotReviewController::class, 'index'])->name('screenshot-reviews.index');
         Route::post('/screenshot-reviews', [ScreenshotReviewController::class, 'store'])->name('screenshot-reviews.store');
+        Route::post('/screenshot-reviews/bulk-action', [ScreenshotReviewController::class, 'bulkAction'])->name('screenshot-reviews.bulk-action');
+        Route::post('/screenshot-reviews/toggle-random', [ScreenshotReviewController::class, 'toggleRandomOrder'])->name('screenshot-reviews.toggle-random');
         Route::put('/screenshot-reviews/{screenshotReview}', [ScreenshotReviewController::class, 'update'])->name('screenshot-reviews.update');
         Route::post('/screenshot-reviews/{screenshotReview}/toggle-active', [ScreenshotReviewController::class, 'toggleActive'])->name('screenshot-reviews.toggle-active');
         Route::delete('/screenshot-reviews/{screenshotReview}', [ScreenshotReviewController::class, 'destroy'])->name('screenshot-reviews.destroy');

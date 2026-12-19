@@ -3859,31 +3859,36 @@ tbody tr:hover {
 /* ── SCREENSHOT REVIEWS GRID & LIGHTBOX COUNTER ── */
 .cyber-screenshots-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-    gap: 16px;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: 10px;
+    width: 100%;
 }
 
 .cyber-screenshot-card {
     position: relative;
-    background: var(--bg-glass);
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-lg);
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-tertiary);
+    border: 2px solid var(--border-color);
+    border-radius: var(--radius-md);
     overflow: hidden;
     cursor: pointer;
     padding: 0;
     text-align: left;
+    min-width: 0;
     transition: transform var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
 .cyber-screenshot-card:hover {
-    transform: translateY(-4px);
+    transform: translateY(-2px);
     border-color: var(--accent-primary);
-    box-shadow: 0 10px 24px rgba(0, 128, 96, 0.18);
+    box-shadow: 0 0 14px rgba(0, 128, 96, 0.35);
 }
 
 .cyber-screenshot-thumb {
     position: relative;
-    aspect-ratio: 4 / 5;
+    width: 100%;
+    aspect-ratio: 1 / 1;
     overflow: hidden;
     background: rgba(0, 0, 0, 0.12);
 }
@@ -3893,28 +3898,33 @@ tbody tr:hover {
     height: 100%;
     object-fit: cover;
     display: block;
-    transition: transform 0.35s ease;
+    transition: transform 0.25s ease;
 }
 
 .cyber-screenshot-card:hover .cyber-screenshot-thumb img {
-    transform: scale(1.04);
+    transform: scale(1.08);
 }
 
 .cyber-screenshot-zoom-hint {
     position: absolute;
-    bottom: 10px;
-    right: 10px;
-    width: 34px;
-    height: 34px;
+    bottom: 5px;
+    right: 5px;
+    width: 22px;
+    height: 22px;
     border-radius: 50%;
     background: rgba(10, 14, 22, 0.72);
-    border: 1px solid rgba(255, 255, 255, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.28);
     color: #fff;
     display: flex;
     align-items: center;
     justify-content: center;
-    opacity: 0.9;
+    opacity: 0.85;
     transition: background var(--transition-fast), transform var(--transition-fast);
+}
+
+.cyber-screenshot-zoom-hint svg {
+    width: 11px;
+    height: 11px;
 }
 
 .cyber-screenshot-card:hover .cyber-screenshot-zoom-hint {
@@ -3923,8 +3933,8 @@ tbody tr:hover {
 }
 
 .cyber-screenshot-caption {
-    padding: 10px 12px;
-    font-size: 0.82rem;
+    padding: 4px 6px;
+    font-size: 0.68rem;
     font-weight: 600;
     color: var(--text-secondary);
     border-top: 1px solid var(--border-color);
@@ -3957,10 +3967,17 @@ tbody tr:hover {
     max-width: 85vw;
 }
 
+@media (max-width: 1024px) {
+    .cyber-screenshots-grid {
+        grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+        gap: 8px;
+    }
+}
+
 @media (max-width: 640px) {
     .cyber-screenshots-grid {
-        grid-template-columns: repeat(2, 1fr);
-        gap: 10px;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 8px;
     }
 
     .lightbox-counter {
@@ -3968,5 +3985,12 @@ tbody tr:hover {
         left: 14px;
         font-size: 0.76rem;
         padding: 5px 11px;
+    }
+}
+
+@media (max-width: 380px) {
+    .cyber-screenshots-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
     }
 }

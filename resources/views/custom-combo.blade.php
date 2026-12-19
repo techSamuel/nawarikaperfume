@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', (!empty($settings['custom_combo_section_title']) ? $settings['custom_combo_section_title'] : 'Customise Your Perfume Combo') . ' - ' . ($settings['site_name'] ?? 'Store'))
-@section('meta_description', !empty($settings['custom_combo_section_subtitle']) ? $settings['custom_combo_section_subtitle'] : 'Pick your bottle pack (8 pcs 6ml, 4 pcs 15ml, 2 pcs 30ml) and choose your favourite perfumes.')
+@section('meta_description', !empty($settings['custom_combo_section_subtitle']) ? $settings['custom_combo_section_subtitle'] : 'Pick your bottle pack (12 pcs 5ml, 8 pcs 6ml, 4 pcs 15ml, 2 pcs 30ml) and choose your favourite perfumes.')
 
 @section('content')
 @php

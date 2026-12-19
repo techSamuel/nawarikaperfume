@@ -12,7 +12,7 @@
         : 'Customise Your Perfume Combo';
     $sectionSubtitle = !empty($settings['custom_combo_section_subtitle'])
         ? $settings['custom_combo_section_subtitle']
-        : 'Pick your bottle pack (8 pcs 6ml, 4 pcs 15ml, 2 pcs 30ml) and choose your favourite fragrances.';
+        : 'Pick your bottle pack (12 pcs 5ml, 8 pcs 6ml, 4 pcs 15ml, 2 pcs 30ml) and choose your favourite fragrances.';
     $globalDelivery = (float) ($settings['global_delivery_charge'] ?? 50);
 
     $variationMap = $comboVariations->keyBy(fn($v) => strtolower(trim($v->name)));

@@ -332,10 +332,10 @@ class CustomComboTest extends TestCase
         $this->assertLessThan(70, $g);
         $this->assertLessThan(70, $b);
 
-        // Dedicated custom combo page renders generated_image mockups in custom combo section
+        // Dedicated custom combo page renders generated_image mockups in custom combo section JS map
         $this->get(route('custom-combo.index'))
             ->assertStatus(200)
-            ->assertSee($sticker6->generated_image);
+            ->assertSee(str_replace('/', '\\/', $sticker6->generated_image), false);
 
         // Updating variation coordinates regenerates existing bottle mockup with a new file
         $oldGenerated6 = $sticker6->generated_image;
@@ -527,5 +527,66 @@ class CustomComboTest extends TestCase
         $sauvage30 = Product::where('slug', 'dior-sauvage-30ml')->firstOrFail();
         $this->assertNotEmpty($sauvage30->image); // Gets 30ml bottle variation fallback image at minimum
         Storage::disk('public')->assertExists($sauvage30->image);
+    }
+
+    public function test_5ml_variation_and_12_pcs_combo_pack_support_sticker_compositing(): void
+    {
+        $var5 = ComboBottleVariation::where('name', '5ml')->first();
+        $pack5 = ComboPack::where('bottle_size', '5ml')->where('item_count', 12)->first();
+
+        $this->assertNotNull($var5);
+        $this->assertTrue((bool) $var5->is_active);
+        $this->assertEquals('combos/variations/5ml-base-bottle.jpg', $var5->image);
+        $this->assertNotNull($var5->label_x);
+        $this->assertNotNull($var5->label_y);
+        $this->assertNotNull($var5->label_w);
+        $this->assertNotNull($var5->label_h);
+
+        $this->assertNotNull($pack5);
+        $this->assertEquals('12 Pcs 5ml Custom Combo', $pack5->name);
+        $this->assertEquals(12, $pack5->item_count);
+        $this->assertEquals(1050.0, (float) $pack5->price);
+
+        $srk = ComboPerfume::where('name', 'SRK')->firstOrFail();
+        $srkSticker = ComboPerfumeSticker::where('combo_perfume_id', $srk->id)
+            ->where('combo_bottle_variation_id', $var5->id)
+            ->first();
+        $this->assertNotNull($srkSticker);
+        $this->assertEquals('combos/stickers/5ml-srk-sample.png', $srkSticker->sticker_image);
+        $this->assertEquals('combos/generated/5ml-srk-sample.jpg', $srkSticker->generated_image);
+
+        // /custom-combo page shows 5ml variation and 12 Pcs 5ml combo pack at ৳1,050
+        $this->get(route('custom-combo.index'))
+            ->assertStatus(200)
+            ->assertSee('5ml')
+            ->assertSee('12 Pcs 5ml Custom Combo')
+            ->assertSee('1,050.00')
+            ->assertSee('combos/generated/5ml-srk-sample.jpg');
+
+        // Uploading a new 5ml sticker replaces/generates bottle mockup just like 6ml/15ml/30ml
+        Storage::fake('public');
+        $admin = $this->createAdmin();
+        $this->actingAs($admin)->put(route('admin.custom-combos.variations.update', $var5), [
+            'name' => '5ml',
+            'image' => $this->makeFakeBottleWithBlackLabel('5ml-test-bottle.png'),
+            'auto_detect' => '1',
+            'is_active' => '1',
+        ])->assertRedirect(route('admin.custom-combos.index'));
+
+        $dior = ComboPerfume::where('name', 'Dior Sauvage')->firstOrFail();
+        $this->actingAs($admin)->put(route('admin.custom-combos.perfumes.update', $dior), [
+            'name' => $dior->name,
+            'gender' => $dior->gender,
+            'is_active' => '1',
+            'variation_stickers' => [
+                $var5->id => $this->makeColoredSticker(10, 120, 210, 'dior-5ml.png'),
+            ],
+        ])->assertRedirect(route('admin.custom-combos.index'));
+
+        $diorSticker = ComboPerfumeSticker::where('combo_perfume_id', $dior->id)
+            ->where('combo_bottle_variation_id', $var5->id)
+            ->first();
+        $this->assertNotNull($diorSticker?->generated_image);
+        Storage::disk('public')->assertExists($diorSticker->generated_image);
     }
 }

@@ -100,6 +100,9 @@
                         <a href="{{ route('admin.settings.index', ['tab' => 'contact']) }}" class="sidebar-link {{ request('tab') == 'contact' && request()->routeIs('admin.settings.*') ? 'active' : '' }}" style="padding-left: 20px;">
                             <span class="icon">📞</span> Contact Info
                         </a>
+                        <a href="{{ route('admin.settings.index', ['tab' => 'chat']) }}" class="sidebar-link {{ request('tab') == 'chat' && request()->routeIs('admin.settings.*') ? 'active' : '' }}" style="padding-left: 20px;">
+                            <span class="icon">💬</span> Floating Chat
+                        </a>
                         <a href="{{ route('admin.settings.index', ['tab' => 'checkout']) }}" class="sidebar-link {{ request('tab') == 'checkout' && request()->routeIs('admin.settings.*') ? 'active' : '' }}" style="padding-left: 20px;">
                             <span class="icon">🛒</span> Checkout
                         </a>

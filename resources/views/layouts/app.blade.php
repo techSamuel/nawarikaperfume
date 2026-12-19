@@ -586,6 +586,8 @@
     </style>
     @endif
 
+    @include('partials.floating_chat', ['cartCount' => $cartCount ?? 0])
+
     {{-- QUICK CHECKOUT SIDEBAR --}}
     <div id="quick-checkout-overlay" class="sidebar-checkout-overlay" onclick="closeCheckoutSidebar()"></div>
     <div id="quick-checkout-sidebar" class="sidebar-checkout-wrapper">

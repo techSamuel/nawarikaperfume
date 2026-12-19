@@ -3994,3 +3994,153 @@ tbody tr:hover {
         gap: 6px;
     }
 }
+
+/* ── FLOATING WHATSAPP & MESSENGER CHAT WIDGET ── */
+.floating-chat-widget {
+    position: fixed;
+    right: var(--fc-right, 24px);
+    bottom: var(--fc-bottom, 24px);
+    z-index: 9990;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--fc-gap, 10px);
+    pointer-events: none;
+}
+
+.floating-chat-widget.fc-has-bottom-bar {
+    bottom: calc(var(--fc-bottom, 24px) + 76px);
+}
+
+.floating-chat-items {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--fc-gap, 10px);
+}
+
+.floating-chat-widget.fc-layout-side_by_side .floating-chat-items {
+    flex-direction: row;
+    align-items: center;
+}
+
+.floating-chat-widget.fc-layout-launcher .floating-chat-items {
+    opacity: 0;
+    transform: translateY(12px) scale(0.95);
+    pointer-events: none;
+    max-height: 0;
+    overflow: hidden;
+    transition: opacity 0.25s ease, transform 0.25s ease, max-height 0.25s ease;
+}
+
+.floating-chat-widget.fc-layout-launcher.is-open .floating-chat-items {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+    max-height: 220px;
+    overflow: visible;
+}
+
+.floating-chat-btn {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    background: var(--fc-btn-bg, #25D366);
+    color: var(--fc-btn-color, #ffffff);
+    font-weight: 700;
+    text-decoration: none;
+    border: none;
+    cursor: pointer;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    transition: transform 0.22s ease, box-shadow 0.22s ease, filter 0.22s ease;
+    white-space: nowrap;
+    line-height: 1;
+}
+
+.floating-chat-btn:hover {
+    transform: translateY(-3px) scale(1.03);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.36);
+    filter: brightness(1.05);
+    color: var(--fc-btn-color, #ffffff);
+}
+
+.floating-chat-btn .fc-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+/* Shapes */
+.fc-shape-pill .floating-chat-btn { border-radius: 999px; }
+.fc-shape-rounded .floating-chat-btn { border-radius: 12px; }
+.fc-shape-square .floating-chat-btn { border-radius: 4px; }
+
+/* Sizes (Icon+Text or Text-Only) */
+.fc-size-small .floating-chat-btn { padding: 8px 14px; font-size: 0.78rem; gap: 7px; }
+.fc-size-small .floating-chat-btn .fc-icon svg { width: 17px; height: 17px; }
+
+.fc-size-medium .floating-chat-btn { padding: 11px 18px; font-size: 0.88rem; gap: 9px; }
+.fc-size-medium .floating-chat-btn .fc-icon svg { width: 20px; height: 20px; }
+
+.fc-size-large .floating-chat-btn { padding: 14px 22px; font-size: 0.96rem; gap: 10px; }
+.fc-size-large .floating-chat-btn .fc-icon svg { width: 24px; height: 24px; }
+
+/* Icon-Only Compact Sizing */
+.fc-mode-icon_only.fc-size-small .floating-chat-btn { width: 40px; height: 40px; padding: 0; }
+.fc-mode-icon_only.fc-size-medium .floating-chat-btn { width: 48px; height: 48px; padding: 0; }
+.fc-mode-icon_only.fc-size-large .floating-chat-btn { width: 56px; height: 56px; padding: 0; }
+
+/* Animations */
+@keyframes fcPulseGlow {
+    0%, 100% { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), 0 0 0 0 rgba(37, 211, 102, 0.35); }
+    50% { box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32), 0 0 0 8px rgba(37, 211, 102, 0); }
+}
+
+@keyframes fcGentleFloat {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-4px); }
+}
+
+.fc-anim-pulse .floating-chat-btn {
+    animation: fcPulseGlow 2.8s ease-in-out infinite;
+}
+
+.fc-anim-float .floating-chat-btn {
+    animation: fcGentleFloat 3s ease-in-out infinite;
+}
+
+.fc-anim-pulse .floating-chat-btn:hover,
+.fc-anim-float .floating-chat-btn:hover {
+    animation: none;
+}
+
+/* Device Visibility */
+@media (max-width: 768px) {
+    .fc-vis-desktop_only { display: none !important; }
+}
+
+@media (min-width: 769px) {
+    .fc-vis-mobile_only { display: none !important; }
+}
+
+@media (max-width: 640px) {
+    .floating-chat-widget {
+        right: min(var(--fc-right, 24px), 16px);
+        bottom: min(var(--fc-bottom, 24px), 18px);
+    }
+
+    .floating-chat-widget.fc-has-bottom-bar {
+        bottom: calc(min(var(--fc-bottom, 24px), 18px) + 74px);
+    }
+
+    .fc-hide-mobile-labels .floating-chat-btn .fc-label {
+        display: none;
+    }
+
+    .fc-hide-mobile-labels.fc-size-small .floating-chat-btn { width: 40px; height: 40px; padding: 0; }
+    .fc-hide-mobile-labels.fc-size-medium .floating-chat-btn { width: 46px; height: 46px; padding: 0; }
+    .fc-hide-mobile-labels.fc-size-large .floating-chat-btn { width: 52px; height: 52px; padding: 0; }
+}

@@ -13,6 +13,7 @@
                 'smtp' => ['icon' => '✉️', 'label' => 'SMTP & Email'],
                 'home' => ['icon' => '🏠', 'label' => 'Home Page'],
                 'contact' => ['icon' => '📞', 'label' => 'Contact'],
+                'chat' => ['icon' => '💬', 'label' => 'Floating Chat'],
                 'checkout' => ['icon' => '🛒', 'label' => 'Checkout'],
                 'tracking' => ['icon' => '📈', 'label' => 'Tracking & API'],
                 'ai' => ['icon' => '🤖', 'label' => 'AI & Gemini'],
@@ -494,6 +495,316 @@
                         <input type="text" name="contact_phone" id="contact_phone" class="form-control" value="{{ $settings['contact_phone'] ?? '' }}" placeholder="+880 1234 567890" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
                     </div>
                 </div>
+            </div>
+            @endif
+
+            @if($tab == 'chat')
+            {{-- FLOATING WHATSAPP & MESSENGER CHAT SETTINGS --}}
+            @php
+                $chatEnabled = ($settings['floating_chat_enabled'] ?? '1') == '1';
+                $chatDisplayMode = $settings['floating_chat_display_mode'] ?? 'icon_and_text';
+                $chatLayout = $settings['floating_chat_layout'] ?? 'stacked';
+                $chatSize = $settings['floating_chat_size'] ?? 'medium';
+                $chatShape = $settings['floating_chat_shape'] ?? 'pill';
+                $chatAnimation = $settings['floating_chat_animation'] ?? 'pulse';
+                $chatVisibility = $settings['floating_chat_visibility'] ?? 'all';
+                $chatHideMobileLabels = ($settings['floating_chat_hide_mobile_labels'] ?? '0') == '1';
+                $chatBottomOffset = $settings['floating_chat_bottom_offset'] ?? '24';
+                $chatRightOffset = $settings['floating_chat_right_offset'] ?? '24';
+                $chatGap = $settings['floating_chat_gap'] ?? '10';
+                $chatLauncherLabel = $settings['floating_chat_launcher_label'] ?? 'Chat with Us';
+                $chatLauncherColor = $settings['floating_chat_launcher_color'] ?? '#10b981';
+
+                $waEnabled = ($settings['whatsapp_enabled'] ?? '1') == '1';
+                $waNumber = $settings['whatsapp_number'] ?? ($settings['contact_phone'] ?? '');
+                $waLabel = $settings['whatsapp_label'] ?? 'Chat in WhatsApp';
+                $waMessage = $settings['whatsapp_prefill_message'] ?? 'Hello! I would like to know more about {page_title} ({page_url})';
+                $waBg = $settings['whatsapp_bg_color'] ?? '#25D366';
+                $waText = $settings['whatsapp_text_color'] ?? '#ffffff';
+
+                $msgEnabled = ($settings['messenger_enabled'] ?? '1') == '1';
+                $msgUsername = $settings['messenger_username'] ?? '';
+                $msgLabel = $settings['messenger_label'] ?? 'Messenger';
+                $msgBg = $settings['messenger_bg_color'] ?? '#0084FF';
+                $msgText = $settings['messenger_text_color'] ?? '#ffffff';
+            @endphp
+            <div style="grid-column: span 2;">
+                <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; border-bottom: 1px solid var(--border-color); padding-bottom: 12px; margin-bottom: 20px;">
+                    <div>
+                        <h3 style="margin: 0;">💬 Floating WhatsApp & Messenger Chat Buttons</h3>
+                        <p style="margin: 4px 0 0; color: var(--text-muted); font-size: 0.85rem;">
+                            Configure bottom-right floating chat buttons, display style (icon, text, or both), colors, spacing, and visibility.
+                        </p>
+                    </div>
+                    <label style="display: flex; align-items: center; gap: 10px; background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.35); padding: 8px 14px; border-radius: 999px; cursor: pointer;">
+                        <input type="hidden" name="floating_chat_enabled" value="0">
+                        <input type="checkbox" id="floating_chat_enabled" name="floating_chat_enabled" value="1" {{ $chatEnabled ? 'checked' : '' }} onchange="updateChatPreview()" style="width: 18px; height: 18px; accent-color: #10b981;">
+                        <span style="font-weight: 700; font-size: 0.88rem; color: #34d399;">Widget Enabled</span>
+                    </label>
+                </div>
+
+                {{-- LIVE PREVIEW STAGE --}}
+                <div style="background: rgba(15, 23, 42, 0.7); border: 1px solid var(--border-color); border-radius: 12px; padding: 18px 20px; margin-bottom: 24px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                        <strong style="font-size: 0.9rem; color: #cbd5e1;">👁️ Live Bottom-Right Preview</strong>
+                        <span style="font-size: 0.78rem; color: var(--text-muted);">Updates instantly as you change settings below</span>
+                    </div>
+                    <div style="position: relative; height: 165px; background: linear-gradient(135deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01)); border: 1px dashed var(--border-color); border-radius: 10px; overflow: hidden;">
+                        <div style="position: absolute; top: 12px; left: 14px; font-size: 0.75rem; color: var(--text-muted);">Storefront Viewport Preview</div>
+                        <div id="chatLivePreviewBox" style="position: absolute; bottom: 18px; right: 18px; display: flex; flex-direction: column; align-items: flex-end; gap: 10px;">
+                            <div id="previewMessengerBtn" style="display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px; background: {{ $msgBg }}; color: {{ $msgText }}; font-weight: 600; font-size: 0.88rem; box-shadow: 0 6px 18px rgba(0,0,0,0.3);">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.477 2 2 6.145 2 11.243c0 2.912 1.454 5.512 3.728 7.21V22l3.405-1.869c.907.251 1.867.386 2.867.386 5.523 0 10-4.145 10-9.274S17.523 2 12 2zm1.005 12.444l-2.548-2.719-4.97 2.719 5.467-5.802 2.61 2.719 4.908-2.719-5.467 5.802z"/></svg>
+                                <span id="previewMsgText">{{ $msgLabel }}</span>
+                            </div>
+                            <div id="previewWhatsappBtn" style="display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px; background: {{ $waBg }}; color: {{ $waText }}; font-weight: 600; font-size: 0.88rem; box-shadow: 0 6px 18px rgba(0,0,0,0.3);">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5l-1.406 5.156 5.281-1.375c1.469.797 3.109 1.219 4.75 1.219 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2zm5.813 14.125c-.25.703-1.438 1.344-1.984 1.422-.516.078-1.172.109-1.891-.125-.438-.141-1-.328-1.719-.641-3.016-1.297-4.984-4.344-5.141-4.547-.141-.203-1.234-1.641-1.234-3.125s.781-2.219 1.063-2.516c.266-.297.594-.375.797-.375h.563c.188 0 .438-.078.688.516.25.609.859 2.094.938 2.25.078.156.125.344.016.547-.094.203-.141.328-.297.516-.156.172-.313.391-.453.516-.156.156-.313.313-.141.625.188.297.813 1.344 1.75 2.172 1.203 1.078 2.219 1.406 2.516 1.563.313.156.484.125.672-.078.188-.219.797-.922 1.016-1.25.203-.313.422-.266.703-.156.297.109 1.844.875 2.156 1.031.313.156.516.234.594.359.078.141.078.797-.172 1.5z"/></svg>
+                                <span id="previewWaText">{{ $waLabel }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {{-- CHANNEL CARDS: WHATSAPP & MESSENGER --}}
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; margin-bottom: 24px;">
+                    {{-- WHATSAPP CONFIG --}}
+                    <div style="background: rgba(37, 211, 102, 0.06); border: 1px solid rgba(37, 211, 102, 0.28); border-radius: 12px; padding: 20px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;">
+                            <h4 style="margin: 0; color: #4ade80; display: flex; align-items: center; gap: 8px;">
+                                <span>🟢</span> WhatsApp Button
+                            </h4>
+                            <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; color: #cbd5e1; cursor: pointer;">
+                                <input type="hidden" name="whatsapp_enabled" value="0">
+                                <input type="checkbox" id="whatsapp_enabled" name="whatsapp_enabled" value="1" {{ $waEnabled ? 'checked' : '' }} onchange="updateChatPreview()" style="accent-color: #25D366;">
+                                Show WhatsApp
+                            </label>
+                        </div>
+
+                        <div class="form-group" style="margin-bottom: 14px;">
+                            <label for="whatsapp_number" style="display:block; margin-bottom: 6px; font-size: 0.85rem;">WhatsApp Number (with country code)</label>
+                            <input type="text" name="whatsapp_number" id="whatsapp_number" class="form-control" value="{{ $waNumber }}" placeholder="e.g. 8801884031111" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                            <small style="color: var(--text-muted); display:block; margin-top: 4px;">Enter digits with country code (BD <code>01...</code> auto-converts to <code>8801...</code>).</small>
+                        </div>
+
+                        <div class="form-group" style="margin-bottom: 14px;">
+                            <label for="whatsapp_label" style="display:block; margin-bottom: 6px; font-size: 0.85rem;">Button Text</label>
+                            <input type="text" name="whatsapp_label" id="whatsapp_label" class="form-control" value="{{ $waLabel }}" oninput="updateChatPreview()" placeholder="Chat in WhatsApp" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                        </div>
+
+                        <div class="form-group" style="margin-bottom: 14px;">
+                            <label for="whatsapp_prefill_message" style="display:block; margin-bottom: 6px; font-size: 0.85rem;">Pre-filled Message (Optional)</label>
+                            <textarea name="whatsapp_prefill_message" id="whatsapp_prefill_message" rows="2" class="form-control" placeholder="Hello! I have a question about {page_title}" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">{{ $waMessage }}</textarea>
+                            <small style="color: var(--text-muted); display:block; margin-top: 4px;">Supports <code>{page_title}</code> and <code>{page_url}</code> placeholders.</small>
+                        </div>
+
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                            <div class="form-group">
+                                <label for="whatsapp_bg_color" style="display:block; margin-bottom: 6px; font-size: 0.82rem;">Background Color</label>
+                                <div style="display: flex; gap: 8px; align-items: center;">
+                                    <input type="color" id="whatsapp_bg_picker" value="{{ $waBg }}" oninput="document.getElementById('whatsapp_bg_color').value = this.value; updateChatPreview();" style="width: 42px; height: 38px; border: none; background: transparent; cursor: pointer;">
+                                    <input type="text" name="whatsapp_bg_color" id="whatsapp_bg_color" class="form-control" value="{{ $waBg }}" oninput="document.getElementById('whatsapp_bg_picker').value = this.value; updateChatPreview();" style="width: 100%; padding: 8px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px; font-family: monospace;">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label for="whatsapp_text_color" style="display:block; margin-bottom: 6px; font-size: 0.82rem;">Text & Icon Color</label>
+                                <div style="display: flex; gap: 8px; align-items: center;">
+                                    <input type="color" id="whatsapp_text_picker" value="{{ $waText }}" oninput="document.getElementById('whatsapp_text_color').value = this.value; updateChatPreview();" style="width: 42px; height: 38px; border: none; background: transparent; cursor: pointer;">
+                                    <input type="text" name="whatsapp_text_color" id="whatsapp_text_color" class="form-control" value="{{ $waText }}" oninput="document.getElementById('whatsapp_text_picker').value = this.value; updateChatPreview();" style="width: 100%; padding: 8px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px; font-family: monospace;">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {{-- MESSENGER CONFIG --}}
+                    <div style="background: rgba(0, 132, 255, 0.07); border: 1px solid rgba(0, 132, 255, 0.3); border-radius: 12px; padding: 20px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;">
+                            <h4 style="margin: 0; color: #60a5fa; display: flex; align-items: center; gap: 8px;">
+                                <span>🔵</span> Messenger Button
+                            </h4>
+                            <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; color: #cbd5e1; cursor: pointer;">
+                                <input type="hidden" name="messenger_enabled" value="0">
+                                <input type="checkbox" id="messenger_enabled" name="messenger_enabled" value="1" {{ $msgEnabled ? 'checked' : '' }} onchange="updateChatPreview()" style="accent-color: #0084FF;">
+                                Show Messenger
+                            </label>
+                        </div>
+
+                        <div class="form-group" style="margin-bottom: 14px;">
+                            <label for="messenger_username" style="display:block; margin-bottom: 6px; font-size: 0.85rem;">Facebook Page Username / ID or m.me Link</label>
+                            <input type="text" name="messenger_username" id="messenger_username" class="form-control" value="{{ $msgUsername }}" placeholder="e.g. nawarikastore or https://m.me/nawarikastore" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                            <small style="color: var(--text-muted); display:block; margin-top: 4px;">Enter your Facebook Page username (auto-links to <code>https://m.me/username</code>) or paste a full URL.</small>
+                        </div>
+
+                        <div class="form-group" style="margin-bottom: 14px;">
+                            <label for="messenger_label" style="display:block; margin-bottom: 6px; font-size: 0.85rem;">Button Text</label>
+                            <input type="text" name="messenger_label" id="messenger_label" class="form-control" value="{{ $msgLabel }}" oninput="updateChatPreview()" placeholder="Messenger" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                        </div>
+
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 30px;">
+                            <div class="form-group">
+                                <label for="messenger_bg_color" style="display:block; margin-bottom: 6px; font-size: 0.82rem;">Background Color</label>
+                                <div style="display: flex; gap: 8px; align-items: center;">
+                                    <input type="color" id="messenger_bg_picker" value="{{ $msgBg }}" oninput="document.getElementById('messenger_bg_color').value = this.value; updateChatPreview();" style="width: 42px; height: 38px; border: none; background: transparent; cursor: pointer;">
+                                    <input type="text" name="messenger_bg_color" id="messenger_bg_color" class="form-control" value="{{ $msgBg }}" oninput="document.getElementById('messenger_bg_picker').value = this.value; updateChatPreview();" style="width: 100%; padding: 8px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px; font-family: monospace;">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label for="messenger_text_color" style="display:block; margin-bottom: 6px; font-size: 0.82rem;">Text & Icon Color</label>
+                                <div style="display: flex; gap: 8px; align-items: center;">
+                                    <input type="color" id="messenger_text_picker" value="{{ $msgText }}" oninput="document.getElementById('messenger_text_color').value = this.value; updateChatPreview();" style="width: 42px; height: 38px; border: none; background: transparent; cursor: pointer;">
+                                    <input type="text" name="messenger_text_color" id="messenger_text_color" class="form-control" value="{{ $msgText }}" oninput="document.getElementById('messenger_text_picker').value = this.value; updateChatPreview();" style="width: 100%; padding: 8px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px; font-family: monospace;">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {{-- APPEARANCE & LAYOUT CUSTOMIZATION --}}
+                <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color); border-radius: 12px; padding: 20px;">
+                    <h4 style="margin: 0 0 16px; color: #fff;">🎨 Appearance, Layout & Positioning</h4>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px;">
+                        <div class="form-group">
+                            <label for="floating_chat_display_mode" style="display:block; margin-bottom: 6px; font-size: 0.85rem;">Button Display Mode</label>
+                            <select name="floating_chat_display_mode" id="floating_chat_display_mode" class="form-control" onchange="updateChatPreview()" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                                <option value="icon_and_text" {{ $chatDisplayMode === 'icon_and_text' ? 'selected' : '' }}>Icon + Text</option>
+                                <option value="icon_only" {{ $chatDisplayMode === 'icon_only' ? 'selected' : '' }}>Icon Only (Compact)</option>
+                                <option value="text_only" {{ $chatDisplayMode === 'text_only' ? 'selected' : '' }}>Text Only</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="floating_chat_layout" style="display:block; margin-bottom: 6px; font-size: 0.85rem;">Layout Mode</label>
+                            <select name="floating_chat_layout" id="floating_chat_layout" class="form-control" onchange="updateChatPreview()" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                                <option value="stacked" {{ $chatLayout === 'stacked' ? 'selected' : '' }}>Stacked (Vertical)</option>
+                                <option value="side_by_side" {{ $chatLayout === 'side_by_side' ? 'selected' : '' }}>Side by Side (Row)</option>
+                                <option value="launcher" {{ $chatLayout === 'launcher' ? 'selected' : '' }}>Expandable Chat Bubble</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="floating_chat_size" style="display:block; margin-bottom: 6px; font-size: 0.85rem;">Button Size</label>
+                            <select name="floating_chat_size" id="floating_chat_size" class="form-control" onchange="updateChatPreview()" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                                <option value="small" {{ $chatSize === 'small' ? 'selected' : '' }}>Small</option>
+                                <option value="medium" {{ $chatSize === 'medium' ? 'selected' : '' }}>Medium (Default)</option>
+                                <option value="large" {{ $chatSize === 'large' ? 'selected' : '' }}>Large</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="floating_chat_shape" style="display:block; margin-bottom: 6px; font-size: 0.85rem;">Corner Shape</label>
+                            <select name="floating_chat_shape" id="floating_chat_shape" class="form-control" onchange="updateChatPreview()" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                                <option value="pill" {{ $chatShape === 'pill' ? 'selected' : '' }}>Pill / Circle</option>
+                                <option value="rounded" {{ $chatShape === 'rounded' ? 'selected' : '' }}>Rounded Box (12px)</option>
+                                <option value="square" {{ $chatShape === 'square' ? 'selected' : '' }}>Sharp / Square (4px)</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="floating_chat_animation" style="display:block; margin-bottom: 6px; font-size: 0.85rem;">Attention Animation</label>
+                            <select name="floating_chat_animation" id="floating_chat_animation" class="form-control" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                                <option value="pulse" {{ $chatAnimation === 'pulse' ? 'selected' : '' }}>Soft Pulse Glow</option>
+                                <option value="float" {{ $chatAnimation === 'float' ? 'selected' : '' }}>Gentle Floating</option>
+                                <option value="none" {{ $chatAnimation === 'none' ? 'selected' : '' }}>None (Static)</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="floating_chat_visibility" style="display:block; margin-bottom: 6px; font-size: 0.85rem;">Device Visibility</label>
+                            <select name="floating_chat_visibility" id="floating_chat_visibility" class="form-control" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                                <option value="all" {{ $chatVisibility === 'all' ? 'selected' : '' }}>Desktop & Mobile</option>
+                                <option value="desktop_only" {{ $chatVisibility === 'desktop_only' ? 'selected' : '' }}>Desktop Only</option>
+                                <option value="mobile_only" {{ $chatVisibility === 'mobile_only' ? 'selected' : '' }}>Mobile Only</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="floating_chat_bottom_offset" style="display:block; margin-bottom: 6px; font-size: 0.85rem;">Bottom Offset (px)</label>
+                            <input type="number" name="floating_chat_bottom_offset" id="floating_chat_bottom_offset" min="8" max="200" value="{{ $chatBottomOffset }}" class="form-control" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="floating_chat_right_offset" style="display:block; margin-bottom: 6px; font-size: 0.85rem;">Right Offset (px)</label>
+                            <input type="number" name="floating_chat_right_offset" id="floating_chat_right_offset" min="8" max="200" value="{{ $chatRightOffset }}" class="form-control" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="floating_chat_gap" style="display:block; margin-bottom: 6px; font-size: 0.85rem;">Gap Between Buttons (px)</label>
+                            <input type="number" name="floating_chat_gap" id="floating_chat_gap" min="4" max="32" value="{{ $chatGap }}" oninput="updateChatPreview()" class="form-control" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="floating_chat_launcher_label" style="display:block; margin-bottom: 6px; font-size: 0.85rem;">Expandable Bubble Label</label>
+                            <input type="text" name="floating_chat_launcher_label" id="floating_chat_launcher_label" value="{{ $chatLauncherLabel }}" class="form-control" placeholder="Chat with Us" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="floating_chat_launcher_color" style="display:block; margin-bottom: 6px; font-size: 0.85rem;">Expandable Bubble Color</label>
+                            <div style="display: flex; gap: 8px; align-items: center;">
+                                <input type="color" id="launcher_color_picker" value="{{ $chatLauncherColor }}" oninput="document.getElementById('floating_chat_launcher_color').value = this.value;" style="width: 42px; height: 38px; border: none; background: transparent; cursor: pointer;">
+                                <input type="text" name="floating_chat_launcher_color" id="floating_chat_launcher_color" value="{{ $chatLauncherColor }}" oninput="document.getElementById('launcher_color_picker').value = this.value;" class="form-control" style="width: 100%; padding: 8px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px; font-family: monospace;">
+                            </div>
+                        </div>
+
+                        <div class="form-group" style="display: flex; align-items: flex-end; padding-bottom: 8px;">
+                            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.85rem; color: #cbd5e1;">
+                                <input type="hidden" name="floating_chat_hide_mobile_labels" value="0">
+                                <input type="checkbox" name="floating_chat_hide_mobile_labels" value="1" {{ $chatHideMobileLabels ? 'checked' : '' }} style="width: 16px; height: 16px; accent-color: var(--accent-primary);">
+                                Auto-switch to Icon Only on mobile
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <script>
+                    function updateChatPreview() {
+                        const box = document.getElementById('chatLivePreviewBox');
+                        const waBtn = document.getElementById('previewWhatsappBtn');
+                        const msgBtn = document.getElementById('previewMessengerBtn');
+                        const waTextEl = document.getElementById('previewWaText');
+                        const msgTextEl = document.getElementById('previewMsgText');
+                        if (!box || !waBtn || !msgBtn) return;
+
+                        const enabled = document.getElementById('floating_chat_enabled')?.checked ?? true;
+                        const waOn = document.getElementById('whatsapp_enabled')?.checked ?? true;
+                        const msgOn = document.getElementById('messenger_enabled')?.checked ?? true;
+                        const mode = document.getElementById('floating_chat_display_mode')?.value || 'icon_and_text';
+                        const layout = document.getElementById('floating_chat_layout')?.value || 'stacked';
+                        const size = document.getElementById('floating_chat_size')?.value || 'medium';
+                        const shape = document.getElementById('floating_chat_shape')?.value || 'pill';
+                        const gap = parseInt(document.getElementById('floating_chat_gap')?.value || '10', 10);
+
+                        box.style.opacity = enabled ? '1' : '0.35';
+                        box.style.flexDirection = (layout === 'side_by_side') ? 'row' : 'column';
+                        box.style.alignItems = (layout === 'side_by_side') ? 'center' : 'flex-end';
+                        box.style.gap = gap + 'px';
+
+                        waBtn.style.display = waOn ? 'inline-flex' : 'none';
+                        msgBtn.style.display = msgOn ? 'inline-flex' : 'none';
+
+                        waBtn.style.background = document.getElementById('whatsapp_bg_color')?.value || '#25D366';
+                        waBtn.style.color = document.getElementById('whatsapp_text_color')?.value || '#ffffff';
+                        msgBtn.style.background = document.getElementById('messenger_bg_color')?.value || '#0084FF';
+                        msgBtn.style.color = document.getElementById('messenger_text_color')?.value || '#ffffff';
+
+                        waTextEl.textContent = document.getElementById('whatsapp_label')?.value || 'Chat in WhatsApp';
+                        msgTextEl.textContent = document.getElementById('messenger_label')?.value || 'Messenger';
+
+                        const radius = shape === 'pill' ? '999px' : (shape === 'rounded' ? '12px' : '4px');
+                        const pad = mode === 'icon_only'
+                            ? (size === 'small' ? '9px' : (size === 'large' ? '14px' : '11px'))
+                            : (size === 'small' ? '7px 12px' : (size === 'large' ? '12px 20px' : '10px 16px'));
+                        const fontSize = size === 'small' ? '0.78rem' : (size === 'large' ? '0.96rem' : '0.88rem');
+
+                        [waBtn, msgBtn].forEach(btn => {
+                            const svg = btn.querySelector('svg');
+                            const span = btn.querySelector('span');
+                            if (svg) svg.style.display = (mode === 'text_only') ? 'none' : 'block';
+                            if (span) span.style.display = (mode === 'icon_only') ? 'none' : 'inline';
+                            btn.style.borderRadius = radius;
+                            btn.style.padding = pad;
+                            btn.style.fontSize = fontSize;
+                        });
+                    }
+                    document.addEventListener('DOMContentLoaded', updateChatPreview);
+                </script>
             </div>
             @endif
 

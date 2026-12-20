@@ -149,6 +149,11 @@
     </div>
 </div>
 
+@php
+    $enabledCouriers = $enabledCouriers ?? ['steadfast' => false, 'pathao' => false, 'redx' => false];
+    $hasDispatchCourier = !empty($enabledCouriers['steadfast']) || !empty($enabledCouriers['pathao']);
+@endphp
+
 <div class="order-detail-grid" style="margin-top: 24px;">
     {{-- COURIER DISPATCH & LIVE STATUS --}}
     <div class="order-info-card">
@@ -184,20 +189,26 @@
             @if($order->courier_status_updated_at)
                 <div class="order-info-row"><span>Last Updated</span><span>{{ $order->courier_status_updated_at->format('M d, Y h:i A') }}</span></div>
             @endif
-        @else
+        @elseif($hasDispatchCourier)
             <p style="color:var(--text-secondary); font-size:0.88rem; margin:0 0 14px;">This order has not been booked with a courier yet. Send it with one click:</p>
             <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                <form action="{{ route('admin.orders.send-courier', $order) }}" method="POST" onsubmit="return confirm('Send Order #{{ $order->order_number }} to Steadfast?');">
-                    @csrf
-                    <input type="hidden" name="provider" value="steadfast">
-                    <button type="submit" class="btn btn-primary btn-sm" style="background: linear-gradient(135deg, #10b981, #059669); border:none;">🚀 Send to Steadfast</button>
-                </form>
-                <form action="{{ route('admin.orders.send-courier', $order) }}" method="POST" onsubmit="return confirm('Send Order #{{ $order->order_number }} to Pathao?');">
-                    @csrf
-                    <input type="hidden" name="provider" value="pathao">
-                    <button type="submit" class="btn btn-outline btn-sm" style="border-color:rgba(239,68,68,0.5); color:#fca5a5;">📦 Send to Pathao</button>
-                </form>
+                @if(!empty($enabledCouriers['steadfast']))
+                    <form action="{{ route('admin.orders.send-courier', $order) }}" method="POST" onsubmit="return confirm('Send Order #{{ $order->order_number }} to Steadfast?');">
+                        @csrf
+                        <input type="hidden" name="provider" value="steadfast">
+                        <button type="submit" class="btn btn-primary btn-sm" style="background: linear-gradient(135deg, #10b981, #059669); border:none;">🚀 Send to Steadfast</button>
+                    </form>
+                @endif
+                @if(!empty($enabledCouriers['pathao']))
+                    <form action="{{ route('admin.orders.send-courier', $order) }}" method="POST" onsubmit="return confirm('Send Order #{{ $order->order_number }} to Pathao?');">
+                        @csrf
+                        <input type="hidden" name="provider" value="pathao">
+                        <button type="submit" class="btn btn-outline btn-sm" style="border-color:rgba(239,68,68,0.5); color:#fca5a5;">📦 Send to Pathao</button>
+                    </form>
+                @endif
             </div>
+        @else
+            <p style="color:var(--text-muted); font-size:0.86rem; margin:0;">No courier is currently enabled. Enable Steadfast or Pathao in <a href="{{ route('admin.settings.index', ['tab' => 'courier']) }}" style="color:#6ee7b7; text-decoration:underline;">Settings → Courier & Fraud</a>.</p>
         @endif
     </div>
 
@@ -277,9 +288,10 @@
                         @foreach(['steadfast' => 'Steadfast', 'pathao' => 'Pathao', 'redx' => 'RedX', 'store_history' => 'Store'] as $ck => $cl)
                             @php
                                 $cr = $fCouriers[$ck] ?? null;
+                                $crVisible = $cr && ($ck === 'store_history' || !empty($enabledCouriers[$ck]) || !empty($cr['available']));
                                 $crHasCounts = $cr ? (!isset($cr['has_exact_counts']) ? ((int) ($cr['total_parcels'] ?? 0) > 0) : !empty($cr['has_exact_counts'])) : false;
                             @endphp
-                            @if($cr)
+                            @if($crVisible)
                                 <tr style="border-bottom:1px solid rgba(255,255,255,0.04);">
                                     <td style="padding:5px 0; font-weight:600;">
                                         {{ $cl }}

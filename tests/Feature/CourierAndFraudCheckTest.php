@@ -676,6 +676,7 @@ class CourierAndFraudCheckTest extends TestCase
     {
         $this->configureSteadfast();
         $this->configurePathao();
+        Setting::updateOrCreate(['key' => 'redx_enabled'], ['value' => '1']);
         Setting::updateOrCreate(['key' => 'redx_phone'], ['value' => '01700000099']);
         Setting::updateOrCreate(['key' => 'redx_password'], ['value' => 'rx_secret']);
         Cache::forget('pathao_merchant_token_' . md5('merchant@example.test|https://merchant.pathao.com'));
@@ -845,5 +846,95 @@ class CourierAndFraudCheckTest extends TestCase
         Http::assertSent(fn ($req) => str_starts_with($req->url(), 'https://pt-custom.example.test/aladdin/api/v1/stores'));
         Http::assertSent(fn ($req) => str_starts_with($req->url(), 'https://rx-fraud-custom.example.test/api/redx_se/admin/parcel/customer-success-return-rate')
             && str_contains($req->url(), 'phoneNumber=8801799887766'));
+    }
+
+    public function test_disabled_pathao_and_redx_are_hidden_from_orders_ui_and_fraud_check(): void
+    {
+        $this->configureSteadfast();
+        // Save credentials for Pathao and RedX, but keep both disabled
+        $this->configurePathao();
+        Setting::updateOrCreate(['key' => 'pathao_enabled'], ['value' => '0']);
+        Setting::updateOrCreate(['key' => 'redx_enabled'], ['value' => '0']);
+        Setting::updateOrCreate(['key' => 'redx_phone'], ['value' => '01700000099']);
+        Setting::updateOrCreate(['key' => 'redx_password'], ['value' => 'rx_secret']);
+
+        $admin = $this->createAdmin();
+        $order = Order::create([
+            'order_number' => 'ORD-DIS-1',
+            'name' => 'Steadfast Only Buyer',
+            'phone' => '01712345678',
+            'address' => 'Mirpur, Dhaka',
+            'subtotal' => 499,
+            'shipping' => 70,
+            'total' => 569,
+            'status' => 'pending',
+            // Pre-existing fraud data with unavailable Pathao/RedX rows
+            'fraud_risk_level' => 'low',
+            'fraud_risk_score' => 90,
+            'fraud_check_data' => [
+                'risk_level' => 'low',
+                'risk_label' => 'LOW RISK (SAFE)',
+                'summary' => ['success_rate' => 90, 'total_parcels' => 0, 'total_delivered' => 0, 'total_cancelled' => 0, 'fraud_reports' => 0],
+                'couriers' => [
+                    'steadfast' => ['available' => true, 'has_exact_counts' => false, 'success_rate' => 90, 'volume_range' => '10-24', 'error' => null],
+                    'pathao' => ['available' => false, 'error' => 'Pathao HTTP 403'],
+                    'redx' => ['available' => false, 'error' => 'RedX HTTP 403'],
+                    'store_history' => ['available' => true, 'has_exact_counts' => true, 'total_parcels' => 0, 'total_delivered' => 0, 'total_cancelled' => 0, 'success_rate' => null, 'error' => null],
+                ],
+            ],
+        ]);
+
+        // Pre-existing order show view & email hide disabled unavailable Pathao/RedX rows and Send to Pathao button
+        $this->actingAs($admin)->get(route('admin.orders.show', $order))
+            ->assertStatus(200)
+            ->assertSee('Send to Steadfast')
+            ->assertDontSee('Send to Pathao')
+            ->assertDontSee('Pathao HTTP 403')
+            ->assertDontSee('RedX HTTP 403');
+
+        $preMail = (new AdminNewOrderMail($order))->render();
+        $this->assertStringNotContainsString('Pathao HTTP 403', $preMail);
+        $this->assertStringNotContainsString('RedX HTTP 403', $preMail);
+        $this->assertStringNotContainsString('>Pathao<', $preMail);
+        $this->assertStringNotContainsString('>RedX<', $preMail);
+
+        // Orders index hides Pathao from bulk courier dropdown and row quick-send button
+        $this->actingAs($admin)->get(route('admin.orders.index'))
+            ->assertStatus(200)
+            ->assertSee('value="steadfast"', false)
+            ->assertDontSee('value="pathao"', false)
+            ->assertDontSee('Send Order #' . $order->order_number . ' to Pathao');
+
+        // Direct POST to send-courier for disabled provider is blocked
+        $this->actingAs($admin)->post(route('admin.orders.send-courier', $order), [
+            'provider' => 'pathao',
+        ])->assertRedirect()->assertSessionHas('error', fn ($msg) => str_contains($msg, 'disabled'));
+
+        // Running fraud check queries ONLY Steadfast and omits Pathao/RedX from stored couriers
+        Http::fake([
+            'https://portal.packzy.com/api/v1/fraud_check/score/01712345678' => Http::response([
+                'status' => 200,
+                'phone' => '01712345678',
+                'total_reports' => 0,
+                'delivery_ratio' => 92,
+                'return_ratio' => 8,
+                'volume_band' => 'medium',
+                'volume_range' => '10-24',
+                'delivered_count' => null,
+                'cancelled_count' => null,
+            ], 200),
+        ]);
+
+        $this->actingAs($admin)->post(route('admin.orders.fraud-check', $order))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $order->refresh();
+        $this->assertArrayHasKey('steadfast', $order->fraud_check_data['couriers']);
+        $this->assertArrayNotHasKey('pathao', $order->fraud_check_data['couriers']);
+        $this->assertArrayNotHasKey('redx', $order->fraud_check_data['couriers']);
+
+        Http::assertNotSent(fn ($req) => str_contains($req->url(), 'merchant.pathao.com'));
+        Http::assertNotSent(fn ($req) => str_contains($req->url(), 'redx.com.bd'));
     }
 }

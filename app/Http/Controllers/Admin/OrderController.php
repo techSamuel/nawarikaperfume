@@ -8,6 +8,21 @@ use Illuminate\Http\Request;
 
 class OrderController extends Controller
 {
+    private function getEnabledCouriers(): array
+    {
+        $flags = \App\Models\Setting::whereIn('key', [
+            'steadfast_enabled',
+            'pathao_enabled',
+            'redx_enabled',
+        ])->pluck('value', 'key')->toArray();
+
+        return [
+            'steadfast' => ($flags['steadfast_enabled'] ?? '0') === '1',
+            'pathao' => ($flags['pathao_enabled'] ?? '0') === '1',
+            'redx' => ($flags['redx_enabled'] ?? '0') === '1',
+        ];
+    }
+
     public function index(Request $request)
     {
         $query = Order::with(['user', 'items']);
@@ -36,13 +51,16 @@ class OrderController extends Controller
             'cancelled' => Order::where('status', 'cancelled')->count(),
         ];
 
-        return view('admin.orders.index', compact('orders', 'statusCounts'));
+        $enabledCouriers = $this->getEnabledCouriers();
+
+        return view('admin.orders.index', compact('orders', 'statusCounts', 'enabledCouriers'));
     }
 
     public function show(Order $order)
     {
         $order->load('items.product', 'user');
-        return view('admin.orders.show', compact('order'));
+        $enabledCouriers = $this->getEnabledCouriers();
+        return view('admin.orders.show', compact('order', 'enabledCouriers'));
     }
 
     public function update(Request $request, Order $order)
@@ -375,6 +393,11 @@ class OrderController extends Controller
         }
 
         $provider = $request->input('provider');
+        $enabledCouriers = $this->getEnabledCouriers();
+        if (empty($enabledCouriers[$provider])) {
+            return back()->with('error', ucfirst($provider) . ' courier is disabled in Settings → Courier & Fraud.');
+        }
+
         $service = $provider === 'pathao'
             ? app(\App\Services\PathaoService::class)
             : app(\App\Services\SteadfastService::class);
@@ -396,8 +419,13 @@ class OrderController extends Controller
             'provider' => 'required|in:steadfast,pathao',
         ]);
 
-        $orders = Order::with('items')->whereIn('id', $request->order_ids)->get();
         $provider = $request->input('provider');
+        $enabledCouriers = $this->getEnabledCouriers();
+        if (empty($enabledCouriers[$provider])) {
+            return back()->with('error', ucfirst($provider) . ' courier is disabled in Settings → Courier & Fraud.');
+        }
+
+        $orders = Order::with('items')->whereIn('id', $request->order_ids)->get();
         $service = $provider === 'pathao'
             ? app(\App\Services\PathaoService::class)
             : app(\App\Services\SteadfastService::class);

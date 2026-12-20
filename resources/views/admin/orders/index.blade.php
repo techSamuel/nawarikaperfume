@@ -3,6 +3,10 @@
 @section('page_title', 'Orders')
 
 @section('content')
+@php
+    $enabledCouriers = $enabledCouriers ?? ['steadfast' => false, 'pathao' => false, 'redx' => false];
+    $hasDispatchCourier = !empty($enabledCouriers['steadfast']) || !empty($enabledCouriers['pathao']);
+@endphp
 <div class="admin-toolbar">
     <div class="admin-toolbar-left">
         <div class="admin-filters">
@@ -52,6 +56,7 @@
                 </button>
             </div>
 
+            @if($hasDispatchCourier)
             <div class="bulk-divider"></div>
 
             {{-- Bulk Courier Entry Form --}}
@@ -59,13 +64,18 @@
                 @csrf
                 <div id="bulkCourierHiddenInputs"></div>
                 <select name="provider" id="bulkCourierSelect" class="bulk-select-sm" required>
-                    <option value="steadfast">Steadfast</option>
-                    <option value="pathao">Pathao</option>
+                    @if(!empty($enabledCouriers['steadfast']))
+                        <option value="steadfast">Steadfast</option>
+                    @endif
+                    @if(!empty($enabledCouriers['pathao']))
+                        <option value="pathao">Pathao</option>
+                    @endif
                 </select>
                 <button type="submit" class="btn btn-sm" style="background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.45); font-weight: 700;">
                     🚚 Send to Courier
                 </button>
             </form>
+            @endif
 
             <div class="bulk-divider"></div>
 
@@ -204,19 +214,25 @@
                                             <span style="font-size:0.68rem; color:var(--text-muted);">{{ $order->courier_status }}</span>
                                         @endif
                                     </div>
-                                @else
+                                @elseif($hasDispatchCourier)
                                     <div style="display:flex; gap:4px; flex-wrap:wrap;">
-                                        <form action="{{ route('admin.orders.send-courier', $order) }}" method="POST" style="display:inline;" onsubmit="return confirm('Send Order #{{ $order->order_number }} to Steadfast?');">
-                                            @csrf
-                                            <input type="hidden" name="provider" value="steadfast">
-                                            <button type="submit" class="btn btn-sm" style="padding:2px 7px; font-size:0.7rem; background:rgba(16,185,129,0.16); color:#6ee7b7; border:1px solid rgba(16,185,129,0.4);">Steadfast</button>
-                                        </form>
-                                        <form action="{{ route('admin.orders.send-courier', $order) }}" method="POST" style="display:inline;" onsubmit="return confirm('Send Order #{{ $order->order_number }} to Pathao?');">
-                                            @csrf
-                                            <input type="hidden" name="provider" value="pathao">
-                                            <button type="submit" class="btn btn-sm" style="padding:2px 7px; font-size:0.7rem; background:rgba(239,68,68,0.15); color:#fca5a5; border:1px solid rgba(239,68,68,0.38);">Pathao</button>
-                                        </form>
+                                        @if(!empty($enabledCouriers['steadfast']))
+                                            <form action="{{ route('admin.orders.send-courier', $order) }}" method="POST" style="display:inline;" onsubmit="return confirm('Send Order #{{ $order->order_number }} to Steadfast?');">
+                                                @csrf
+                                                <input type="hidden" name="provider" value="steadfast">
+                                                <button type="submit" class="btn btn-sm" style="padding:2px 7px; font-size:0.7rem; background:rgba(16,185,129,0.16); color:#6ee7b7; border:1px solid rgba(16,185,129,0.4);">Steadfast</button>
+                                            </form>
+                                        @endif
+                                        @if(!empty($enabledCouriers['pathao']))
+                                            <form action="{{ route('admin.orders.send-courier', $order) }}" method="POST" style="display:inline;" onsubmit="return confirm('Send Order #{{ $order->order_number }} to Pathao?');">
+                                                @csrf
+                                                <input type="hidden" name="provider" value="pathao">
+                                                <button type="submit" class="btn btn-sm" style="padding:2px 7px; font-size:0.7rem; background:rgba(239,68,68,0.15); color:#fca5a5; border:1px solid rgba(239,68,68,0.38);">Pathao</button>
+                                            </form>
+                                        @endif
                                     </div>
+                                @else
+                                    <span style="font-size:0.72rem; color:var(--text-muted);">—</span>
                                 @endif
                             </td>
                             <td><span class="badge badge-info">COD</span></td>

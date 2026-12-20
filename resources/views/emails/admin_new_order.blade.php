@@ -124,8 +124,16 @@
                     {{ $riskStyle['text'] }}
                 </div>
                 @php
+                    $emailEnabledFlags = \App\Models\Setting::whereIn('key', [
+                        'steadfast_enabled',
+                        'pathao_enabled',
+                        'redx_enabled',
+                    ])->pluck('value', 'key')->toArray();
                     $apiWarnings = [];
                     foreach (['steadfast' => 'Steadfast', 'pathao' => 'Pathao', 'redx' => 'RedX'] as $wk => $wl) {
+                        if (($emailEnabledFlags[$wk . '_enabled'] ?? '0') !== '1') {
+                            continue;
+                        }
                         $wErr = $fCouriers[$wk]['error'] ?? null;
                         if (is_string($wErr) && $wErr !== '' && !str_contains(strtolower($wErr), 'not configured')) {
                             $apiWarnings[] = "{$wl}: {$wErr}";
@@ -195,9 +203,10 @@
                         @foreach(['steadfast' => 'Steadfast', 'pathao' => 'Pathao', 'redx' => 'RedX', 'store_history' => 'Store History'] as $cKey => $cLabel)
                             @php
                                 $cRow = $fCouriers[$cKey] ?? null;
+                                $cVisible = $cRow && ($cKey === 'store_history' || ($emailEnabledFlags[$cKey . '_enabled'] ?? '0') === '1' || !empty($cRow['available']));
                                 $cHasCounts = $cRow ? (!isset($cRow['has_exact_counts']) ? ((int) ($cRow['total_parcels'] ?? 0) > 0) : !empty($cRow['has_exact_counts'])) : false;
                             @endphp
-                            @if($cRow)
+                            @if($cVisible)
                             <tr>
                                 <td style="font-weight: 600;">{{ $cLabel }}</td>
                                 <td class="text-right">

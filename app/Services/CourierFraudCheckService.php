@@ -46,40 +46,56 @@ class CourierFraudCheckService
                 'error' => null,
             ];
 
-            $couriers = [
-                'steadfast' => array_merge($baseEntry, ['source' => 'Steadfast API']),
-                'pathao' => array_merge($baseEntry, ['source' => 'Not available via official Pathao API']),
-                'redx' => array_merge($baseEntry, ['source' => 'Not available via official RedX API']),
-                'store_history' => array_merge($baseEntry, [
-                    'available' => true,
-                    'has_exact_counts' => true,
-                    'source' => 'Internal Store History',
-                ]),
-            ];
+            $enabledFlags = Setting::whereIn('key', [
+                'steadfast_enabled',
+                'pathao_enabled',
+                'redx_enabled',
+            ])->pluck('value', 'key')->toArray();
 
-            // 1. Official Steadfast fraud score lookup
-            if ($this->steadfast->isConfigured()) {
-                $sf = $this->steadfast->fraudCheck($phone, $timeout);
-                $couriers['steadfast'] = array_merge($couriers['steadfast'], $sf, ['source' => 'Steadfast Packzy API']);
-            } else {
-                $couriers['steadfast']['error'] = 'Steadfast API keys not configured.';
+            $steadfastEnabled = ($enabledFlags['steadfast_enabled'] ?? '0') === '1';
+            $pathaoEnabled = ($enabledFlags['pathao_enabled'] ?? '0') === '1';
+            $redxEnabled = ($enabledFlags['redx_enabled'] ?? '0') === '1';
+
+            $couriers = [];
+
+            // 1. Official Steadfast fraud score lookup (only when enabled)
+            if ($steadfastEnabled) {
+                $couriers['steadfast'] = array_merge($baseEntry, ['source' => 'Steadfast API']);
+                if ($this->steadfast->isConfigured()) {
+                    $sf = $this->steadfast->fraudCheck($phone, $timeout);
+                    $couriers['steadfast'] = array_merge($couriers['steadfast'], $sf, ['source' => 'Steadfast Packzy API']);
+                } else {
+                    $couriers['steadfast']['error'] = 'Steadfast API keys not configured.';
+                }
             }
 
-            // 2. Direct Pathao merchant customer success lookup
-            if ($this->pathao->isMerchantLoginConfigured()) {
-                $pt = $this->pathao->fraudCheck($phone, $timeout);
-                $couriers['pathao'] = array_merge($couriers['pathao'], $pt, ['source' => 'Pathao Merchant API']);
-            } else {
-                $couriers['pathao']['error'] = 'Pathao merchant login not configured.';
+            // 2. Direct Pathao merchant customer success lookup (only when enabled)
+            if ($pathaoEnabled) {
+                $couriers['pathao'] = array_merge($baseEntry, ['source' => 'Not available via official Pathao API']);
+                if ($this->pathao->isMerchantLoginConfigured()) {
+                    $pt = $this->pathao->fraudCheck($phone, $timeout);
+                    $couriers['pathao'] = array_merge($couriers['pathao'], $pt, ['source' => 'Pathao Merchant API']);
+                } else {
+                    $couriers['pathao']['error'] = 'Pathao merchant login not configured.';
+                }
             }
 
-            // 3. Direct RedX customer delivery/return rate lookup
-            if ($this->redx->isFraudConfigured()) {
-                $rx = $this->redx->fraudCheck($phone, $timeout);
-                $couriers['redx'] = array_merge($couriers['redx'], $rx, ['source' => 'RedX API']);
-            } else {
-                $couriers['redx']['error'] = 'RedX API token / merchant login not configured.';
+            // 3. Direct RedX customer delivery/return rate lookup (only when enabled)
+            if ($redxEnabled) {
+                $couriers['redx'] = array_merge($baseEntry, ['source' => 'Not available via official RedX API']);
+                if ($this->redx->isFraudConfigured()) {
+                    $rx = $this->redx->fraudCheck($phone, $timeout);
+                    $couriers['redx'] = array_merge($couriers['redx'], $rx, ['source' => 'RedX API']);
+                } else {
+                    $couriers['redx']['error'] = 'RedX API token / merchant login not configured.';
+                }
             }
+
+            $couriers['store_history'] = array_merge($baseEntry, [
+                'available' => true,
+                'has_exact_counts' => true,
+                'source' => 'Internal Store History',
+            ]);
 
             // 4. Optional external multi-courier aggregator (fills any courier not yet available)
             $aggUrl = trim((string) Setting::get('fraud_check_provider_url', ''));
@@ -125,8 +141,8 @@ class CourierFraudCheckService
                 }
             }
 
-            $sf = $couriers['steadfast'];
-            $sfRatioOnly = !empty($sf['available']) && empty($sf['has_exact_counts']) && $sf['success_rate'] !== null;
+            $sf = $couriers['steadfast'] ?? [];
+            $sfRatioOnly = !empty($sf['available']) && empty($sf['has_exact_counts']) && ($sf['success_rate'] ?? null) !== null;
 
             $successRate = null;
             $returnRate = null;
@@ -175,6 +191,9 @@ class CourierFraudCheckService
 
             $providerErrors = [];
             foreach (['steadfast', 'pathao', 'redx'] as $pk) {
+                if (!isset($couriers[$pk])) {
+                    continue;
+                }
                 $err = $couriers[$pk]['error'] ?? null;
                 if (is_string($err) && $err !== '' && !str_contains(strtolower($err), 'not configured')) {
                     $providerErrors[$pk] = $err;

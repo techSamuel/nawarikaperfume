@@ -53,6 +53,7 @@ class ShopController extends Controller
     {
         $product = Product::where('slug', $slug)->active()->with([
             'category',
+            'comboItems.category',
             'reviews' => function ($q) {
                 $q->where('is_approved', true)->latest();
             }

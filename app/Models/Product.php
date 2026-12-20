@@ -54,6 +54,38 @@ class Product extends Model
         return $this->hasMany(ProductReview::class);
     }
 
+    /**
+     * Single perfume products included inside this combo/bundle product.
+     */
+    public function comboItems()
+    {
+        return $this->belongsToMany(
+            Product::class,
+            'product_combo_items',
+            'product_id',
+            'item_product_id'
+        )
+            ->withPivot(['quantity', 'sort_order'])
+            ->withTimestamps()
+            ->orderByPivot('sort_order')
+            ->orderByPivot('id');
+    }
+
+    /**
+     * Extract bottle size label (e.g. "5ml", "6ml", "15ml", "30ml") from category or product name.
+     */
+    public function getMlLabelAttribute(): ?string
+    {
+        $catName = $this->relationLoaded('category') && $this->category ? trim($this->category->name) : '';
+        if ($catName !== '' && preg_match('/\b(\d+)\s*ml\b/i', $catName, $m)) {
+            return $m[1] . 'ml';
+        }
+        if (preg_match('/\b(\d+)\s*ml\b/i', (string) $this->name, $m)) {
+            return $m[1] . 'ml';
+        }
+        return null;
+    }
+
     public function scopeActive($query)
     {
         return $query->where('is_active', true);

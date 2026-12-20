@@ -4636,3 +4636,154 @@ tbody tr:hover {
     font-weight: 700;
     white-space: nowrap;
 }
+
+/* =====================================================
+   COMBO INCLUDED SINGLE PERFUMES (PRODUCT PAGE)
+   ===================================================== */
+.combo-included-section {
+    margin: 28px 0 32px;
+    padding: 22px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+}
+
+.combo-included-header {
+    margin-bottom: 16px;
+}
+
+.combo-included-header h3 {
+    margin: 0 0 4px;
+    font-size: 1.12rem;
+    font-weight: 800;
+    color: var(--text-primary);
+}
+
+.combo-included-header p {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+}
+
+.combo-included-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+}
+
+.combo-included-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    text-decoration: none;
+    color: var(--text-primary);
+    transition: transform var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.combo-included-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--accent-primary);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+    color: var(--text-primary);
+}
+
+.combo-included-thumb {
+    position: relative;
+    width: 58px;
+    height: 72px;
+    border-radius: 8px;
+    background: #0b0f17;
+    border: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.combo-included-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    padding: 3px;
+    display: block;
+}
+
+.combo-included-placeholder {
+    font-size: 1.4rem;
+}
+
+.combo-included-qty {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: var(--accent-primary);
+    color: #fff;
+    font-size: 0.65rem;
+    font-weight: 800;
+    line-height: 1.2;
+}
+
+.combo-included-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.combo-included-name {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    line-height: 1.25;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.combo-included-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.combo-included-ml {
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.16);
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    color: var(--accent-primary);
+}
+
+.combo-included-link {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+@media (max-width: 480px) {
+    .combo-included-section {
+        padding: 16px;
+    }
+
+    .combo-included-grid {
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: 10px;
+    }
+
+    .combo-included-thumb {
+        width: 46px;
+        height: 58px;
+    }
+}

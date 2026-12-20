@@ -19,33 +19,45 @@
 @endpush
 
 @php
-    // Prepare unified media array (Main image, gallery images, videos)
+    $includedPerfumes = $product->relationLoaded('comboItems')
+        ? $product->comboItems
+        : $product->comboItems()->with('category')->get();
+
+    // Prepare unified media array (Main image, gallery images, linked single perfume photos, videos)
     $mediaList = [];
+    $seenImageUrls = [];
     if (is_array($product->videos)) {
         foreach ($product->videos as $vid) {
             $mediaList[] = ['type' => 'video', 'url' => asset('uploads/' . $vid)];
         }
     }
     if ($product->image) {
-        $mediaList[] = ['type' => 'image', 'url' => asset('uploads/' . $product->image)];
+        $mainUrl = asset('uploads/' . $product->image);
+        $mediaList[] = ['type' => 'image', 'url' => $mainUrl];
+        $seenImageUrls[$mainUrl] = true;
     }
     if (is_array($product->gallery)) {
         foreach ($product->gallery as $gImg) {
-            $mediaList[] = ['type' => 'image', 'url' => asset('uploads/' . $gImg)];
+            $gUrl = asset('uploads/' . $gImg);
+            if (!isset($seenImageUrls[$gUrl])) {
+                $mediaList[] = ['type' => 'image', 'url' => $gUrl];
+                $seenImageUrls[$gUrl] = true;
+            }
+        }
+    }
+    foreach ($includedPerfumes as $cItem) {
+        if (!empty($cItem->image)) {
+            $cUrl = asset('uploads/' . $cItem->image);
+            if (!isset($seenImageUrls[$cUrl])) {
+                $mediaList[] = ['type' => 'image', 'url' => $cUrl];
+                $seenImageUrls[$cUrl] = true;
+            }
         }
     }
     $hasMedia = count($mediaList) > 0;
 
     // Structured Data for Google Rich Snippets & Meta Microdata
-    $schemaImages = [];
-    if ($product->image) {
-        $schemaImages[] = asset('uploads/' . $product->image);
-    }
-    if (is_array($product->gallery)) {
-        foreach ($product->gallery as $img) {
-            $schemaImages[] = asset('uploads/' . $img);
-        }
-    }
+    $schemaImages = array_keys($seenImageUrls);
     $schemaData = [
         '@context' => 'https://schema.org/',
         '@type' => 'Product',
@@ -297,6 +309,46 @@
 
                 </div>
             </div>
+
+            {{-- 2.5 INCLUDED SINGLE PERFUMES LIST (FOR COMBO PRODUCTS) --}}
+            @if($includedPerfumes->count() > 0)
+                <div class="combo-included-section">
+                    <div class="combo-included-header">
+                        <h3>🧴 Included Perfumes in This Combo ({{ $includedPerfumes->sum(fn($i) => max(1, (int) ($i->pivot->quantity ?? 1))) }} pcs)</h3>
+                        <p>Click any perfume below to view its full details, scent notes, and single bottle price.</p>
+                    </div>
+                    <div class="combo-included-grid">
+                        @foreach($includedPerfumes as $cItem)
+                            @php
+                                $cQty = max(1, (int) ($cItem->pivot->quantity ?? 1));
+                                $cMl = $cItem->ml_label;
+                                $cImgUrl = !empty($cItem->image) ? asset('uploads/' . $cItem->image) : null;
+                            @endphp
+                            <a href="{{ route('product.show', $cItem->slug) }}" class="combo-included-card">
+                                <div class="combo-included-thumb">
+                                    @if($cImgUrl)
+                                        <img src="{{ $cImgUrl }}" alt="{{ $cItem->name }}" loading="lazy">
+                                    @else
+                                        <span class="combo-included-placeholder">🧴</span>
+                                    @endif
+                                    @if($cQty > 1)
+                                        <span class="combo-included-qty">×{{ $cQty }}</span>
+                                    @endif
+                                </div>
+                                <div class="combo-included-info">
+                                    <div class="combo-included-name">{{ $cItem->translated_name }}</div>
+                                    <div class="combo-included-meta">
+                                        @if($cMl)
+                                            <span class="combo-included-ml">{{ $cMl }}</span>
+                                        @endif
+                                        <span class="combo-included-link">View →</span>
+                                    </div>
+                                </div>
+                            </a>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
 
             {{-- 3. FUTURISTIC TABS & SPECIFICATIONS STATION --}}
             @php

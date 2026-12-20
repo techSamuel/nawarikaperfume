@@ -44,8 +44,9 @@ class ProductController extends Controller
         $bottleVariations = $regularMockupEnabled
             ? ComboBottleVariation::active()->whereNotNull('image')->orderBy('sort_order')->get()
             : collect();
+        $availablePerfumes = Product::with('category')->orderBy('category_id')->orderBy('name')->get();
 
-        return view('admin.products.create', compact('categories', 'regularMockupEnabled', 'bottleVariations'));
+        return view('admin.products.create', compact('categories', 'regularMockupEnabled', 'bottleVariations', 'availablePerfumes'));
     }
 
     /**
@@ -76,7 +77,34 @@ class ProductController extends Controller
             'mockup_variation_id' => 'nullable|integer|exists:combo_bottle_variations,id',
             'mockup_base_bottle' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp,avif|max:10240',
             'mockup_sticker_image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp,avif|max:10240',
+            'combo_item_ids' => 'nullable|array',
+            'combo_item_ids.*' => 'integer|exists:products,id',
+            'combo_item_qty' => 'nullable|array',
+            'combo_item_qty.*' => 'nullable|integer|min:1|max:99',
         ];
+    }
+
+    /**
+     * Sync included single perfume products attached to a combo/bundle product.
+     */
+    private function syncComboItems(Request $request, Product $product): void
+    {
+        $itemIds = array_values(array_unique(array_filter(
+            array_map('intval', (array) $request->input('combo_item_ids', [])),
+            fn (int $id) => $id > 0 && $id !== $product->id
+        )));
+
+        $qtyMap = (array) $request->input('combo_item_qty', []);
+        $syncData = [];
+        foreach ($itemIds as $index => $itemId) {
+            $qty = max(1, min(99, (int) ($qtyMap[$itemId] ?? 1)));
+            $syncData[$itemId] = [
+                'quantity' => $qty,
+                'sort_order' => $index,
+            ];
+        }
+
+        $product->comboItems()->sync($syncData);
     }
 
     /**
@@ -188,7 +216,8 @@ class ProductController extends Controller
             $data['videos'] = $videoPaths;
         }
 
-        Product::create($data);
+        $product = Product::create($data);
+        $this->syncComboItems($request, $product);
 
         return redirect()->route('admin.products.index')->with('success', 'Product created successfully.');
     }
@@ -200,8 +229,14 @@ class ProductController extends Controller
         $bottleVariations = $regularMockupEnabled
             ? ComboBottleVariation::active()->whereNotNull('image')->orderBy('sort_order')->get()
             : collect();
+        $product->load('comboItems.category');
+        $availablePerfumes = Product::with('category')
+            ->where('id', '!=', $product->id)
+            ->orderBy('category_id')
+            ->orderBy('name')
+            ->get();
 
-        return view('admin.products.edit', compact('product', 'categories', 'regularMockupEnabled', 'bottleVariations'));
+        return view('admin.products.edit', compact('product', 'categories', 'regularMockupEnabled', 'bottleVariations', 'availablePerfumes'));
     }
 
     public function update(Request $request, Product $product)
@@ -270,6 +305,7 @@ class ProductController extends Controller
         }
 
         $product->update($data);
+        $this->syncComboItems($request, $product);
 
         return redirect()->route('admin.products.index')->with('success', 'Product updated successfully.');
     }

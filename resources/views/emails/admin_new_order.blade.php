@@ -203,7 +203,8 @@
                         @foreach(['steadfast' => 'Steadfast', 'pathao' => 'Pathao', 'redx' => 'RedX', 'store_history' => 'Store History'] as $cKey => $cLabel)
                             @php
                                 $cRow = $fCouriers[$cKey] ?? null;
-                                $cVisible = $cRow && ($cKey === 'store_history' || ($emailEnabledFlags[$cKey . '_enabled'] ?? '0') === '1' || !empty($cRow['available']));
+                                $cFromAggregator = $cRow && ($cRow['source'] ?? '') === 'External Aggregator API' && !empty($cRow['available']) && ((int) ($cRow['total_parcels'] ?? 0) > 0 || ($cRow['success_rate'] ?? null) !== null);
+                                $cVisible = $cRow && ($cKey === 'store_history' || ($emailEnabledFlags[$cKey . '_enabled'] ?? '0') === '1' || $cFromAggregator);
                                 $cHasCounts = $cRow ? (!isset($cRow['has_exact_counts']) ? ((int) ($cRow['total_parcels'] ?? 0) > 0) : !empty($cRow['has_exact_counts'])) : false;
                             @endphp
                             @if($cVisible)

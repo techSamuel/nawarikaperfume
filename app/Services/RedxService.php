@@ -324,6 +324,10 @@ class RedxService
             $statusLabel = (is_string($rawLabel) && trim($rawLabel) !== '') ? trim($rawLabel) : null;
             $fraudReports = (int) ($data['fraud_reports'] ?? $data['total_reports'] ?? 0);
 
+            if (($json['success'] ?? null) === false || (!$hasExactCounts && $successRate === null && $returnRate === null && $statusLabel === null)) {
+                return $defaultFailure($json['message'] ?? 'No delivery history returned.', $json);
+            }
+
             return [
                 'available' => true,
                 'has_exact_counts' => $hasExactCounts,

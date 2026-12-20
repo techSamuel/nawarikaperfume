@@ -288,7 +288,8 @@
                         @foreach(['steadfast' => 'Steadfast', 'pathao' => 'Pathao', 'redx' => 'RedX', 'store_history' => 'Store'] as $ck => $cl)
                             @php
                                 $cr = $fCouriers[$ck] ?? null;
-                                $crVisible = $cr && ($ck === 'store_history' || !empty($enabledCouriers[$ck]) || !empty($cr['available']));
+                                $crFromAggregator = $cr && ($cr['source'] ?? '') === 'External Aggregator API' && !empty($cr['available']) && ((int) ($cr['total_parcels'] ?? 0) > 0 || ($cr['success_rate'] ?? null) !== null);
+                                $crVisible = $cr && ($ck === 'store_history' || !empty($enabledCouriers[$ck]) || $crFromAggregator);
                                 $crHasCounts = $cr ? (!isset($cr['has_exact_counts']) ? ((int) ($cr['total_parcels'] ?? 0) > 0) : !empty($cr['has_exact_counts'])) : false;
                             @endphp
                             @if($crVisible)

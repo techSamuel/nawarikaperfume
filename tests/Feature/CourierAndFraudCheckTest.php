@@ -877,20 +877,22 @@ class CourierAndFraudCheckTest extends TestCase
                 'summary' => ['success_rate' => 90, 'total_parcels' => 0, 'total_delivered' => 0, 'total_cancelled' => 0, 'fraud_reports' => 0],
                 'couriers' => [
                     'steadfast' => ['available' => true, 'has_exact_counts' => false, 'success_rate' => 90, 'volume_range' => '10-24', 'error' => null],
-                    'pathao' => ['available' => false, 'error' => 'Pathao HTTP 403'],
+                    'pathao' => ['available' => true, 'has_exact_counts' => false, 'success_rate' => null, 'source' => 'Pathao Merchant API', 'error' => null],
                     'redx' => ['available' => false, 'error' => 'RedX HTTP 403'],
                     'store_history' => ['available' => true, 'has_exact_counts' => true, 'total_parcels' => 0, 'total_delivered' => 0, 'total_cancelled' => 0, 'success_rate' => null, 'error' => null],
                 ],
             ],
         ]);
 
-        // Pre-existing order show view & email hide disabled unavailable Pathao/RedX rows and Send to Pathao button
-        $this->actingAs($admin)->get(route('admin.orders.show', $order))
+        // Pre-existing order show view & email hide disabled Pathao/RedX rows (even old empty available=true) and Send to Pathao button
+        $showRes = $this->actingAs($admin)->get(route('admin.orders.show', $order))
             ->assertStatus(200)
             ->assertSee('Send to Steadfast')
             ->assertDontSee('Send to Pathao')
             ->assertDontSee('Pathao HTTP 403')
             ->assertDontSee('RedX HTTP 403');
+        $this->assertStringNotContainsString('>Pathao<', $showRes->getContent());
+        $this->assertStringNotContainsString('>RedX<', $showRes->getContent());
 
         $preMail = (new AdminNewOrderMail($order))->render();
         $this->assertStringNotContainsString('Pathao HTTP 403', $preMail);

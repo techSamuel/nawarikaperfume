@@ -99,7 +99,7 @@ class CheckoutController extends Controller
     public function store(Request $request)
     {
         // Normalize phone number by stripping spaces, dashes, brackets, etc.
-        $rawPhone = preg_replace('/[^0-9]/', '', (string)$request->phone);
+        $rawPhone = preg_replace('/[^0-9]/', '', (string) $request->phone);
         if (str_starts_with($rawPhone, '8801') && strlen($rawPhone) > 11) {
             $rawPhone = substr($rawPhone, 2);
         }
@@ -210,8 +210,12 @@ class CheckoutController extends Controller
             // Automatically run courier fraud/risk check before emailing admin (graceful fallback on error)
             if (\App\Models\Setting::get('fraud_check_auto_on_order', '1') === '1') {
                 try {
-                    app(\App\Services\CourierFraudCheckService::class)->checkOrder($order);
-                    $order = $order->fresh(['items', 'user']);
+                    $fraudResult = app(\App\Services\CourierFraudCheckService::class)->checkOrder($order, 6);
+                    if (empty($fraudResult['db_error'])) {
+                        $order = $order->fresh(['items', 'user']);
+                    } else {
+                        $order->loadMissing(['items', 'user']);
+                    }
                 } catch (\Throwable $e) {
                     \Illuminate\Support\Facades\Log::warning('Auto fraud check failed at checkout: ' . $e->getMessage());
                 }

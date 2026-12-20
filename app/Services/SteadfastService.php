@@ -62,11 +62,33 @@ class SteadfastService
 
     public function normalizePhone(string $phone): string
     {
-        $digits = preg_replace('/[^0-9]/', '', $phone);
+        $bn = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+        $en = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+        $converted = str_replace($bn, $en, $phone);
+        $digits = preg_replace('/[^0-9]/', '', $converted);
+
+        if (str_starts_with($digits, '008801') && strlen($digits) === 15) {
+            return substr($digits, 4);
+        }
         if (str_starts_with($digits, '8801') && strlen($digits) === 13) {
             return substr($digits, 2);
         }
+        if (str_starts_with($digits, '1') && strlen($digits) === 10) {
+            return '0' . $digits;
+        }
         return $digits;
+    }
+
+    protected function parsePercentValue(mixed $value): ?float
+    {
+        if ($value === null || $value === '' || is_bool($value) || is_array($value) || is_object($value)) {
+            return null;
+        }
+        $clean = is_string($value) ? trim(str_replace('%', '', $value)) : $value;
+        if ($clean === '' || !is_numeric($clean)) {
+            return null;
+        }
+        return round((float) $clean, 2);
     }
 
     protected function authHeaders(array $cfg): array
@@ -172,113 +194,191 @@ class SteadfastService
     /**
      * Query Steadfast /fraud_check/score/{phone} for customer delivery history.
      */
-    public function fraudCheck(string $phone): array
+    public function fraudCheck(string $phone, int $timeout = 8): array
     {
+        $defaultFailure = fn(string $error, ?array $raw = null) => [
+            'available' => false,
+            'has_exact_counts' => false,
+            'total_parcels' => 0,
+            'total_delivered' => 0,
+            'total_cancelled' => 0,
+            'success_rate' => null,
+            'return_rate' => null,
+            'fraud_reports' => 0,
+            'volume_band' => null,
+            'volume_range' => null,
+            'fraud_categories' => [],
+            'doubtful_reports' => false,
+            'reasons' => [],
+            'status_label' => null,
+            'raw' => $raw,
+            'error' => $error,
+        ];
+
         $cfg = $this->getConfig();
         if ($cfg['api_key'] === '' || $cfg['secret_key'] === '') {
-            return [
-                'available' => false,
-                'total_parcels' => 0,
-                'total_delivered' => 0,
-                'total_cancelled' => 0,
-                'success_rate' => null,
-                'return_rate' => null,
-                'fraud_reports' => 0,
-                'status_label' => null,
-                'raw' => null,
-                'error' => 'Steadfast API credentials not configured.',
-            ];
+            return $defaultFailure('Steadfast API credentials not configured.');
         }
 
         $cleanPhone = $this->normalizePhone($phone);
         if (strlen($cleanPhone) < 10) {
-            return [
-                'available' => false,
-                'total_parcels' => 0,
-                'total_delivered' => 0,
-                'total_cancelled' => 0,
-                'success_rate' => null,
-                'return_rate' => null,
-                'fraud_reports' => 0,
-                'status_label' => null,
-                'raw' => null,
-                'error' => 'Invalid phone number.',
-            ];
+            return $defaultFailure('Invalid phone number.');
         }
 
         try {
             $res = Http::withHeaders($this->authHeaders($cfg))
-                ->timeout(4)
-                ->connectTimeout(3)
+                ->timeout($timeout)
+                ->connectTimeout(min(4, $timeout))
                 ->get($cfg['base_url'] . '/fraud_check/score/' . urlencode($cleanPhone));
 
-            if (!$res->successful()) {
-                return [
-                    'available' => false,
-                    'total_parcels' => 0,
-                    'total_delivered' => 0,
-                    'total_cancelled' => 0,
-                    'success_rate' => null,
-                    'return_rate' => null,
-                    'fraud_reports' => 0,
-                    'status_label' => null,
-                    'raw' => $res->json(),
-                    'error' => 'HTTP ' . $res->status(),
-                ];
+            $json = $res->json();
+            if (!is_array($json)) {
+                $json = null;
             }
 
-            $json = $res->json() ?? [];
+            if (!$res->successful()) {
+                $errorMsg = match ($res->status()) {
+                    401 => 'Invalid Steadfast API Key or Secret Key (401).',
+                    429 => 'Steadfast rate limit / lockout (429).',
+                    default => $json['message'] ?? ('HTTP ' . $res->status()),
+                };
+                return $defaultFailure($errorMsg, $json);
+            }
+
+            $json = $json ?? [];
+            if (isset($json['status']) && is_numeric($json['status']) && (int) $json['status'] !== 200) {
+                return $defaultFailure(
+                    $json['message'] ?? ('Steadfast API status ' . $json['status']),
+                    $json
+                );
+            }
+
             $data = is_array($json['data'] ?? null) ? $json['data'] : $json;
 
-            $totalDelivered = (int) ($data['total_delivered'] ?? $json['total_delivered'] ?? 0);
-            $totalCancelled = (int) ($data['total_cancelled'] ?? $json['total_cancelled'] ?? 0);
-            $totalParcels = (int) ($data['total_parcels'] ?? $json['total_parcels'] ?? ($totalDelivered + $totalCancelled));
+            // Exact parcel counts (Packzy currently returns null for delivered_count/cancelled_count when volume-banded)
+            $rawDelivered = $data['delivered_count'] ?? $json['delivered_count'] ?? $data['total_delivered'] ?? $json['total_delivered'] ?? null;
+            $rawCancelled = $data['cancelled_count'] ?? $json['cancelled_count'] ?? $data['total_cancelled'] ?? $json['total_cancelled'] ?? null;
+            $rawTotal = $data['total_parcels'] ?? $json['total_parcels'] ?? $data['total_parcel'] ?? $json['total_parcel'] ?? null;
 
-            $rawReports = $data['total_fraud_reports'] ?? $json['total_fraud_reports'] ?? $data['fraud_reports'] ?? $json['fraud_reports'] ?? 0;
+            $hasExactCounts = ($rawDelivered !== null || $rawCancelled !== null || $rawTotal !== null);
+            $totalDelivered = $rawDelivered !== null ? (int) $rawDelivered : 0;
+            $totalCancelled = $rawCancelled !== null ? (int) $rawCancelled : 0;
+            $totalParcels = $rawTotal !== null ? (int) $rawTotal : ($totalDelivered + $totalCancelled);
+
+            // Fraud reports count (supports total_reports, total_fraud_reports, fraud_reports_count, fraud_reports, unresolved_reports)
+            $rawReports = $data['total_reports']
+                ?? $json['total_reports']
+                ?? $data['total_fraud_reports']
+                ?? $json['total_fraud_reports']
+                ?? $data['fraud_reports_count']
+                ?? $json['fraud_reports_count']
+                ?? $data['fraud_reports']
+                ?? $json['fraud_reports']
+                ?? $data['unresolved_reports']
+                ?? $json['unresolved_reports']
+                ?? 0;
             $fraudReports = is_array($rawReports) ? count($rawReports) : (int) $rawReports;
 
+            // Success / delivery rate (0-100 scale, preserves exact 0)
             $successRate = null;
-            if (isset($data['delivered_percentage']) && is_numeric($data['delivered_percentage'])) {
-                $successRate = round((float) $data['delivered_percentage'], 2);
-            } elseif (isset($json['score']) && is_numeric($json['score'])) {
-                $successRate = round((float) $json['score'], 2);
-            } elseif ($totalParcels > 0) {
+            foreach ([
+                $data['delivery_ratio'] ?? $json['delivery_ratio'] ?? null,
+                $data['delivered_percentage'] ?? $json['delivered_percentage'] ?? null,
+                $data['delivery_success_rate'] ?? $json['delivery_success_rate'] ?? null,
+                $data['delivery_rate'] ?? $json['delivery_rate'] ?? null,
+                $data['success_rate'] ?? $json['success_rate'] ?? null,
+                $data['score'] ?? $json['score'] ?? null,
+            ] as $candidate) {
+                $parsed = $this->parsePercentValue($candidate);
+                if ($parsed !== null) {
+                    $successRate = $parsed;
+                    break;
+                }
+            }
+            if ($successRate === null && $totalParcels > 0) {
                 $successRate = round(($totalDelivered / $totalParcels) * 100, 2);
             }
 
+            // Return / cancellation rate (0-100 scale, preserves exact 0)
             $returnRate = null;
-            if (isset($data['return_percentage']) && is_numeric($data['return_percentage'])) {
-                $returnRate = round((float) $data['return_percentage'], 2);
-            } elseif ($totalParcels > 0) {
+            foreach ([
+                $data['return_ratio'] ?? $json['return_ratio'] ?? null,
+                $data['cancellation_ratio'] ?? $json['cancellation_ratio'] ?? null,
+                $data['return_percentage'] ?? $json['return_percentage'] ?? null,
+                $data['cancel_rate'] ?? $json['cancel_rate'] ?? null,
+                $data['cancellation_rate'] ?? $json['cancellation_rate'] ?? null,
+            ] as $candidate) {
+                $parsed = $this->parsePercentValue($candidate);
+                if ($parsed !== null) {
+                    $returnRate = $parsed;
+                    break;
+                }
+            }
+            if ($returnRate === null && $totalParcels > 0) {
                 $returnRate = round(($totalCancelled / $totalParcels) * 100, 2);
+            } elseif ($returnRate === null && $successRate !== null) {
+                $returnRate = round(max(0, 100 - $successRate), 2);
+            }
+
+            // Volume band & range
+            $rawVolumeBand = $data['volume_band'] ?? $json['volume_band'] ?? null;
+            $volumeBand = (is_string($rawVolumeBand) && trim($rawVolumeBand) !== '') ? trim($rawVolumeBand) : null;
+
+            $rawVolumeRange = $data['volume_range'] ?? $json['volume_range'] ?? null;
+            $volumeRange = (is_string($rawVolumeRange) && trim($rawVolumeRange) !== '') ? trim($rawVolumeRange) : null;
+
+            // Fraud categories (keep only positive numeric entries)
+            $rawCategories = $data['fraud_categories'] ?? $json['fraud_categories'] ?? [];
+            $fraudCategories = [];
+            if (is_array($rawCategories)) {
+                foreach ($rawCategories as $catKey => $catVal) {
+                    if (is_string($catKey) && is_numeric($catVal) && (int) $catVal > 0) {
+                        $fraudCategories[$catKey] = (int) $catVal;
+                    }
+                }
+            }
+
+            $doubtfulReports = (bool) ($data['doubtful_reports'] ?? $json['doubtful_reports'] ?? false);
+
+            $rawReasons = $data['reasons'] ?? $json['reasons'] ?? [];
+            $reasons = [];
+            if (is_array($rawReasons)) {
+                foreach ($rawReasons as $reason) {
+                    if (is_string($reason) && trim($reason) !== '') {
+                        $reasons[] = trim($reason);
+                    }
+                }
+            }
+
+            $statusLabel = null;
+            $rawLevel = $data['level'] ?? $json['level'] ?? null;
+            if (is_string($rawLevel) && trim($rawLevel) !== '') {
+                $statusLabel = trim($rawLevel);
+            } elseif (isset($json['status']) && is_string($json['status']) && trim($json['status']) !== '') {
+                $statusLabel = trim($json['status']);
             }
 
             return [
                 'available' => true,
+                'has_exact_counts' => $hasExactCounts,
                 'total_parcels' => $totalParcels,
                 'total_delivered' => $totalDelivered,
                 'total_cancelled' => $totalCancelled,
                 'success_rate' => $successRate,
                 'return_rate' => $returnRate,
                 'fraud_reports' => $fraudReports,
-                'status_label' => isset($json['status']) && is_string($json['status']) ? $json['status'] : null,
+                'volume_band' => $volumeBand,
+                'volume_range' => $volumeRange,
+                'fraud_categories' => $fraudCategories,
+                'doubtful_reports' => $doubtfulReports,
+                'reasons' => $reasons,
+                'status_label' => $statusLabel,
                 'raw' => $json,
                 'error' => null,
             ];
         } catch (\Throwable $e) {
             Log::warning('Steadfast fraudCheck failed: ' . $e->getMessage());
-            return [
-                'available' => false,
-                'total_parcels' => 0,
-                'total_delivered' => 0,
-                'total_cancelled' => 0,
-                'success_rate' => null,
-                'return_rate' => null,
-                'fraud_reports' => 0,
-                'status_label' => null,
-                'raw' => null,
-                'error' => $e->getMessage(),
-            ];
+            return $defaultFailure($e->getMessage());
         }
     }
 

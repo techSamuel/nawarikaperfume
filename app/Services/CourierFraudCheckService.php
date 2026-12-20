@@ -18,61 +18,43 @@ class CourierFraudCheckService
      * optional third-party multi-courier aggregator (Pathao / RedX),
      * and internal store order history.
      */
-    public function checkOrder(Order $order): array
+    public function checkOrder(Order $order, int $timeout = 8): array
     {
         try {
             $phone = $this->steadfast->normalizePhone((string) $order->phone);
 
+            $baseEntry = [
+                'available' => false,
+                'has_exact_counts' => false,
+                'total_parcels' => 0,
+                'total_delivered' => 0,
+                'total_cancelled' => 0,
+                'success_rate' => null,
+                'return_rate' => null,
+                'fraud_reports' => 0,
+                'volume_band' => null,
+                'volume_range' => null,
+                'fraud_categories' => [],
+                'doubtful_reports' => false,
+                'reasons' => [],
+                'status_label' => null,
+                'error' => null,
+            ];
+
             $couriers = [
-                'steadfast' => [
-                    'available' => false,
-                    'total_parcels' => 0,
-                    'total_delivered' => 0,
-                    'total_cancelled' => 0,
-                    'success_rate' => null,
-                    'return_rate' => null,
-                    'fraud_reports' => 0,
-                    'source' => 'Steadfast API',
-                    'error' => null,
-                ],
-                'pathao' => [
-                    'available' => false,
-                    'total_parcels' => 0,
-                    'total_delivered' => 0,
-                    'total_cancelled' => 0,
-                    'success_rate' => null,
-                    'return_rate' => null,
-                    'fraud_reports' => 0,
-                    'source' => 'Not available via official Pathao API',
-                    'error' => null,
-                ],
-                'redx' => [
-                    'available' => false,
-                    'total_parcels' => 0,
-                    'total_delivered' => 0,
-                    'total_cancelled' => 0,
-                    'success_rate' => null,
-                    'return_rate' => null,
-                    'fraud_reports' => 0,
-                    'source' => 'Not available via official RedX API',
-                    'error' => null,
-                ],
-                'store_history' => [
+                'steadfast' => array_merge($baseEntry, ['source' => 'Steadfast API']),
+                'pathao' => array_merge($baseEntry, ['source' => 'Not available via official Pathao API']),
+                'redx' => array_merge($baseEntry, ['source' => 'Not available via official RedX API']),
+                'store_history' => array_merge($baseEntry, [
                     'available' => true,
-                    'total_parcels' => 0,
-                    'total_delivered' => 0,
-                    'total_cancelled' => 0,
-                    'success_rate' => null,
-                    'return_rate' => null,
-                    'fraud_reports' => 0,
+                    'has_exact_counts' => true,
                     'source' => 'Internal Store History',
-                    'error' => null,
-                ],
+                ]),
             ];
 
             // 1. Official Steadfast fraud score lookup
             if ($this->steadfast->isConfigured()) {
-                $sf = $this->steadfast->fraudCheck($phone);
+                $sf = $this->steadfast->fraudCheck($phone, $timeout);
                 $couriers['steadfast'] = array_merge($couriers['steadfast'], $sf, ['source' => 'Steadfast Packzy API']);
             } else {
                 $couriers['steadfast']['error'] = 'Steadfast API keys not configured.';
@@ -122,16 +104,53 @@ class CourierFraudCheckService
                 }
             }
 
-            $successRate = $totalParcels > 0 ? round(($totalDelivered / $totalParcels) * 100, 2) : null;
-            $returnRate = $totalParcels > 0 ? round(($totalCancelled / $totalParcels) * 100, 2) : null;
+            $sf = $couriers['steadfast'];
+            $sfRatioOnly = !empty($sf['available']) && empty($sf['has_exact_counts']) && $sf['success_rate'] !== null;
 
-            // Fall back to Steadfast direct score percentage if parcels count wasn't provided
-            if ($successRate === null && $couriers['steadfast']['available'] && $couriers['steadfast']['success_rate'] !== null) {
-                $successRate = (float) $couriers['steadfast']['success_rate'];
-                $returnRate = $couriers['steadfast']['return_rate'] ?? round(100 - $successRate, 2);
+            $successRate = null;
+            $returnRate = null;
+
+            if ($sfRatioOnly) {
+                if ($totalParcels === 0) {
+                    $successRate = round((float) $sf['success_rate'], 2);
+                    $returnRate = $sf['return_rate'] !== null
+                        ? round((float) $sf['return_rate'], 2)
+                        : round(max(0, 100 - $successRate), 2);
+                } else {
+                    $sfWeight = $this->estimateVolumeWeight($sf['volume_range'] ?? null, $sf['volume_band'] ?? null);
+                    $exactSuccessPct = ($totalDelivered / $totalParcels) * 100;
+                    $exactReturnPct = ($totalCancelled / $totalParcels) * 100;
+                    $sfReturnPct = $sf['return_rate'] !== null ? (float) $sf['return_rate'] : max(0, 100 - (float) $sf['success_rate']);
+
+                    $successRate = round((($exactSuccessPct * $totalParcels) + ((float) $sf['success_rate'] * $sfWeight)) / ($totalParcels + $sfWeight), 2);
+                    $returnRate = round((($exactReturnPct * $totalParcels) + ($sfReturnPct * $sfWeight)) / ($totalParcels + $sfWeight), 2);
+                }
+            } elseif ($totalParcels > 0) {
+                $successRate = round(($totalDelivered / $totalParcels) * 100, 2);
+                $returnRate = round(($totalCancelled / $totalParcels) * 100, 2);
+            } elseif (!empty($sf['available']) && $sf['success_rate'] !== null) {
+                $successRate = round((float) $sf['success_rate'], 2);
+                $returnRate = $sf['return_rate'] !== null
+                    ? round((float) $sf['return_rate'], 2)
+                    : round(max(0, 100 - $successRate), 2);
             }
 
-            $riskLevel = $this->classifyRiskLevel($totalParcels, $totalCancelled, $successRate, $returnRate, $fraudReports);
+            $volumeBand = $sf['volume_band'] ?? null;
+            $volumeRange = $sf['volume_range'] ?? null;
+            $fraudCategories = is_array($sf['fraud_categories'] ?? null) ? $sf['fraud_categories'] : [];
+            $doubtfulReports = (bool) ($sf['doubtful_reports'] ?? false);
+            $reasons = is_array($sf['reasons'] ?? null) ? $sf['reasons'] : [];
+            $statusLabel = $sf['status_label'] ?? null;
+
+            $riskLevel = $this->classifyRiskLevel(
+                $totalParcels,
+                $totalCancelled,
+                $successRate,
+                $returnRate,
+                $fraudReports,
+                $statusLabel,
+                $doubtfulReports
+            );
 
             $result = [
                 'phone' => $phone,
@@ -143,23 +162,36 @@ class CourierFraudCheckService
                     default => 'NEW CUSTOMER',
                 },
                 'summary' => [
+                    'has_exact_counts' => $totalParcels > 0,
                     'total_parcels' => $totalParcels,
                     'total_delivered' => $totalDelivered,
                     'total_cancelled' => $totalCancelled,
                     'success_rate' => $successRate,
                     'return_rate' => $returnRate,
                     'fraud_reports' => $fraudReports,
+                    'volume_band' => $volumeBand,
+                    'volume_range' => $volumeRange,
+                    'fraud_categories' => $fraudCategories,
+                    'doubtful_reports' => $doubtfulReports,
+                    'reasons' => $reasons,
                 ],
                 'couriers' => $couriers,
+                'steadfast_error' => $sf['error'] ?? null,
+                'db_error' => null,
                 'checked_at' => now()->toIso8601String(),
             ];
 
-            $order->update([
-                'fraud_risk_score' => $successRate,
-                'fraud_risk_level' => $riskLevel,
-                'fraud_check_data' => $result,
-                'fraud_checked_at' => now(),
-            ]);
+            $order->fraud_risk_score = $successRate;
+            $order->fraud_risk_level = $riskLevel;
+            $order->fraud_check_data = $result;
+            $order->fraud_checked_at = now();
+
+            try {
+                $order->save();
+            } catch (\Throwable $dbEx) {
+                Log::error("Failed saving fraud check for order #{$order->order_number}: " . $dbEx->getMessage());
+                $result['db_error'] = $dbEx->getMessage();
+            }
 
             return $result;
         } catch (\Throwable $e) {
@@ -219,12 +251,19 @@ class CourierFraudCheckService
 
                 $couriers[$provider] = [
                     'available' => true,
+                    'has_exact_counts' => true,
                     'total_parcels' => $total,
                     'total_delivered' => $delivered,
                     'total_cancelled' => $cancelled,
                     'success_rate' => $total > 0 ? round(($delivered / $total) * 100, 2) : null,
                     'return_rate' => $total > 0 ? round(($cancelled / $total) * 100, 2) : null,
                     'fraud_reports' => $reports,
+                    'volume_band' => null,
+                    'volume_range' => null,
+                    'fraud_categories' => [],
+                    'doubtful_reports' => false,
+                    'reasons' => [],
+                    'status_label' => null,
                     'source' => 'External Aggregator API',
                     'error' => null,
                 ];
@@ -234,34 +273,58 @@ class CourierFraudCheckService
         }
     }
 
+    private function estimateVolumeWeight(?string $volumeRange, ?string $volumeBand): int
+    {
+        if (is_string($volumeRange) && preg_match('/(\d+)/', $volumeRange, $m)) {
+            return max(1, (int) $m[1]);
+        }
+        return match (strtolower(trim((string) $volumeBand))) {
+            'high' => 25,
+            'medium' => 10,
+            'low' => 3,
+            default => 5,
+        };
+    }
+
     private function classifyRiskLevel(
         int $totalParcels,
         int $totalCancelled,
         ?float $successRate,
         ?float $returnRate,
-        int $fraudReports
+        int $fraudReports,
+        ?string $statusLabel = null,
+        bool $doubtfulReports = false
     ): string {
-        if ($fraudReports > 0) {
+        if ($fraudReports > 0 || $doubtfulReports) {
             return 'high';
         }
-        if ($totalParcels >= 2 && $successRate !== null && $successRate < 60.0) {
+
+        $label = strtolower(trim((string) $statusLabel));
+        if (in_array($label, ['high', 'high_risk', 'risky', 'fraud'], true)) {
             return 'high';
         }
+
+        if ($successRate !== null) {
+            if ($successRate < 60.0) {
+                return 'high';
+            }
+            if ($successRate < 80.0) {
+                return 'medium';
+            }
+            return 'low';
+        }
+
         if ($totalCancelled >= 3 && $returnRate !== null && $returnRate >= 40.0) {
             return 'high';
         }
-        if ($totalParcels >= 2 && $successRate !== null && $successRate < 80.0) {
+
+        if (in_array($label, ['medium', 'moderate', 'medium_risk'], true)) {
             return 'medium';
         }
-        if ($totalParcels >= 1 && $successRate !== null && $successRate >= 80.0) {
+        if (in_array($label, ['low', 'safe', 'low_risk'], true)) {
             return 'low';
         }
-        if ($successRate !== null && $successRate < 60.0) {
-            return 'high';
-        }
-        if ($successRate !== null && $successRate < 80.0) {
-            return 'medium';
-        }
+
         return 'new';
     }
 }

@@ -455,11 +455,29 @@ class OrderController extends Controller
 
     public function checkFraud(Order $order, \App\Services\CourierFraudCheckService $fraudService)
     {
-        $result = $fraudService->checkOrder($order);
-        $rate = isset($result['summary']['success_rate']) && $result['summary']['success_rate'] !== null
-            ? number_format((float) $result['summary']['success_rate'], 1) . '%'
+        $result = $fraudService->checkOrder($order, 10);
+
+        if (!empty($result['db_error'])) {
+            return back()->with('error', 'Fraud check ran, but could not save to database (please visit /run-migrations): ' . $result['db_error']);
+        }
+
+        if (!empty($result['steadfast_error'])) {
+            return back()->with('error', 'Steadfast API error: ' . $result['steadfast_error'] . " (Fallback Risk: {$result['risk_label']})");
+        }
+
+        $summary = $result['summary'] ?? [];
+        $rate = isset($summary['success_rate']) && $summary['success_rate'] !== null
+            ? number_format((float) $summary['success_rate'], 1) . '%'
             : 'N/A';
 
-        return back()->with('success', "Fraud risk check complete: {$result['risk_label']} (Success rate: {$rate}).");
+        $details = ["Delivery Ratio: {$rate}"];
+        if (!empty($summary['volume_range'])) {
+            $details[] = "Volume: {$summary['volume_range']}";
+        }
+        if ((int) ($summary['fraud_reports'] ?? 0) > 0) {
+            $details[] = "Fraud Reports: " . (int) $summary['fraud_reports'];
+        }
+
+        return back()->with('success', "Fraud risk check complete: {$result['risk_label']} (" . implode(', ', $details) . ").");
     }
 }

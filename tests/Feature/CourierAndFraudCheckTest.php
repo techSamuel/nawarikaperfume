@@ -424,4 +424,204 @@ class CourierAndFraudCheckTest extends TestCase
         $this->assertEquals('delivered', $order->status);
         $this->assertEquals('Delivered', $order->courier_status);
     }
+
+    public function test_manual_fraud_check_parses_real_packzy_volume_band_and_fraud_categories(): void
+    {
+        $this->configureSteadfast();
+        $admin = $this->createAdmin();
+
+        $order = Order::create([
+            'order_number' => 'ORD-PKZ-1',
+            'name' => 'Repeat Risky',
+            'phone' => '০১৭১২৩৪৫৬৭৮',
+            'address' => 'Mirpur, Dhaka',
+            'subtotal' => 499,
+            'shipping' => 70,
+            'total' => 569,
+            'status' => 'pending',
+        ]);
+
+        Http::fake([
+            'https://portal.packzy.com/api/v1/fraud_check/score/01712345678' => Http::response([
+                'status' => 200,
+                'phone' => '01712345678',
+                'score' => null,
+                'level' => null,
+                'reasons' => [],
+                'scoring_disabled' => true,
+                'doubtful_reports' => false,
+                'total_reports' => 26,
+                'delivery_ratio' => 25,
+                'cancellation_ratio' => 75,
+                'volume_band' => 'high',
+                'volume_range' => '50+',
+                'delivered_count' => null,
+                'cancelled_count' => null,
+                'fraud_categories' => [
+                    'fake_order' => 8,
+                    'no_response' => 5,
+                    'blocked' => 4,
+                    'cancelled_after_confirm' => 4,
+                    'other' => 2,
+                ],
+                'return_ratio' => 75,
+            ], 200),
+        ]);
+
+        $this->actingAs($admin)->post(route('admin.orders.fraud-check', $order))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $order->refresh();
+        $this->assertEquals('high', $order->fraud_risk_level);
+        $this->assertEquals(25.0, (float) $order->fraud_risk_score);
+        $this->assertEquals(26, $order->fraud_check_data['summary']['fraud_reports']);
+        $this->assertEquals('50+', $order->fraud_check_data['summary']['volume_range']);
+        $this->assertEquals('high', $order->fraud_check_data['summary']['volume_band']);
+        $this->assertFalse($order->fraud_check_data['couriers']['steadfast']['has_exact_counts']);
+        $this->assertEquals(8, $order->fraud_check_data['summary']['fraud_categories']['fake_order']);
+
+        $this->actingAs($admin)->get(route('admin.orders.show', $order))
+            ->assertStatus(200)
+            ->assertSee('HIGH RISK')
+            ->assertSee('25.0%')
+            ->assertSee('75.0%')
+            ->assertSee('50+ (High)')
+            ->assertSee('Fake Order: 8')
+            ->assertSee('No Response: 5');
+
+        $mail = new AdminNewOrderMail($order);
+        $rendered = $mail->render();
+        $this->assertStringContainsString('HIGH RISK', $rendered);
+        $this->assertStringContainsString('25.0%', $rendered);
+        $this->assertStringContainsString('50+ (High)', $rendered);
+        $this->assertStringContainsString('Fake Order: 8', $rendered);
+    }
+
+    public function test_packzy_high_delivery_ratio_without_counts_classifies_as_low_risk(): void
+    {
+        $this->configureSteadfast();
+        $admin = $this->createAdmin();
+
+        $order = Order::create([
+            'order_number' => 'ORD-PKZ-LOW',
+            'name' => 'Good Buyer',
+            'phone' => '01811223344',
+            'address' => 'Banani, Dhaka',
+            'subtotal' => 499,
+            'shipping' => 70,
+            'total' => 569,
+            'status' => 'pending',
+        ]);
+
+        Http::fake([
+            'https://portal.packzy.com/api/v1/fraud_check/score/01811223344' => Http::response([
+                'status' => 200,
+                'phone' => '01811223344',
+                'score' => null,
+                'level' => null,
+                'scoring_disabled' => true,
+                'doubtful_reports' => false,
+                'total_reports' => 0,
+                'delivery_ratio' => 92,
+                'cancellation_ratio' => 8,
+                'volume_band' => 'medium',
+                'volume_range' => '10-24',
+                'delivered_count' => null,
+                'cancelled_count' => null,
+                'fraud_categories' => [],
+                'return_ratio' => 8,
+            ], 200),
+        ]);
+
+        $this->actingAs($admin)->post(route('admin.orders.fraud-check', $order))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $order->refresh();
+        $this->assertEquals('low', $order->fraud_risk_level);
+        $this->assertEquals(92.0, (float) $order->fraud_risk_score);
+        $this->assertEquals('LOW RISK (SAFE)', $order->fraud_check_data['risk_label']);
+    }
+
+    public function test_packzy_new_customer_with_null_ratios_classifies_as_new_and_shows_na_in_email(): void
+    {
+        $this->configureSteadfast();
+        $admin = $this->createAdmin();
+
+        $order = Order::create([
+            'order_number' => 'ORD-PKZ-NEW',
+            'name' => 'Brand New Buyer',
+            'phone' => '01900000001',
+            'address' => 'Uttara, Dhaka',
+            'subtotal' => 499,
+            'shipping' => 70,
+            'total' => 569,
+            'status' => 'pending',
+        ]);
+
+        Http::fake([
+            'https://portal.packzy.com/api/v1/fraud_check/score/01900000001' => Http::response([
+                'status' => 200,
+                'phone' => '01900000001',
+                'score' => null,
+                'level' => null,
+                'scoring_disabled' => true,
+                'doubtful_reports' => false,
+                'total_reports' => 0,
+                'delivery_ratio' => null,
+                'cancellation_ratio' => null,
+                'volume_band' => 'none',
+                'volume_range' => null,
+                'delivered_count' => null,
+                'cancelled_count' => null,
+                'fraud_categories' => [],
+                'return_ratio' => null,
+            ], 200),
+        ]);
+
+        $this->actingAs($admin)->post(route('admin.orders.fraud-check', $order))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $order->refresh();
+        $this->assertEquals('new', $order->fraud_risk_level);
+        $this->assertNull($order->fraud_risk_score);
+
+        $rendered = (new AdminNewOrderMail($order))->render();
+        $this->assertStringContainsString('N/A', $rendered);
+        $this->assertStringNotContainsString('>0%<', $rendered);
+    }
+
+    public function test_manual_fraud_check_surfaces_steadfast_api_error_in_flash_and_order_view(): void
+    {
+        $this->configureSteadfast();
+        $admin = $this->createAdmin();
+
+        $order = Order::create([
+            'order_number' => 'ORD-PKZ-ERR',
+            'name' => 'Error Test Buyer',
+            'phone' => '01755667788',
+            'address' => 'Dhanmondi, Dhaka',
+            'subtotal' => 499,
+            'shipping' => 70,
+            'total' => 569,
+            'status' => 'pending',
+        ]);
+
+        Http::fake([
+            'https://portal.packzy.com/api/v1/fraud_check/score/01755667788' => Http::response([
+                'message' => 'Unauthorized',
+            ], 401),
+        ]);
+
+        $this->actingAs($admin)->post(route('admin.orders.fraud-check', $order))
+            ->assertRedirect()
+            ->assertSessionHas('error', fn ($msg) => str_contains($msg, '401'))
+            ->assertSessionMissing('success');
+
+        $this->actingAs($admin)->get(route('admin.orders.show', $order))
+            ->assertStatus(200)
+            ->assertSee('Invalid Steadfast API Key or Secret Key (401).');
+    }
 }

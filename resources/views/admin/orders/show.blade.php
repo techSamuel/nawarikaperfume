@@ -215,6 +215,8 @@
             $fd = is_array($order->fraud_check_data) ? $order->fraud_check_data : null;
             $fSum = $fd['summary'] ?? [];
             $fCouriers = $fd['couriers'] ?? [];
+            $fCategories = is_array($fSum['fraud_categories'] ?? null) ? $fSum['fraud_categories'] : [];
+            $fVolumeText = trim(($fSum['volume_range'] ?? '') . (!empty($fSum['volume_band']) ? ' (' . ucfirst((string) $fSum['volume_band']) . ')' : ''));
         @endphp
         @if($fd)
             <div class="order-info-row">
@@ -222,17 +224,42 @@
                 <span class="badge {{ $order->fraud_risk_badge }}">{{ $fd['risk_label'] ?? strtoupper((string) $order->fraud_risk_level) }}</span>
             </div>
             <div class="order-info-row">
-                <span>Success Rate</span>
+                <span>Delivery Ratio / Success Rate</span>
                 <span style="font-weight:700;">{{ isset($fSum['success_rate']) && $fSum['success_rate'] !== null ? number_format((float) $fSum['success_rate'], 1) . '%' : 'N/A' }}</span>
             </div>
-            <div class="order-info-row">
-                <span>Parcels (Delivered / Cancelled)</span>
-                <span>{{ (int) ($fSum['total_parcels'] ?? 0) }} (<span style="color:#34d399;">{{ (int) ($fSum['total_delivered'] ?? 0) }}</span> / <span style="color:#f87171;">{{ (int) ($fSum['total_cancelled'] ?? 0) }}</span>)</span>
-            </div>
+            @if(isset($fSum['return_rate']) && $fSum['return_rate'] !== null)
+                <div class="order-info-row">
+                    <span>Return / Cancel Ratio</span>
+                    <span style="font-weight:700; color:#f87171;">{{ number_format((float) $fSum['return_rate'], 1) . '%' }}</span>
+                </div>
+            @endif
+            @if($fVolumeText !== '')
+                <div class="order-info-row">
+                    <span>Order Volume</span>
+                    <span>{{ $fVolumeText }}</span>
+                </div>
+            @endif
+            @if((int) ($fSum['total_parcels'] ?? 0) > 0)
+                <div class="order-info-row">
+                    <span>Parcels (Delivered / Cancelled)</span>
+                    <span>{{ (int) ($fSum['total_parcels'] ?? 0) }} (<span style="color:#34d399;">{{ (int) ($fSum['total_delivered'] ?? 0) }}</span> / <span style="color:#f87171;">{{ (int) ($fSum['total_cancelled'] ?? 0) }}</span>)</span>
+                </div>
+            @endif
             @if((int) ($fSum['fraud_reports'] ?? 0) > 0)
                 <div class="order-info-row">
                     <span>Fraud Reports</span>
                     <span style="color:#f87171; font-weight:800;">⚠️ {{ (int) $fSum['fraud_reports'] }}</span>
+                </div>
+            @endif
+            @if(!empty($fCategories))
+                <div style="display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 6px;">
+                    @foreach($fCategories as $catKey => $catCount)
+                        @if((int) $catCount > 0)
+                            <span style="font-size:0.72rem; padding:2px 8px; border-radius:999px; background:rgba(239,68,68,0.16); color:#fca5a5; border:1px solid rgba(239,68,68,0.35);">
+                                {{ ucwords(str_replace('_', ' ', (string) $catKey)) }}: {{ (int) $catCount }}
+                            </span>
+                        @endif
+                    @endforeach
                 </div>
             @endif
             @if(!empty($fCouriers))
@@ -248,13 +275,31 @@
                     </thead>
                     <tbody>
                         @foreach(['steadfast' => 'Steadfast', 'pathao' => 'Pathao', 'redx' => 'RedX', 'store_history' => 'Store'] as $ck => $cl)
-                            @php $cr = $fCouriers[$ck] ?? null; @endphp
+                            @php
+                                $cr = $fCouriers[$ck] ?? null;
+                                $crHasCounts = $cr ? (!isset($cr['has_exact_counts']) ? ((int) ($cr['total_parcels'] ?? 0) > 0) : !empty($cr['has_exact_counts'])) : false;
+                            @endphp
                             @if($cr)
                                 <tr style="border-bottom:1px solid rgba(255,255,255,0.04);">
-                                    <td style="padding:5px 0; font-weight:600;">{{ $cl }}</td>
-                                    <td style="padding:5px 0; text-align:right;">{{ !empty($cr['available']) ? (int) ($cr['total_parcels'] ?? 0) : '—' }}</td>
-                                    <td style="padding:5px 0; text-align:right; color:#34d399;">{{ !empty($cr['available']) ? (int) ($cr['total_delivered'] ?? 0) : '—' }}</td>
-                                    <td style="padding:5px 0; text-align:right; color:#f87171;">{{ !empty($cr['available']) ? (int) ($cr['total_cancelled'] ?? 0) : '—' }}</td>
+                                    <td style="padding:5px 0; font-weight:600;">
+                                        {{ $cl }}
+                                        @if(!empty($cr['error']) && $ck === 'steadfast')
+                                            <div style="font-size:0.7rem; color:#f87171; font-weight:400; margin-top:2px;">{{ $cr['error'] }}</div>
+                                        @endif
+                                    </td>
+                                    <td style="padding:5px 0; text-align:right;">
+                                        @if(!empty($cr['available']))
+                                            @if($crHasCounts)
+                                                {{ (int) ($cr['total_parcels'] ?? 0) }}
+                                            @else
+                                                {{ $cr['volume_range'] ?? (!empty($cr['volume_band']) ? ucfirst((string) $cr['volume_band']) : '—') }}
+                                            @endif
+                                        @else
+                                            —
+                                        @endif
+                                    </td>
+                                    <td style="padding:5px 0; text-align:right; color:#34d399;">{{ (!empty($cr['available']) && $crHasCounts) ? (int) ($cr['total_delivered'] ?? 0) : '—' }}</td>
+                                    <td style="padding:5px 0; text-align:right; color:#f87171;">{{ (!empty($cr['available']) && $crHasCounts) ? (int) ($cr['total_cancelled'] ?? 0) : '—' }}</td>
                                     <td style="padding:5px 0; text-align:right;">
                                         @if(!empty($cr['available']) && isset($cr['success_rate']) && $cr['success_rate'] !== null)
                                             {{ number_format((float) $cr['success_rate'], 0) }}%

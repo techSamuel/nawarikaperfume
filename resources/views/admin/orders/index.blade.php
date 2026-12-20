@@ -173,12 +173,16 @@
                             <td style="font-weight:700;">৳{{ number_format($order->total, 2) }}</td>
                             <td>
                                 @if($order->fraud_risk_level)
+                                    @php $fReports = (int) ($order->fraud_check_data['summary']['fraud_reports'] ?? 0); @endphp
                                     <span class="badge {{ $order->fraud_risk_badge }}" style="font-size:0.7rem;" title="{{ $order->fraud_check_data['risk_label'] ?? '' }}">
                                         {{ strtoupper($order->fraud_risk_level) }}
                                         @if($order->fraud_risk_score !== null)
                                             ({{ number_format((float) $order->fraud_risk_score, 0) }}%)
                                         @endif
                                     </span>
+                                    @if($fReports > 0)
+                                        <span style="font-size:0.68rem; color:#f87171; font-weight:700; margin-left:3px;" title="{{ $fReports }} fraud report(s)">⚠️ {{ $fReports }}</span>
+                                    @endif
                                 @else
                                     <span style="font-size:0.72rem; color:var(--text-muted);">—</span>
                                 @endif

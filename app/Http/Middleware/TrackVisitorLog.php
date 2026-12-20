@@ -33,7 +33,7 @@ class TrackVisitorLog
         if (
             $request->ajax()
             || $request->expectsJson()
-            || $request->is('api/*', 'cart/*', 'checkout/sidebar', 'sitemap.xml', 'robots.txt', 'facebook-catalog.xml', 'clear-cache', 'run-*')
+            || $request->is('api/*', 'webhooks/*', 'cart/*', 'checkout/sidebar', 'sitemap.xml', 'robots.txt', 'facebook-catalog.xml', 'clear-cache', 'run-*')
         ) {
             return $response;
         }

@@ -75,6 +75,10 @@ class HomeController extends Controller
                 'phone' => strlen($order->phone) > 6 ? substr($order->phone, 0, 4) . '***' . substr($order->phone, -3) : $order->phone,
                 'total' => '৳' . number_format($order->total, 2),
                 'payment_method' => 'Cash on Delivery',
+                'courier_provider' => $order->courier_provider,
+                'courier_tracking_code' => $order->courier_tracking_code,
+                'courier_status' => $order->courier_status,
+                'courier_tracking_url' => $order->courier_tracking_url,
                 'items_count' => $order->items->count(),
                 'items' => $order->items->map(function ($item) {
                     return [

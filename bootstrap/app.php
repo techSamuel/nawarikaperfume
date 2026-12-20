@@ -17,6 +17,9 @@ return Application::configure(basePath: dirname(__DIR__))
             '_ext_id',
             'visitor_tz',
         ]);
+        $middleware->validateCsrfTokens(except: [
+            'webhooks/*',
+        ]);
         $middleware->web(append: [
             \App\Http\Middleware\EnsureMetaTrackingCookies::class,
             \App\Http\Middleware\SetLocale::class,

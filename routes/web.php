@@ -45,6 +45,11 @@ Route::post('/api/meta/match', [CheckoutController::class, 'captureMetaMatch'])-
 Route::get('/facebook-catalog.xml', [ShopController::class, 'facebookCatalogFeed'])->name('facebook.catalog.feed');
 Route::get('/sitemap.xml', [\App\Http\Controllers\SeoController::class, 'sitemap'])->name('sitemap');
 
+// Live Courier Webhooks (CSRF-exempt)
+Route::post('/webhooks/steadfast', [\App\Http\Controllers\CourierWebhookController::class, 'steadfast'])->name('webhooks.steadfast');
+Route::post('/webhooks/pathao', [\App\Http\Controllers\CourierWebhookController::class, 'pathao'])->name('webhooks.pathao');
+Route::post('/webhooks/redx', [\App\Http\Controllers\CourierWebhookController::class, 'redx'])->name('webhooks.redx');
+
 // Secret Artisan Routes
 Route::get('/run-migrations', function () {
     try {
@@ -168,9 +173,13 @@ Route::middleware(['auth', \App\Http\Middleware\AdminMiddleware::class])
         Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
         Route::post('/orders/bulk-status', [OrderController::class, 'bulkStatus'])->name('orders.bulk-status');
         Route::post('/orders/bulk-delete', [OrderController::class, 'bulkDelete'])->name('orders.bulk-delete');
+        Route::post('/orders/bulk-courier', [OrderController::class, 'bulkCourier'])->name('orders.bulk-courier');
         Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
         Route::put('/orders/{order}', [OrderController::class, 'update'])->name('orders.update');
         Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.update-status');
+        Route::post('/orders/{order}/send-courier', [OrderController::class, 'sendCourier'])->name('orders.send-courier');
+        Route::post('/orders/{order}/sync-courier-status', [OrderController::class, 'syncCourierStatus'])->name('orders.sync-courier-status');
+        Route::post('/orders/{order}/fraud-check', [OrderController::class, 'checkFraud'])->name('orders.fraud-check');
         Route::delete('/orders/{order}', [OrderController::class, 'destroy'])->name('orders.destroy');
 
         Route::resource('users', \App\Http\Controllers\Admin\UserController::class)->except(['create', 'store']);
@@ -181,6 +190,8 @@ Route::middleware(['auth', \App\Http\Middleware\AdminMiddleware::class])
         Route::post('/settings/test-gemini', [\App\Http\Controllers\Admin\SettingController::class, 'testGemini'])->name('settings.test-gemini');
         Route::post('/settings/test-capi', [\App\Http\Controllers\Admin\SettingController::class, 'testCapi'])->name('settings.test-capi');
         Route::post('/settings/test-smtp', [\App\Http\Controllers\Admin\SettingController::class, 'testSmtp'])->name('settings.test-smtp');
+        Route::post('/settings/test-steadfast', [\App\Http\Controllers\Admin\SettingController::class, 'testSteadfast'])->name('settings.test-steadfast');
+        Route::post('/settings/test-pathao', [\App\Http\Controllers\Admin\SettingController::class, 'testPathao'])->name('settings.test-pathao');
 
         Route::get('/contact-messages', [\App\Http\Controllers\Admin\ContactMessageController::class, 'index'])->name('contact-messages.index');
         Route::get('/contact-messages/{contact_message}', [\App\Http\Controllers\Admin\ContactMessageController::class, 'show'])->name('contact-messages.show');

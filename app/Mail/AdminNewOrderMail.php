@@ -24,9 +24,16 @@ class AdminNewOrderMail extends Mailable
     public function envelope(): Envelope
     {
         $siteName = $this->brand['siteName'] ?? config('app.name', 'Nawarika');
+        $riskPrefix = match (strtolower((string) $this->order->fraud_risk_level)) {
+            'high' => '[🔴 HIGH RISK] ',
+            'medium' => '[🟡 MEDIUM RISK] ',
+            'low' => '[🟢 LOW RISK] ',
+            'new' => '[🔵 NEW] ',
+            default => '',
+        };
 
         return new Envelope(
-            subject: "🚨 নতুন অর্ডার! #{$this->order->order_number} (৳" . number_format($this->order->total, 0) . ") - {$siteName}",
+            subject: "{$riskPrefix}🚨 নতুন অর্ডার! #{$this->order->order_number} (৳" . number_format($this->order->total, 0) . ") - {$siteName}",
         );
     }
 

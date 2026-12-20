@@ -54,6 +54,21 @@
 
             <div class="bulk-divider"></div>
 
+            {{-- Bulk Courier Entry Form --}}
+            <form id="bulkCourierForm" action="{{ route('admin.orders.bulk-courier') }}" method="POST" style="display:flex; align-items:center; gap:8px; margin:0;">
+                @csrf
+                <div id="bulkCourierHiddenInputs"></div>
+                <select name="provider" id="bulkCourierSelect" class="bulk-select-sm" required>
+                    <option value="steadfast">Steadfast</option>
+                    <option value="pathao">Pathao</option>
+                </select>
+                <button type="submit" class="btn btn-sm" style="background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.45); font-weight: 700;">
+                    🚚 Send to Courier
+                </button>
+            </form>
+
+            <div class="bulk-divider"></div>
+
             {{-- Bulk Status Update Form --}}
             <form id="bulkStatusForm" action="{{ route('admin.orders.bulk-status') }}" method="POST" style="display:flex; align-items:center; gap:8px; margin:0;">
                 @csrf
@@ -101,6 +116,8 @@
                         <th>Phone</th>
                         <th>Items</th>
                         <th>Total</th>
+                        <th>Risk</th>
+                        <th>Courier</th>
                         <th>Payment</th>
                         <th>Status</th>
                         <th>Date</th>
@@ -154,6 +171,50 @@
                                 <span title="{{ $productNames }}">{{ $order->items->count() }} item(s)</span>
                             </td>
                             <td style="font-weight:700;">৳{{ number_format($order->total, 2) }}</td>
+                            <td>
+                                @if($order->fraud_risk_level)
+                                    <span class="badge {{ $order->fraud_risk_badge }}" style="font-size:0.7rem;" title="{{ $order->fraud_check_data['risk_label'] ?? '' }}">
+                                        {{ strtoupper($order->fraud_risk_level) }}
+                                        @if($order->fraud_risk_score !== null)
+                                            ({{ number_format((float) $order->fraud_risk_score, 0) }}%)
+                                        @endif
+                                    </span>
+                                @else
+                                    <span style="font-size:0.72rem; color:var(--text-muted);">—</span>
+                                @endif
+                            </td>
+                            <td style="min-width:130px;">
+                                @if($order->courier_consignment_id)
+                                    <div style="display:flex; flex-direction:column; gap:2px;">
+                                        <span class="badge badge-success" style="font-size:0.68rem; width:fit-content;">
+                                            {{ ucfirst((string) $order->courier_provider) }}
+                                        </span>
+                                        <span style="font-size:0.72rem; font-family:monospace; color:var(--text-secondary);">
+                                            @if($order->courier_tracking_url)
+                                                <a href="{{ $order->courier_tracking_url }}" target="_blank" rel="noopener" style="color:#6ee7b7;">{{ $order->courier_consignment_id }}</a>
+                                            @else
+                                                {{ $order->courier_consignment_id }}
+                                            @endif
+                                        </span>
+                                        @if($order->courier_status)
+                                            <span style="font-size:0.68rem; color:var(--text-muted);">{{ $order->courier_status }}</span>
+                                        @endif
+                                    </div>
+                                @else
+                                    <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                                        <form action="{{ route('admin.orders.send-courier', $order) }}" method="POST" style="display:inline;" onsubmit="return confirm('Send Order #{{ $order->order_number }} to Steadfast?');">
+                                            @csrf
+                                            <input type="hidden" name="provider" value="steadfast">
+                                            <button type="submit" class="btn btn-sm" style="padding:2px 7px; font-size:0.7rem; background:rgba(16,185,129,0.16); color:#6ee7b7; border:1px solid rgba(16,185,129,0.4);">Steadfast</button>
+                                        </form>
+                                        <form action="{{ route('admin.orders.send-courier', $order) }}" method="POST" style="display:inline;" onsubmit="return confirm('Send Order #{{ $order->order_number }} to Pathao?');">
+                                            @csrf
+                                            <input type="hidden" name="provider" value="pathao">
+                                            <button type="submit" class="btn btn-sm" style="padding:2px 7px; font-size:0.7rem; background:rgba(239,68,68,0.15); color:#fca5a5; border:1px solid rgba(239,68,68,0.38);">Pathao</button>
+                                        </form>
+                                    </div>
+                                @endif
+                            </td>
                             <td><span class="badge badge-info">COD</span></td>
                             <td><span class="badge {{ $order->status_badge }}">{{ ucfirst($order->status) }}</span></td>
                             <td style="color:var(--text-muted); font-size:0.85rem;">{{ $order->created_at->format('M d, Y') }}</td>
@@ -211,6 +272,9 @@ document.addEventListener('DOMContentLoaded', function() {
     const bulkStatusHiddenInputs = document.getElementById('bulkStatusHiddenInputs');
     const bulkDeleteForm = document.getElementById('bulkDeleteForm');
     const bulkDeleteHiddenInputs = document.getElementById('bulkDeleteHiddenInputs');
+    const bulkCourierForm = document.getElementById('bulkCourierForm');
+    const bulkCourierSelect = document.getElementById('bulkCourierSelect');
+    const bulkCourierHiddenInputs = document.getElementById('bulkCourierHiddenInputs');
     const adminToast = document.getElementById('adminToast');
     const toastMsg = document.getElementById('toastMsg');
     const toastIcon = document.getElementById('toastIcon');
@@ -392,6 +456,35 @@ document.addEventListener('DOMContentLoaded', function() {
             });
         });
     });
+
+    // Bulk Courier Entry Form Submit
+    if (bulkCourierForm) {
+        bulkCourierForm.addEventListener('submit', function(e) {
+            const checked = document.querySelectorAll('.order-checkbox:checked');
+            if (checked.length === 0) {
+                e.preventDefault();
+                showToast('Please select at least one order to send to courier.', true);
+                return;
+            }
+
+            const provider = bulkCourierSelect ? bulkCourierSelect.value : 'steadfast';
+            if (!confirm('Send ' + checked.length + ' selected order(s) to ' + provider.toUpperCase() + '? Already-booked orders will be skipped.')) {
+                e.preventDefault();
+                return;
+            }
+
+            if (bulkCourierHiddenInputs) {
+                bulkCourierHiddenInputs.innerHTML = '';
+                checked.forEach(cb => {
+                    const input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = 'order_ids[]';
+                    input.value = cb.value;
+                    bulkCourierHiddenInputs.appendChild(input);
+                });
+            }
+        });
+    }
 
     // Bulk Status Form Submit
     if (bulkStatusForm) {

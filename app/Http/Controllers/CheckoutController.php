@@ -207,6 +207,16 @@ class CheckoutController extends Controller
             DB::commit();
             session()->forget('cart');
 
+            // Automatically run courier fraud/risk check before emailing admin (graceful fallback on error)
+            if (\App\Models\Setting::get('fraud_check_auto_on_order', '1') === '1') {
+                try {
+                    app(\App\Services\CourierFraudCheckService::class)->checkOrder($order);
+                    $order = $order->fresh(['items', 'user']);
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Auto fraud check failed at checkout: ' . $e->getMessage());
+                }
+            }
+
             // Persist hashed customer match keys in session AND 180-day encrypted _meta_ud cookie
             $matchPayload = array_merge(
                 \App\Jobs\SendFacebookCapiEvent::getCookieCustomerData(),

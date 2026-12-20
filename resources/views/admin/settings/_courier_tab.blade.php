@@ -1,0 +1,260 @@
+<div style="grid-column: 1 / -1; display: flex; flex-direction: column; gap: 24px;">
+
+    {{-- 1. STEADFAST COURIER (PACKZY API) --}}
+    <div style="background: rgba(16, 185, 129, 0.05); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 12px; padding: 20px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 12px;">
+            <div>
+                <h3 style="margin: 0; font-size: 1.1rem; color: #6ee7b7;">🚀 Steadfast Courier (Packzy API)</h3>
+                <small style="color: var(--text-muted);">One-click parcel booking, bulk booking (up to 500), live status webhooks, and official fraud score checks.</small>
+            </div>
+            <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 700;">
+                <input type="hidden" name="steadfast_enabled" value="0">
+                <input type="checkbox" name="steadfast_enabled" value="1" {{ ($settings['steadfast_enabled'] ?? '0') === '1' ? 'checked' : '' }} style="width: 18px; height: 18px; accent-color: #10b981;">
+                Enable Steadfast
+            </label>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;">
+            <div class="form-group">
+                <label for="steadfast_base_url" style="display:block; margin-bottom: 6px;">Base URL</label>
+                <input type="text" id="steadfast_base_url" name="steadfast_base_url" class="form-control"
+                       value="{{ $settings['steadfast_base_url'] ?? 'https://portal.packzy.com/api/v1' }}"
+                       placeholder="https://portal.packzy.com/api/v1"
+                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+            </div>
+            <div class="form-group">
+                <label for="steadfast_api_key" style="display:block; margin-bottom: 6px;">Api-Key</label>
+                <input type="text" id="steadfast_api_key" name="steadfast_api_key" class="form-control"
+                       value="{{ $settings['steadfast_api_key'] ?? '' }}"
+                       placeholder="Paste Steadfast API Key"
+                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+            </div>
+            <div class="form-group">
+                <label for="steadfast_secret_key" style="display:block; margin-bottom: 6px;">Secret-Key</label>
+                <input type="password" id="steadfast_secret_key" name="steadfast_secret_key" class="form-control"
+                       value="{{ $settings['steadfast_secret_key'] ?? '' }}"
+                       placeholder="Paste Steadfast Secret Key"
+                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+            </div>
+            <div class="form-group">
+                <label for="steadfast_webhook_token" style="display:block; margin-bottom: 6px;">Webhook Bearer Token (Optional Security)</label>
+                <input type="text" id="steadfast_webhook_token" name="steadfast_webhook_token" class="form-control"
+                       value="{{ $settings['steadfast_webhook_token'] ?? '' }}"
+                       placeholder="Random secret token for Authorization: Bearer ..."
+                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+            </div>
+        </div>
+
+        <div style="margin-top: 14px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 10px 12px; background: rgba(0,0,0,0.22); border-radius: 8px;">
+            <div style="font-size: 0.82rem; color: var(--text-secondary);">
+                <strong>Webhook Callback URL:</strong>
+                <code style="color: #6ee7b7; user-select: all;">{{ route('webhooks.steadfast') }}</code>
+            </div>
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <span id="steadfastTestResult" style="font-size: 0.82rem; font-weight: 600;"></span>
+                <button type="button" id="btnTestSteadfast" class="btn btn-outline btn-sm" onclick="testSteadfastConnection()">
+                    🔌 Test Connection & Balance
+                </button>
+            </div>
+        </div>
+    </div>
+
+    {{-- 2. PATHAO COURIER (MERCHANT API) --}}
+    <div style="background: rgba(239, 68, 68, 0.04); border: 1px solid rgba(239, 68, 68, 0.28); border-radius: 12px; padding: 20px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 12px;">
+            <div>
+                <h3 style="margin: 0; font-size: 1.1rem; color: #fca5a5;">📦 Pathao Courier (Aladdin Merchant API)</h3>
+                <small style="color: var(--text-muted);">OAuth2 token auth (cached automatically), parcel creation, store ID lookup, and live webhooks.</small>
+            </div>
+            <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 700;">
+                <input type="hidden" name="pathao_enabled" value="0">
+                <input type="checkbox" name="pathao_enabled" value="1" {{ ($settings['pathao_enabled'] ?? '0') === '1' ? 'checked' : '' }} style="width: 18px; height: 18px; accent-color: #ef4444;">
+                Enable Pathao
+            </label>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
+            <div class="form-group">
+                <label for="pathao_environment" style="display:block; margin-bottom: 6px;">Environment</label>
+                <select id="pathao_environment" name="pathao_environment" class="form-control" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                    <option value="production" {{ ($settings['pathao_environment'] ?? 'production') === 'production' ? 'selected' : '' }}>Production (api-hermes.pathao.com)</option>
+                    <option value="sandbox" {{ ($settings['pathao_environment'] ?? 'production') === 'sandbox' ? 'selected' : '' }}>Sandbox (Testing)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="pathao_client_id" style="display:block; margin-bottom: 6px;">Client ID</label>
+                <input type="text" id="pathao_client_id" name="pathao_client_id" class="form-control"
+                       value="{{ $settings['pathao_client_id'] ?? '' }}"
+                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+            </div>
+            <div class="form-group">
+                <label for="pathao_client_secret" style="display:block; margin-bottom: 6px;">Client Secret</label>
+                <input type="password" id="pathao_client_secret" name="pathao_client_secret" class="form-control"
+                       value="{{ $settings['pathao_client_secret'] ?? '' }}"
+                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+            </div>
+            <div class="form-group">
+                <label for="pathao_username" style="display:block; margin-bottom: 6px;">Merchant Panel Email (Username)</label>
+                <input type="text" id="pathao_username" name="pathao_username" class="form-control"
+                       value="{{ $settings['pathao_username'] ?? '' }}"
+                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+            </div>
+            <div class="form-group">
+                <label for="pathao_password" style="display:block; margin-bottom: 6px;">Merchant Panel Password</label>
+                <input type="password" id="pathao_password" name="pathao_password" class="form-control"
+                       value="{{ $settings['pathao_password'] ?? '' }}"
+                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+            </div>
+            <div class="form-group">
+                <label for="pathao_store_id" style="display:block; margin-bottom: 6px;">Store ID</label>
+                <input type="text" id="pathao_store_id" name="pathao_store_id" class="form-control"
+                       value="{{ $settings['pathao_store_id'] ?? '' }}" placeholder="Click Test Auth to list stores"
+                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+            </div>
+            <div class="form-group">
+                <label for="pathao_default_weight" style="display:block; margin-bottom: 6px;">Default Weight (kg)</label>
+                <input type="number" step="0.1" min="0.1" id="pathao_default_weight" name="pathao_default_weight" class="form-control"
+                       value="{{ $settings['pathao_default_weight'] ?? '0.5' }}"
+                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+            </div>
+            <div class="form-group">
+                <label for="pathao_webhook_secret" style="display:block; margin-bottom: 6px;">Webhook Integration Secret</label>
+                <input type="text" id="pathao_webhook_secret" name="pathao_webhook_secret" class="form-control"
+                       value="{{ $settings['pathao_webhook_secret'] ?? '' }}" placeholder="Secret from Pathao Webhook panel"
+                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+            </div>
+        </div>
+
+        <div style="margin-top: 14px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 10px 12px; background: rgba(0,0,0,0.22); border-radius: 8px;">
+            <div style="font-size: 0.82rem; color: var(--text-secondary);">
+                <strong>Webhook Callback URL:</strong>
+                <code style="color: #fca5a5; user-select: all;">{{ route('webhooks.pathao') }}</code>
+            </div>
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <span id="pathaoTestResult" style="font-size: 0.82rem; font-weight: 600;"></span>
+                <button type="button" id="btnTestPathao" class="btn btn-outline btn-sm" onclick="testPathaoConnection()">
+                    🔑 Test Auth & Fetch Stores
+                </button>
+            </div>
+        </div>
+        <div id="pathaoStoresList" style="margin-top: 10px; font-size: 0.82rem;"></div>
+    </div>
+
+    {{-- 3. REDX & MULTI-COURIER FRAUD CHECK SETTINGS --}}
+    <div style="background: rgba(59, 130, 246, 0.05); border: 1px solid rgba(59, 130, 246, 0.3); border-radius: 12px; padding: 20px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 12px;">
+            <div>
+                <h3 style="margin: 0; font-size: 1.1rem; color: #93c5fd;">🛡️ Automated Fraud Check & RedX Webhook</h3>
+                <small style="color: var(--text-muted);">Every new order is automatically scored via Steadfast official API + internal store history (and optional aggregator for Pathao/RedX network history).</small>
+            </div>
+            <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 700;">
+                <input type="hidden" name="fraud_check_auto_on_order" value="0">
+                <input type="checkbox" name="fraud_check_auto_on_order" value="1" {{ ($settings['fraud_check_auto_on_order'] ?? '1') === '1' ? 'checked' : '' }} style="width: 18px; height: 18px; accent-color: #3b82f6;">
+                Auto Fraud Check on Every Order
+            </label>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px;">
+            <div class="form-group">
+                <label for="redx_webhook_secret" style="display:block; margin-bottom: 6px;">RedX Webhook Secret (Optional)</label>
+                <input type="text" id="redx_webhook_secret" name="redx_webhook_secret" class="form-control"
+                       value="{{ $settings['redx_webhook_secret'] ?? '' }}" placeholder="Secret token for RedX callback"
+                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                <small style="color: var(--text-muted); display:block; margin-top: 4px;">
+                    Webhook URL: <code style="color: #93c5fd; user-select: all;">{{ route('webhooks.redx') }}</code>
+                </small>
+            </div>
+            <div class="form-group">
+                <label for="fraud_check_provider_url" style="display:block; margin-bottom: 6px;">Optional Aggregator API URL (Pathao + RedX Risk)</label>
+                <input type="text" id="fraud_check_provider_url" name="fraud_check_provider_url" class="form-control"
+                       value="{{ $settings['fraud_check_provider_url'] ?? '' }}" placeholder="https://example-fraud-api.com/api/v1/check"
+                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                <small style="color: var(--text-muted); display:block; margin-top: 4px;">Pathao & RedX do not expose public fraud APIs natively; add a 3rd-party aggregator here if you have one.</small>
+            </div>
+            <div class="form-group">
+                <label for="fraud_check_provider_key" style="display:block; margin-bottom: 6px;">Aggregator API Key (Optional)</label>
+                <input type="password" id="fraud_check_provider_key" name="fraud_check_provider_key" class="form-control"
+                       value="{{ $settings['fraud_check_provider_key'] ?? '' }}" placeholder="Bearer API token"
+                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+function testSteadfastConnection() {
+    const btn = document.getElementById('btnTestSteadfast');
+    const out = document.getElementById('steadfastTestResult');
+    btn.disabled = true;
+    out.style.color = '#94a3b8';
+    out.textContent = 'Testing...';
+
+    fetch('{{ route("admin.settings.test-steadfast") }}', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': '{{ csrf_token() }}',
+            'Accept': 'application/json'
+        },
+        body: JSON.stringify({
+            steadfast_base_url: document.getElementById('steadfast_base_url').value,
+            steadfast_api_key: document.getElementById('steadfast_api_key').value,
+            steadfast_secret_key: document.getElementById('steadfast_secret_key').value
+        })
+    })
+    .then(r => r.json())
+    .then(data => {
+        out.style.color = data.success ? '#34d399' : '#f87171';
+        out.textContent = data.message || (data.success ? 'Connected!' : 'Failed');
+    })
+    .catch(err => {
+        out.style.color = '#f87171';
+        out.textContent = 'Request failed: ' + err.message;
+    })
+    .finally(() => { btn.disabled = false; });
+}
+
+function testPathaoConnection() {
+    const btn = document.getElementById('btnTestPathao');
+    const out = document.getElementById('pathaoTestResult');
+    const list = document.getElementById('pathaoStoresList');
+    btn.disabled = true;
+    out.style.color = '#94a3b8';
+    out.textContent = 'Authenticating...';
+    list.innerHTML = '';
+
+    fetch('{{ route("admin.settings.test-pathao") }}', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': '{{ csrf_token() }}',
+            'Accept': 'application/json'
+        },
+        body: JSON.stringify({
+            pathao_environment: document.getElementById('pathao_environment').value,
+            pathao_client_id: document.getElementById('pathao_client_id').value,
+            pathao_client_secret: document.getElementById('pathao_client_secret').value,
+            pathao_username: document.getElementById('pathao_username').value,
+            pathao_password: document.getElementById('pathao_password').value
+        })
+    })
+    .then(r => r.json())
+    .then(data => {
+        out.style.color = data.success ? '#34d399' : '#f87171';
+        out.textContent = data.message || (data.success ? 'Connected!' : 'Failed');
+        if (data.success && Array.isArray(data.stores) && data.stores.length > 0) {
+            list.innerHTML = '<strong>Available Stores (click to use):</strong> ' + data.stores.map(s => {
+                const sid = s.store_id ?? s.id;
+                const sname = (s.store_name ?? s.name ?? 'Store').replace(/'/g, '');
+                return `<button type="button" onclick="document.getElementById('pathao_store_id').value='${sid}'" style="margin:4px 6px 0 0; padding:3px 10px; border-radius:6px; border:1px solid rgba(16,185,129,0.5); background:rgba(16,185,129,0.12); color:#6ee7b7; cursor:pointer; font-size:0.78rem;">${sname} (ID: ${sid})</button>`;
+            }).join('');
+        }
+    })
+    .catch(err => {
+        out.style.color = '#f87171';
+        out.textContent = 'Request failed: ' + err.message;
+    })
+    .finally(() => { btn.disabled = false; });
+}
+</script>

@@ -150,4 +150,38 @@ class SettingController extends Controller
 
         return response()->json($result);
     }
+
+    public function testSteadfast(Request $request, \App\Services\SteadfastService $steadfast)
+    {
+        $override = [
+            'steadfast_base_url' => $request->input('steadfast_base_url'),
+            'steadfast_api_key' => $request->input('steadfast_api_key'),
+            'steadfast_secret_key' => $request->input('steadfast_secret_key'),
+        ];
+
+        $ping = $steadfast->ping($override);
+        if (!$ping['success']) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Could not reach Steadfast API (/ping failed): ' . ($ping['message'] ?? ('HTTP ' . $ping['status'])),
+                'ping' => $ping,
+            ]);
+        }
+
+        $balance = $steadfast->getBalance($override);
+        return response()->json(array_merge($balance, ['ping' => $ping]));
+    }
+
+    public function testPathao(Request $request, \App\Services\PathaoService $pathao)
+    {
+        $override = [
+            'pathao_environment' => $request->input('pathao_environment'),
+            'pathao_client_id' => $request->input('pathao_client_id'),
+            'pathao_client_secret' => $request->input('pathao_client_secret'),
+            'pathao_username' => $request->input('pathao_username'),
+            'pathao_password' => $request->input('pathao_password'),
+        ];
+
+        return response()->json($pathao->getStores($override));
+    }
 }

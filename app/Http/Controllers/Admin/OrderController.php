@@ -362,4 +362,104 @@ class OrderController extends Controller
 
         return back()->with('success', "Successfully deleted {$deletedCount} order(s).");
     }
+
+    public function sendCourier(Request $request, Order $order)
+    {
+        $request->validate([
+            'provider' => 'required|in:steadfast,pathao',
+            'force' => 'nullable|boolean',
+        ]);
+
+        if (!empty($order->courier_consignment_id) && !$request->boolean('force')) {
+            return back()->with('error', "Order #{$order->order_number} is already booked with " . ucfirst((string) $order->courier_provider) . " (CID: {$order->courier_consignment_id}).");
+        }
+
+        $provider = $request->input('provider');
+        $service = $provider === 'pathao'
+            ? app(\App\Services\PathaoService::class)
+            : app(\App\Services\SteadfastService::class);
+
+        $result = $service->createOrder($order);
+
+        if ($result['success']) {
+            return back()->with('success', $result['message']);
+        }
+
+        return back()->with('error', 'Courier booking failed: ' . $result['message']);
+    }
+
+    public function bulkCourier(Request $request)
+    {
+        $request->validate([
+            'order_ids' => 'required|array|min:1',
+            'order_ids.*' => 'exists:orders,id',
+            'provider' => 'required|in:steadfast,pathao',
+        ]);
+
+        $orders = Order::with('items')->whereIn('id', $request->order_ids)->get();
+        $provider = $request->input('provider');
+        $service = $provider === 'pathao'
+            ? app(\App\Services\PathaoService::class)
+            : app(\App\Services\SteadfastService::class);
+
+        $summary = $service->createBulkOrders($orders);
+        $label = ucfirst($provider);
+
+        $msg = "{$label} bulk entry: {$summary['booked']} booked";
+        if ($summary['skipped'] > 0) {
+            $msg .= ", {$summary['skipped']} already booked (skipped)";
+        }
+        if ($summary['failed'] > 0) {
+            $msg .= ", {$summary['failed']} failed";
+        }
+        $msg .= '.';
+
+        if (!empty($summary['errors'])) {
+            $msg .= ' Errors: ' . implode(' | ', array_slice($summary['errors'], 0, 5));
+        }
+
+        $flashType = $summary['booked'] > 0 ? 'success' : 'error';
+        return back()->with($flashType, $msg);
+    }
+
+    public function syncCourierStatus(Order $order)
+    {
+        if (empty($order->courier_provider)) {
+            return back()->with('error', 'Order has not been sent to any courier yet.');
+        }
+
+        $result = match ($order->courier_provider) {
+            'steadfast' => app(\App\Services\SteadfastService::class)->syncOrderStatus($order),
+            'pathao' => app(\App\Services\PathaoService::class)->syncOrderStatus($order),
+            default => ['success' => false, 'message' => 'Live sync is not supported for ' . ucfirst($order->courier_provider) . '.'],
+        };
+
+        if (!$result['success']) {
+            return back()->with('error', $result['message']);
+        }
+
+        // Apply final mapped status if reached
+        $mapped = $result['mapped_status'] ?? null;
+        if ($mapped === 'delivered' && $order->status !== 'delivered') {
+            $order->update(['status' => 'delivered']);
+            $this->handleCapiPurchase($order);
+        } elseif ($mapped === 'cancelled' && $order->status !== 'cancelled') {
+            $order->update(['status' => 'cancelled']);
+            $this->handleStockAndCapiCancel($order);
+        } elseif ($mapped === 'shipped' && in_array($order->status, ['pending', 'processing', 'confirm'], true)) {
+            $order->update(['status' => 'shipped']);
+        }
+
+        return back()->with('success', $result['message']);
+    }
+
+    public function checkFraud(Order $order, \App\Services\CourierFraudCheckService $fraudService)
+    {
+        $result = $fraudService->checkOrder($order);
+        $rate = isset($result['summary']['success_rate']) && $result['summary']['success_rate'] !== null
+            ? number_format((float) $result['summary']['success_rate'], 1) . '%'
+            : 'N/A';
+
+        return back()->with('success', "Fraud risk check complete: {$result['risk_label']} (Success rate: {$rate}).");
+    }
 }

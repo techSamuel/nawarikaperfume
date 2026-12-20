@@ -15,6 +15,7 @@
                 'contact' => ['icon' => '📞', 'label' => 'Contact'],
                 'chat' => ['icon' => '💬', 'label' => 'Floating Chat'],
                 'checkout' => ['icon' => '🛒', 'label' => 'Checkout'],
+                'courier' => ['icon' => '🚚', 'label' => 'Courier & Fraud'],
                 'tracking' => ['icon' => '📈', 'label' => 'Tracking & API'],
                 'ai' => ['icon' => '🤖', 'label' => 'AI & Gemini'],
                 'policies' => ['icon' => '📜', 'label' => 'Policy Pages'],
@@ -1418,6 +1419,10 @@
                     }
                 </script>
             </div>
+            @endif
+
+            @if($tab == 'courier')
+                @include('admin.settings._courier_tab')
             @endif
 
         </div>

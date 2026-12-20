@@ -1,0 +1,427 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Mail\AdminNewOrderMail;
+use App\Models\Category;
+use App\Models\Order;
+use App\Models\Product;
+use App\Models\Setting;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Tests\TestCase;
+
+class CourierAndFraudCheckTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function createAdmin(): User
+    {
+        return User::factory()->create(['role' => 'admin']);
+    }
+
+    private function createProduct(int $stock = 20, float $price = 499): Product
+    {
+        $cat = Category::firstOrCreate(['slug' => 'courier-test-cat'], ['name' => 'Courier Test', 'is_active' => true]);
+        return Product::create([
+            'category_id' => $cat->id,
+            'name' => 'Test Perfume 30ml',
+            'slug' => 'test-perfume-' . uniqid(),
+            'price' => $price,
+            'stock' => $stock,
+            'is_active' => true,
+        ]);
+    }
+
+    private function configureSteadfast(): void
+    {
+        Setting::updateOrCreate(['key' => 'steadfast_enabled'], ['value' => '1']);
+        Setting::updateOrCreate(['key' => 'steadfast_base_url'], ['value' => 'https://portal.packzy.com/api/v1']);
+        Setting::updateOrCreate(['key' => 'steadfast_api_key'], ['value' => 'sf_test_key']);
+        Setting::updateOrCreate(['key' => 'steadfast_secret_key'], ['value' => 'sf_test_secret']);
+        Setting::updateOrCreate(['key' => 'steadfast_webhook_token'], ['value' => 'sf_wh_secret_123']);
+        Setting::updateOrCreate(['key' => 'fraud_check_auto_on_order'], ['value' => '1']);
+        Setting::updateOrCreate(['key' => 'admin_order_notification_email'], ['value' => 'admin@example.test']);
+        Cache::forget('site_settings');
+    }
+
+    private function configurePathao(): void
+    {
+        Setting::updateOrCreate(['key' => 'pathao_enabled'], ['value' => '1']);
+        Setting::updateOrCreate(['key' => 'pathao_environment'], ['value' => 'sandbox']);
+        Setting::updateOrCreate(['key' => 'pathao_client_id'], ['value' => 'pt_client_id']);
+        Setting::updateOrCreate(['key' => 'pathao_client_secret'], ['value' => 'pt_client_secret']);
+        Setting::updateOrCreate(['key' => 'pathao_username'], ['value' => 'merchant@example.test']);
+        Setting::updateOrCreate(['key' => 'pathao_password'], ['value' => 'secretpass']);
+        Setting::updateOrCreate(['key' => 'pathao_store_id'], ['value' => '12345']);
+        Setting::updateOrCreate(['key' => 'pathao_webhook_secret'], ['value' => 'pt_wh_secret_456']);
+        Cache::forget('site_settings');
+    }
+
+    public function test_admin_courier_settings_tab_saves_keys_and_tests_connections(): void
+    {
+        $admin = $this->createAdmin();
+
+        $this->actingAs($admin)->get(route('admin.settings.index', ['tab' => 'courier']))
+            ->assertStatus(200)
+            ->assertSee('Steadfast Courier (Packzy API)')
+            ->assertSee('Pathao Courier (Aladdin Merchant API)')
+            ->assertSee(route('webhooks.steadfast'), false)
+            ->assertSee(route('webhooks.pathao'), false);
+
+        $this->actingAs($admin)->post(route('admin.settings.store'), [
+            'current_tab' => 'courier',
+            'steadfast_enabled' => '1',
+            'steadfast_base_url' => 'https://portal.packzy.com/api/v1',
+            'steadfast_api_key' => 'fake_key_abc',
+            'steadfast_secret_key' => 'fake_secret_xyz',
+            'steadfast_webhook_token' => 'wh_tok',
+            'pathao_enabled' => '1',
+            'pathao_environment' => 'sandbox',
+            'pathao_client_id' => 'cid',
+            'pathao_client_secret' => 'csec',
+            'pathao_username' => 'u@test.com',
+            'pathao_password' => 'pass',
+            'pathao_store_id' => '777',
+            'fraud_check_auto_on_order' => '1',
+        ])->assertRedirect(route('admin.settings.index', ['tab' => 'courier']));
+
+        $this->assertEquals('fake_key_abc', Setting::get('steadfast_api_key'));
+        $this->assertEquals('777', Setting::get('pathao_store_id'));
+
+        Http::fake([
+            'https://portal.packzy.com/api/v1/ping' => Http::response(['status' => 'ok'], 200),
+            'https://portal.packzy.com/api/v1/get_balance' => Http::response(['status' => 200, 'current_balance' => 4520.50], 200),
+            'https://courier-api-sandbox.pathao.com/aladdin/api/v1/issue-token' => Http::response(['access_token' => 'tok_123', 'expires_in' => 3600], 200),
+            'https://courier-api-sandbox.pathao.com/aladdin/api/v1/stores' => Http::response([
+                'data' => ['data' => [['store_id' => 777, 'store_name' => 'Nawarika Main']]],
+            ], 200),
+        ]);
+
+        $this->actingAs($admin)->postJson(route('admin.settings.test-steadfast'), [
+            'steadfast_api_key' => 'fake_key_abc',
+            'steadfast_secret_key' => 'fake_secret_xyz',
+        ])->assertStatus(200)->assertJson(['success' => true, 'balance' => 4520.50]);
+
+        $this->actingAs($admin)->postJson(route('admin.settings.test-pathao'), [
+            'pathao_environment' => 'sandbox',
+            'pathao_client_id' => 'cid',
+            'pathao_client_secret' => 'csec',
+            'pathao_username' => 'u@test.com',
+            'pathao_password' => 'pass',
+        ])->assertStatus(200)->assertJson(['success' => true]);
+    }
+
+    public function test_checkout_runs_steadfast_fraud_check_and_sends_high_risk_report_in_admin_email(): void
+    {
+        $this->configureSteadfast();
+        Mail::fake();
+        Http::fake([
+            'https://portal.packzy.com/api/v1/fraud_check/score/01711223344' => Http::response([
+                'phone' => '01711223344',
+                'score' => 33.33,
+                'status' => 'Risky',
+                'data' => [
+                    'total_parcels' => 9,
+                    'total_delivered' => 3,
+                    'total_cancelled' => 6,
+                    'delivered_percentage' => 33.33,
+                    'return_percentage' => 66.67,
+                    'total_fraud_reports' => ['Fake order reported'],
+                ],
+            ], 200),
+        ]);
+
+        $product = $this->createProduct();
+        $this->post(route('cart.add', $product->id), ['quantity' => 1]);
+        $this->post(route('checkout.store'), [
+            'name' => 'Risky Buyer',
+            'phone' => '01711223344',
+            'address' => 'Mirpur, Dhaka',
+        ])->assertRedirect();
+
+        $order = Order::latest()->firstOrFail();
+        $this->assertEquals('high', $order->fraud_risk_level);
+        $this->assertEquals(33.33, (float) $order->fraud_risk_score);
+        $this->assertEquals(9, $order->fraud_check_data['summary']['total_parcels']);
+        $this->assertEquals(1, $order->fraud_check_data['summary']['fraud_reports']);
+
+        Mail::assertSent(AdminNewOrderMail::class, function (AdminNewOrderMail $mail) use ($order) {
+            $envelope = $mail->envelope();
+            $rendered = $mail->render();
+            return $mail->order->id === $order->id
+                && str_contains($envelope->subject, 'HIGH RISK')
+                && str_contains($rendered, 'HIGH RISK')
+                && str_contains($rendered, 'Steadfast');
+        });
+    }
+
+    public function test_one_click_single_dispatch_to_steadfast_sanitizes_fields(): void
+    {
+        $this->configureSteadfast();
+        $admin = $this->createAdmin();
+        $product = $this->createProduct();
+        $order = Order::create([
+            'order_number' => 'ORD-SF-101',
+            'name' => 'Jahid {Hasan} $1',
+            'phone' => '8801712345678',
+            'address' => 'House <12>; Dhanmondi, Dhaka',
+            'subtotal' => 499,
+            'shipping' => 70,
+            'total' => 569,
+            'status' => 'pending',
+        ]);
+        $order->items()->create([
+            'product_id' => $product->id,
+            'product_name' => $product->name,
+            'price' => 499,
+            'quantity' => 1,
+        ]);
+
+        Http::fake([
+            'https://portal.packzy.com/api/v1/create_order' => Http::response([
+                'status' => 200,
+                'message' => 'Consignment has been created successfully.',
+                'consignment' => [
+                    'consignment_id' => 998877,
+                    'invoice' => 'ORD-SF-101',
+                    'tracking_code' => 'TRK-SF-99',
+                    'status' => 'in_review',
+                ],
+            ], 200),
+        ]);
+
+        $this->actingAs($admin)->post(route('admin.orders.send-courier', $order), [
+            'provider' => 'steadfast',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $order->refresh();
+        $this->assertEquals('steadfast', $order->courier_provider);
+        $this->assertEquals('998877', $order->courier_consignment_id);
+        $this->assertEquals('TRK-SF-99', $order->courier_tracking_code);
+        $this->assertEquals('in_review', $order->courier_status);
+        $this->assertEquals('shipped', $order->status);
+
+        Http::assertSent(function ($req) {
+            return str_contains($req->url(), '/create_order')
+                && $req['recipient_phone'] === '01712345678'
+                && !str_contains($req['recipient_name'], '{')
+                && !str_contains($req['recipient_name'], '$')
+                && !str_contains($req['recipient_address'], '<')
+                && !str_contains($req['recipient_address'], ';');
+        });
+    }
+
+    public function test_one_click_single_dispatch_to_pathao_authenticates_and_books_order(): void
+    {
+        $this->configurePathao();
+        $admin = $this->createAdmin();
+        $product = $this->createProduct();
+        $order = Order::create([
+            'order_number' => 'ORD-PT-201',
+            'name' => 'Tanvir Ahmed',
+            'phone' => '01812345678',
+            'address' => 'Banani, Dhaka',
+            'subtotal' => 499,
+            'shipping' => 70,
+            'total' => 569,
+            'status' => 'confirm',
+        ]);
+        $order->items()->create([
+            'product_id' => $product->id,
+            'product_name' => $product->name,
+            'price' => 499,
+            'quantity' => 1,
+        ]);
+
+        Http::fake([
+            'https://courier-api-sandbox.pathao.com/aladdin/api/v1/issue-token' => Http::response([
+                'access_token' => 'pathao_tok_abc',
+                'expires_in' => 3600,
+            ], 200),
+            'https://courier-api-sandbox.pathao.com/aladdin/api/v1/orders' => Http::response([
+                'code' => 200,
+                'data' => [
+                    'consignment_id' => 'PT-CON-555',
+                    'merchant_order_id' => 'ORD-PT-201',
+                    'order_status' => 'Pending',
+                ],
+            ], 200),
+        ]);
+
+        $this->actingAs($admin)->post(route('admin.orders.send-courier', $order), [
+            'provider' => 'pathao',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $order->refresh();
+        $this->assertEquals('pathao', $order->courier_provider);
+        $this->assertEquals('PT-CON-555', $order->courier_consignment_id);
+        $this->assertEquals('shipped', $order->status);
+    }
+
+    public function test_bulk_courier_dispatch_books_selected_and_skips_already_booked(): void
+    {
+        $this->configureSteadfast();
+        $admin = $this->createAdmin();
+
+        $o1 = Order::create(['order_number' => 'ORD-BK-1', 'name' => 'A', 'phone' => '01700000001', 'address' => 'Dhaka 1', 'subtotal' => 500, 'shipping' => 70, 'total' => 570, 'status' => 'pending']);
+        $o2 = Order::create(['order_number' => 'ORD-BK-2', 'name' => 'B', 'phone' => '01700000002', 'address' => 'Dhaka 2', 'subtotal' => 600, 'shipping' => 70, 'total' => 670, 'status' => 'pending']);
+        $o3 = Order::create(['order_number' => 'ORD-BK-3', 'name' => 'C', 'phone' => '01700000003', 'address' => 'Dhaka 3', 'subtotal' => 700, 'shipping' => 70, 'total' => 770, 'status' => 'shipped', 'courier_provider' => 'steadfast', 'courier_consignment_id' => 'ALREADY-1']);
+
+        Http::fake([
+            'https://portal.packzy.com/api/v1/create_order/bulk-order' => Http::response([
+                'status' => 200,
+                'data' => [
+                    ['invoice' => 'ORD-BK-1', 'consignment_id' => 1001, 'tracking_code' => 'TRK-1', 'status' => 'success'],
+                    ['invoice' => 'ORD-BK-2', 'consignment_id' => 1002, 'tracking_code' => 'TRK-2', 'status' => 'success'],
+                ],
+            ], 200),
+        ]);
+
+        $this->actingAs($admin)->post(route('admin.orders.bulk-courier'), [
+            'provider' => 'steadfast',
+            'order_ids' => [$o1->id, $o2->id, $o3->id],
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $this->assertEquals('1001', $o1->fresh()->courier_consignment_id);
+        $this->assertEquals('1002', $o2->fresh()->courier_consignment_id);
+        $this->assertEquals('ALREADY-1', $o3->fresh()->courier_consignment_id);
+    }
+
+    public function test_steadfast_webhook_respects_auth_pending_safety_delivered_capi_and_cancel_stock(): void
+    {
+        $this->configureSteadfast();
+        Setting::updateOrCreate(['key' => 'fb_pixel_id'], ['value' => '1769412337419122']);
+        Setting::updateOrCreate(['key' => 'capi_token'], ['value' => 'EAATEST']);
+        Cache::forget('site_settings');
+
+        Http::fake(['https://graph.facebook.com/*' => Http::response(['events_received' => 1], 200)]);
+
+        $product = $this->createProduct(10);
+        $order = Order::create([
+            'order_number' => 'ORD-WH-1',
+            'name' => 'Webhook Customer',
+            'phone' => '01911223344',
+            'address' => 'Dhaka',
+            'subtotal' => 499,
+            'shipping' => 70,
+            'total' => 569,
+            'status' => 'shipped',
+            'courier_provider' => 'steadfast',
+            'courier_consignment_id' => '555666',
+        ]);
+        $order->items()->create([
+            'product_id' => $product->id,
+            'product_name' => $product->name,
+            'price' => 499,
+            'quantity' => 2,
+        ]);
+
+        // Bad Bearer token rejected
+        $this->postJson(route('webhooks.steadfast'), ['consignment_id' => 555666, 'status' => 'delivered'])
+            ->assertStatus(401);
+
+        // Approval pending MUST NOT settle order as delivered
+        $this->withHeaders(['Authorization' => 'Bearer sf_wh_secret_123'])
+            ->postJson(route('webhooks.steadfast'), [
+                'consignment_id' => 555666,
+                'invoice' => 'ORD-WH-1',
+                'status' => 'delivered_approval_pending',
+            ])->assertStatus(200);
+
+        $order->refresh();
+        $this->assertEquals('delivered_approval_pending', $order->courier_status);
+        $this->assertEquals('shipped', $order->status);
+        $this->assertNull($order->capi_purchase_sent_at);
+
+        // Confirmed delivered settles order & sends Purchase CAPI
+        $this->withHeaders(['Authorization' => 'Bearer sf_wh_secret_123'])
+            ->postJson(route('webhooks.steadfast'), [
+                'consignment_id' => 555666,
+                'invoice' => 'ORD-WH-1',
+                'status' => 'delivered',
+            ])->assertStatus(200);
+
+        $order->refresh();
+        $this->assertEquals('delivered', $order->status);
+        $this->assertNotNull($order->capi_purchase_sent_at);
+
+        Http::assertSent(fn ($req) => ($req->data()['data'][0]['event_name'] ?? null) === 'Purchase');
+
+        // Cancelled webhook on another order restores stock & sends CancelOrder CAPI
+        $order2 = Order::create([
+            'order_number' => 'ORD-WH-2',
+            'name' => 'Cancel Customer',
+            'phone' => '01955667788',
+            'address' => 'Sylhet',
+            'subtotal' => 499,
+            'shipping' => 70,
+            'total' => 569,
+            'status' => 'shipped',
+            'courier_provider' => 'steadfast',
+            'courier_consignment_id' => '777888',
+        ]);
+        $order2->items()->create([
+            'product_id' => $product->id,
+            'product_name' => $product->name,
+            'price' => 499,
+            'quantity' => 3,
+        ]);
+
+        $this->withHeaders(['Authorization' => 'Bearer sf_wh_secret_123'])
+            ->postJson(route('webhooks.steadfast'), [
+                'consignment_id' => 777888,
+                'invoice' => 'ORD-WH-2',
+                'status' => 'cancelled',
+            ])->assertStatus(200);
+
+        $this->assertEquals('cancelled', $order2->fresh()->status);
+        $this->assertEquals(13, $product->fresh()->stock);
+        Http::assertSent(fn ($req) => ($req->data()['data'][0]['event_name'] ?? null) === 'CancelOrder');
+    }
+
+    public function test_pathao_webhook_verifies_signature_handles_handshake_and_updates_status(): void
+    {
+        $this->configurePathao();
+        $order = Order::create([
+            'order_number' => 'ORD-PTWH-1',
+            'name' => 'Pathao Customer',
+            'phone' => '01722334455',
+            'address' => 'Gulshan, Dhaka',
+            'subtotal' => 499,
+            'shipping' => 70,
+            'total' => 569,
+            'status' => 'shipped',
+            'courier_provider' => 'pathao',
+            'courier_consignment_id' => 'PT-999',
+        ]);
+
+        // Bad signature rejected
+        $this->postJson(route('webhooks.pathao'), ['event' => 'webhook_integration'])
+            ->assertStatus(401);
+
+        // Valid handshake returns 202 + secret header
+        $this->withHeaders(['X-PATHAO-Signature' => 'pt_wh_secret_456'])
+            ->postJson(route('webhooks.pathao'), ['event' => 'webhook_integration'])
+            ->assertStatus(202)
+            ->assertHeader('X-Pathao-Merchant-Webhook-Integration-Secret', 'pt_wh_secret_456');
+
+        // Delivered webhook updates order status
+        $this->withHeaders(['X-PATHAO-Signature' => 'pt_wh_secret_456'])
+            ->postJson(route('webhooks.pathao'), [
+                'consignment_id' => 'PT-999',
+                'merchant_order_id' => 'ORD-PTWH-1',
+                'order_status' => 'Delivered',
+                'order_status_slug' => 'delivered',
+            ])
+            ->assertStatus(202)
+            ->assertHeader('X-Pathao-Merchant-Webhook-Integration-Secret', 'pt_wh_secret_456');
+
+        $order->refresh();
+        $this->assertEquals('delivered', $order->status);
+        $this->assertEquals('Delivered', $order->courier_status);
+    }
+}

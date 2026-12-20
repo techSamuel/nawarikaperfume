@@ -90,7 +90,7 @@ class EnsureMetaTrackingCookies
             return false;
         }
 
-        if ($request->is('admin', 'admin/*', 'api/*', 'cart/*', 'checkout/sidebar', 'sitemap.xml', 'robots.txt', 'facebook-catalog.xml', 'clear-cache', 'run-*')) {
+        if ($request->is('admin', 'admin/*', 'api/*', 'webhooks/*', 'cart/*', 'checkout/sidebar', 'sitemap.xml', 'robots.txt', 'facebook-catalog.xml', 'clear-cache', 'run-*')) {
             return false;
         }
 

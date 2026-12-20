@@ -150,6 +150,134 @@
 </div>
 
 <div class="order-detail-grid" style="margin-top: 24px;">
+    {{-- COURIER DISPATCH & LIVE STATUS --}}
+    <div class="order-info-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
+            <h3 style="margin:0;">🚚 Courier Dispatch & Tracking</h3>
+            @if($order->courier_consignment_id)
+                <form action="{{ route('admin.orders.sync-courier-status', $order) }}" method="POST" style="margin:0;">
+                    @csrf
+                    <button type="submit" class="btn btn-outline btn-sm" style="font-size:0.75rem;">🔄 Sync Status</button>
+                </form>
+            @endif
+        </div>
+
+        @if($order->courier_consignment_id)
+            <div class="order-info-row"><span>Provider</span><span class="badge badge-success">{{ ucfirst((string) $order->courier_provider) }}</span></div>
+            <div class="order-info-row"><span>Consignment ID</span><span style="font-family:monospace;">{{ $order->courier_consignment_id }}</span></div>
+            @if($order->courier_tracking_code)
+                <div class="order-info-row">
+                    <span>Tracking Code</span>
+                    <span style="font-family:monospace;">
+                        @if($order->courier_tracking_url)
+                            <a href="{{ $order->courier_tracking_url }}" target="_blank" rel="noopener" style="color:#6ee7b7; text-decoration:underline;">{{ $order->courier_tracking_code }} ↗</a>
+                        @else
+                            {{ $order->courier_tracking_code }}
+                        @endif
+                    </span>
+                </div>
+            @endif
+            <div class="order-info-row"><span>Live Courier Status</span><span class="badge badge-info">{{ $order->courier_status ?? 'Pending' }}</span></div>
+            @if($order->courier_booked_at)
+                <div class="order-info-row"><span>Booked At</span><span>{{ $order->courier_booked_at->format('M d, Y h:i A') }}</span></div>
+            @endif
+            @if($order->courier_status_updated_at)
+                <div class="order-info-row"><span>Last Updated</span><span>{{ $order->courier_status_updated_at->format('M d, Y h:i A') }}</span></div>
+            @endif
+        @else
+            <p style="color:var(--text-secondary); font-size:0.88rem; margin:0 0 14px;">This order has not been booked with a courier yet. Send it with one click:</p>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <form action="{{ route('admin.orders.send-courier', $order) }}" method="POST" onsubmit="return confirm('Send Order #{{ $order->order_number }} to Steadfast?');">
+                    @csrf
+                    <input type="hidden" name="provider" value="steadfast">
+                    <button type="submit" class="btn btn-primary btn-sm" style="background: linear-gradient(135deg, #10b981, #059669); border:none;">🚀 Send to Steadfast</button>
+                </form>
+                <form action="{{ route('admin.orders.send-courier', $order) }}" method="POST" onsubmit="return confirm('Send Order #{{ $order->order_number }} to Pathao?');">
+                    @csrf
+                    <input type="hidden" name="provider" value="pathao">
+                    <button type="submit" class="btn btn-outline btn-sm" style="border-color:rgba(239,68,68,0.5); color:#fca5a5;">📦 Send to Pathao</button>
+                </form>
+            </div>
+        @endif
+    </div>
+
+    {{-- FRAUD & DELIVERY RISK REPORT --}}
+    <div class="order-info-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
+            <h3 style="margin:0;">🛡️ Fraud & Risk Report</h3>
+            <form action="{{ route('admin.orders.fraud-check', $order) }}" method="POST" style="margin:0;">
+                @csrf
+                <button type="submit" class="btn btn-outline btn-sm" style="font-size:0.75rem;">🔄 Check Risk Now</button>
+            </form>
+        </div>
+
+        @php
+            $fd = is_array($order->fraud_check_data) ? $order->fraud_check_data : null;
+            $fSum = $fd['summary'] ?? [];
+            $fCouriers = $fd['couriers'] ?? [];
+        @endphp
+        @if($fd)
+            <div class="order-info-row">
+                <span>Risk Level</span>
+                <span class="badge {{ $order->fraud_risk_badge }}">{{ $fd['risk_label'] ?? strtoupper((string) $order->fraud_risk_level) }}</span>
+            </div>
+            <div class="order-info-row">
+                <span>Success Rate</span>
+                <span style="font-weight:700;">{{ isset($fSum['success_rate']) && $fSum['success_rate'] !== null ? number_format((float) $fSum['success_rate'], 1) . '%' : 'N/A' }}</span>
+            </div>
+            <div class="order-info-row">
+                <span>Parcels (Delivered / Cancelled)</span>
+                <span>{{ (int) ($fSum['total_parcels'] ?? 0) }} (<span style="color:#34d399;">{{ (int) ($fSum['total_delivered'] ?? 0) }}</span> / <span style="color:#f87171;">{{ (int) ($fSum['total_cancelled'] ?? 0) }}</span>)</span>
+            </div>
+            @if((int) ($fSum['fraud_reports'] ?? 0) > 0)
+                <div class="order-info-row">
+                    <span>Fraud Reports</span>
+                    <span style="color:#f87171; font-weight:800;">⚠️ {{ (int) $fSum['fraud_reports'] }}</span>
+                </div>
+            @endif
+            @if(!empty($fCouriers))
+                <table style="width:100%; font-size:0.78rem; margin-top:10px; border-collapse:collapse;">
+                    <thead>
+                        <tr style="color:var(--text-muted); border-bottom:1px solid var(--border-color);">
+                            <th style="text-align:left; padding:4px 0;">Source</th>
+                            <th style="text-align:right; padding:4px 0;">Total</th>
+                            <th style="text-align:right; padding:4px 0;">OK</th>
+                            <th style="text-align:right; padding:4px 0;">Cancel</th>
+                            <th style="text-align:right; padding:4px 0;">Rate</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach(['steadfast' => 'Steadfast', 'pathao' => 'Pathao', 'redx' => 'RedX', 'store_history' => 'Store'] as $ck => $cl)
+                            @php $cr = $fCouriers[$ck] ?? null; @endphp
+                            @if($cr)
+                                <tr style="border-bottom:1px solid rgba(255,255,255,0.04);">
+                                    <td style="padding:5px 0; font-weight:600;">{{ $cl }}</td>
+                                    <td style="padding:5px 0; text-align:right;">{{ !empty($cr['available']) ? (int) ($cr['total_parcels'] ?? 0) : '—' }}</td>
+                                    <td style="padding:5px 0; text-align:right; color:#34d399;">{{ !empty($cr['available']) ? (int) ($cr['total_delivered'] ?? 0) : '—' }}</td>
+                                    <td style="padding:5px 0; text-align:right; color:#f87171;">{{ !empty($cr['available']) ? (int) ($cr['total_cancelled'] ?? 0) : '—' }}</td>
+                                    <td style="padding:5px 0; text-align:right;">
+                                        @if(!empty($cr['available']) && isset($cr['success_rate']) && $cr['success_rate'] !== null)
+                                            {{ number_format((float) $cr['success_rate'], 0) }}%
+                                        @else
+                                            <span style="color:var(--text-muted);">N/A</span>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endif
+                        @endforeach
+                    </tbody>
+                </table>
+            @endif
+            @if($order->fraud_checked_at)
+                <div style="margin-top:8px; font-size:0.72rem; color:var(--text-muted);">Checked: {{ $order->fraud_checked_at->format('M d, Y h:i A') }}</div>
+            @endif
+        @else
+            <p style="color:var(--text-secondary); font-size:0.88rem; margin:0;">No risk check recorded for this order yet. Click <strong>Check Risk Now</strong> to scan Steadfast & store history.</p>
+        @endif
+    </div>
+</div>
+
+<div class="order-detail-grid" style="margin-top: 24px;">
     {{-- CUSTOMER TECHNICAL DETAILS --}}
     <div class="order-info-card" style="grid-column: 1 / -1;">
         <h3>Customer Technical Details & Meta Tracking</h3>

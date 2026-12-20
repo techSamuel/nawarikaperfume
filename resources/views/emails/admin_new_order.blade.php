@@ -97,6 +97,86 @@
                 @endif
             </div>
 
+            {{-- FRAUD & DELIVERY RISK REPORT --}}
+            @php
+                $fraudData = is_array($order->fraud_check_data) ? $order->fraud_check_data : null;
+                $riskLevel = strtolower((string) ($order->fraud_risk_level ?? ($fraudData['risk_level'] ?? '')));
+                $riskStyle = match($riskLevel) {
+                    'high' => ['bg' => 'rgba(239, 68, 68, 0.16)', 'border' => 'rgba(239, 68, 68, 0.5)', 'badge' => '#ef4444', 'text' => '🔴 HIGH RISK — কল করে ও প্রয়োজনে অ্যাডভান্স নিয়ে কনফার্ম করুন'],
+                    'medium' => ['bg' => 'rgba(245, 158, 11, 0.14)', 'border' => 'rgba(245, 158, 11, 0.45)', 'badge' => '#f59e0b', 'text' => '🟡 MEDIUM RISK — ডেলিভারির আগে ভালোভাবে যাচাই করুন'],
+                    'low' => ['bg' => 'rgba(16, 185, 129, 0.14)', 'border' => 'rgba(16, 185, 129, 0.45)', 'badge' => '#10b981', 'text' => '🟢 LOW RISK (SAFE) — ভালো ডেলিভারি রেকর্ড'],
+                    default => ['bg' => 'rgba(59, 130, 246, 0.14)', 'border' => 'rgba(59, 130, 246, 0.4)', 'badge' => '#3b82f6', 'text' => '🔵 NEW CUSTOMER — কোনো পূর্ববর্তী রিটার্ন রেকর্ড নেই'],
+                };
+                $fSummary = $fraudData['summary'] ?? [];
+                $fCouriers = $fraudData['couriers'] ?? [];
+            @endphp
+            @if($fraudData || $riskLevel !== '')
+            <div class="card" style="background: {{ $riskStyle['bg'] }}; border: 1px solid {{ $riskStyle['border'] }};">
+                <div class="card-header">
+                    <span class="card-title" style="color: #f8fafc;">🛡️ কুরিয়ার ফ্রড ও ডেলিভারি রিস্ক রিপোর্ট</span>
+                    <span style="display:inline-block; background: {{ $riskStyle['badge'] }}; color: #fff; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; text-transform: uppercase;">
+                        {{ strtoupper($riskLevel ?: 'NEW') }}
+                    </span>
+                </div>
+                <div style="font-size: 13px; color: #f1f5f9; font-weight: 600; margin-bottom: 12px;">
+                    {{ $riskStyle['text'] }}
+                </div>
+                <div class="info-row">
+                    <span class="info-label">ডেলিভারি সাকসেস রেট:</span>
+                    <span class="info-value">{{ isset($fSummary['success_rate']) && $fSummary['success_rate'] !== null ? number_format((float) $fSummary['success_rate'], 1) . '%' : 'N/A' }}</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">মোট পার্সেল / ডেলিভারড / বাতিল:</span>
+                    <span class="info-value">
+                        {{ (int) ($fSummary['total_parcels'] ?? 0) }} /
+                        <span style="color:#34d399;">{{ (int) ($fSummary['total_delivered'] ?? 0) }}</span> /
+                        <span style="color:#f87171;">{{ (int) ($fSummary['total_cancelled'] ?? 0) }}</span>
+                    </span>
+                </div>
+                @if((int) ($fSummary['fraud_reports'] ?? 0) > 0)
+                <div class="info-row">
+                    <span class="info-label" style="color:#fca5a5;">ফ্রড রিপোর্ট সংখ্যা:</span>
+                    <span class="info-value" style="color:#f87171; font-weight:800;">⚠️ {{ (int) $fSummary['fraud_reports'] }} টি রিপোর্ট</span>
+                </div>
+                @endif
+                @if(!empty($fCouriers))
+                <table style="margin-top: 10px;">
+                    <thead>
+                        <tr>
+                            <th>কুরিয়ার</th>
+                            <th class="text-right">মোট</th>
+                            <th class="text-right">ডেলিভারড</th>
+                            <th class="text-right">বাতিল</th>
+                            <th class="text-right">সাকসেস</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach(['steadfast' => 'Steadfast', 'pathao' => 'Pathao', 'redx' => 'RedX', 'store_history' => 'Store History'] as $cKey => $cLabel)
+                            @php $cRow = $fCouriers[$cKey] ?? null; @endphp
+                            @if($cRow)
+                            <tr>
+                                <td style="font-weight: 600;">{{ $cLabel }}</td>
+                                <td class="text-right">{{ !empty($cRow['available']) ? (int) ($cRow['total_parcels'] ?? 0) : '—' }}</td>
+                                <td class="text-right" style="color:#34d399;">{{ !empty($cRow['available']) ? (int) ($cRow['total_delivered'] ?? 0) : '—' }}</td>
+                                <td class="text-right" style="color:#f87171;">{{ !empty($cRow['available']) ? (int) ($cRow['total_cancelled'] ?? 0) : '—' }}</td>
+                                <td class="text-right">
+                                    @if(!empty($cRow['available']) && isset($cRow['success_rate']) && $cRow['success_rate'] !== null)
+                                        {{ number_format((float) $cRow['success_rate'], 0) }}%
+                                    @elseif(!empty($cRow['available']))
+                                        0%
+                                    @else
+                                        <span style="color:#94a3b8; font-size:11px;">N/A</span>
+                                    @endif
+                                </td>
+                            </tr>
+                            @endif
+                        @endforeach
+                    </tbody>
+                </table>
+                @endif
+            </div>
+            @endif
+
             {{-- ORDER ITEMS TABLE --}}
             <div class="card">
                 <div class="card-header">

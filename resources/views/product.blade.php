@@ -628,18 +628,18 @@
                     <div class="product-grid">
                         @foreach($relatedProducts as $related)
                             <div class="product-card">
-                                <div class="product-card-image">
+                                <a href="{{ route('product.show', $related->slug) }}" class="product-card-image">
                                     @if($related->image)
                                         <img src="{{ asset('uploads/' . $related->image) }}" alt="{{ $related->name }}" loading="lazy" decoding="async">
                                     @else
                                         <div class="img-placeholder">🛍️</div>
                                     @endif
-                                </div>
+                                </a>
                                 <div class="product-card-body">
                                     <h3 class="product-card-title">
                                         <a href="{{ route('product.show', $related->slug) }}">{{ $related->name }}</a>
                                     </h3>
-                                    <div class="product-card-price">
+                                    <div class="product-card-price" style="margin-bottom: 0;">
                                         <span class="price-current">৳{{ number_format($related->display_price, 2) }}</span>
                                         @if($related->isOnSale())
                                             <span class="price-original">৳{{ number_format($related->price, 2) }}</span>

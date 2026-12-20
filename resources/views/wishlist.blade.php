@@ -24,9 +24,9 @@
                             ✕
                         </button>
 
-                        <a href="{{ route('product.show', $product->slug) }}" style="display: block; width: 100%; aspect-ratio: 1; background: var(--bg-secondary); overflow: hidden;">
+                        <a href="{{ route('product.show', $product->slug) }}" style="display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 1; flex-shrink: 0; background: var(--bg-secondary); overflow: hidden;">
                             @if($product->image)
-                                <img src="{{ asset('uploads/' . $product->image) }}" alt="{{ $product->name }}" style="width: 100%; height: 100%; object-fit: cover; transition: transform 0.3s ease;">
+                                <img src="{{ asset('uploads/' . $product->image) }}" alt="{{ $product->name }}" style="width: 100%; height: 100%; object-fit: contain; display: block; transition: transform 0.3s ease;">
                             @else
                                 <div style="display: flex; align-items: center; justify-content: center; height: 100%; font-size: 3rem; color: var(--text-muted);">🛍️</div>
                             @endif

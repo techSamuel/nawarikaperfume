@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
-@section('title', 'My Wishlist | ' . ($settings['site_name'] ?? 'LUXE'))
+@section('title', 'My Wishlist')
+@section('meta_robots', 'noindex, nofollow')
 
 @section('content')
 <div class="container" style="padding: 40px 20px; min-height: 60vh;">

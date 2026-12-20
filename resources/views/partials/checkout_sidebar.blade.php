@@ -78,15 +78,15 @@
 
                 <div class="form-group">
                     <label for="sidebar_name">Full Name *</label>
-                    <input type="text" id="sidebar_name" name="name" class="form-control" autocomplete="name" required>
+                    <input type="text" id="sidebar_name" name="name" class="form-control" value="{{ auth()->user()?->name }}" autocomplete="name" required>
                 </div>
                 <div class="form-group">
                     <label for="sidebar_phone">Phone Number *</label>
-                    <input type="text" id="sidebar_phone" name="phone" class="form-control" placeholder="+880 1XXX-XXXXXX" autocomplete="tel" required>
+                    <input type="text" id="sidebar_phone" name="phone" class="form-control" value="{{ auth()->user()?->phone }}" placeholder="+880 1XXX-XXXXXX" autocomplete="tel" required>
                 </div>
                 <div class="form-group">
                     <label for="sidebar_address">Full Address *</label>
-                    <textarea id="sidebar_address" name="address" class="form-control" rows="2" placeholder="House/Flat, Street, Area..." autocomplete="street-address" required></textarea>
+                    <textarea id="sidebar_address" name="address" class="form-control" rows="2" placeholder="House/Flat, Street, Area..." autocomplete="street-address" required>{{ auth()->user()?->address }}</textarea>
                 </div>
                 <div class="form-group">
                     <label for="sidebar_notes">Order Notes (Optional)</label>
@@ -105,26 +105,20 @@
 </div>
 
 @if(!empty($eventId) && !empty($cartItems))
-    <div id="sidebar-capi-meta" 
-         data-event-id="{{ $eventId }}" 
-         data-total="{{ (float) $total }}" 
-         data-content-ids='{!! json_encode(array_values(array_map(fn($item) => (string) $item["capi_id"], $cartItems))) !!}' 
+    @php
+        $sidebarContents = array_values(array_map(fn($item) => [
+            'id' => (string) $item['capi_id'],
+            'quantity' => (int) $item['quantity'],
+            'item_price' => (float) $item['price'],
+        ], $cartItems));
+    @endphp
+    <div id="sidebar-capi-meta"
+         data-event-id="{{ $eventId }}"
+         data-total="{{ (float) $total }}"
+         data-content-ids='{!! json_encode(array_values(array_map(fn($item) => (string) $item["capi_id"], $cartItems))) !!}'
+         data-contents='{!! json_encode($sidebarContents) !!}'
          data-num-items="{{ (int) array_sum(array_column($cartItems, 'quantity')) }}"
          style="display:none;"></div>
-@endif
-
-@if(!empty($eventId) && !empty($cartItems))
-<script>
-    if (typeof fbq === 'function') {
-        fbq('track', 'InitiateCheckout', {
-            value: {{ (float) $total }},
-            currency: 'BDT',
-            content_ids: {!! json_encode(array_values(array_map(fn($item) => (string) $item['capi_id'], $cartItems))) !!},
-            content_type: 'product',
-            num_items: {{ (int) array_sum(array_column($cartItems, 'quantity')) }}
-        }, { eventID: '{{ $eventId }}' });
-    }
-</script>
 @endif
 
 <script>

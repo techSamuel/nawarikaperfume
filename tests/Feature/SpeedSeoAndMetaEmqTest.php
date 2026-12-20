@@ -1,0 +1,308 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Category;
+use App\Models\ComboPack;
+use App\Models\ComboPerfume;
+use App\Models\Order;
+use App\Models\Product;
+use App\Models\ProductReview;
+use App\Models\Setting;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class SpeedSeoAndMetaEmqTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function configureMeta(): void
+    {
+        Setting::updateOrCreate(['key' => 'fb_pixel_id'], ['value' => '1769412337419122']);
+        Setting::updateOrCreate(['key' => 'capi_token'], ['value' => 'EAATESTTOKEN12345']);
+        Setting::updateOrCreate(['key' => 'site_name'], ['value' => 'Nawarika']);
+        Setting::updateOrCreate(['key' => 'custom_combo_enabled'], ['value' => '1']);
+        Cache::forget('site_settings');
+        Cache::forget('sitemap_xml_v1');
+    }
+
+    public function test_sitemap_xml_lists_active_pages_categories_and_products_with_images(): void
+    {
+        $this->configureMeta();
+        $cat = Category::create(['name' => 'Test Cat', 'slug' => 'test-cat-seo', 'is_active' => true]);
+        $activeProduct = Product::create([
+            'category_id' => $cat->id,
+            'name' => 'Active SEO Perfume',
+            'slug' => 'active-seo-perfume',
+            'price' => 349,
+            'stock' => 10,
+            'image' => 'products/active-seo.jpg',
+            'is_active' => true,
+        ]);
+        Product::create([
+            'category_id' => $cat->id,
+            'name' => 'Hidden Inactive Perfume',
+            'slug' => 'hidden-inactive-perfume',
+            'price' => 349,
+            'stock' => 10,
+            'is_active' => false,
+        ]);
+
+        $res = $this->get('/sitemap.xml');
+        $res->assertStatus(200);
+        $this->assertStringContainsString('application/xml', (string) $res->headers->get('Content-Type'));
+        $res->assertSee(route('home'), false);
+        $res->assertSee(route('shop'), false);
+        $res->assertSee(route('custom-combo.index'), false);
+        $res->assertSee(route('shop', ['category' => 'test-cat-seo']), false);
+        $res->assertSee(route('product.show', $activeProduct->slug), false);
+        $res->assertSee('<image:loc>' . asset('uploads/products/active-seo.jpg') . '</image:loc>', false);
+        $res->assertDontSee('hidden-inactive-perfume', false);
+    }
+
+    public function test_robots_txt_blocks_private_paths_and_declares_sitemap(): void
+    {
+        $content = file_get_contents(public_path('robots.txt'));
+        $this->assertStringContainsString('Disallow: /admin', $content);
+        $this->assertStringContainsString('Disallow: /checkout', $content);
+        $this->assertStringContainsString('Sitemap: https://nawarika.store/sitemap.xml', $content);
+    }
+
+    public function test_product_page_has_rich_seo_schema_fast_lcp_and_no_swiper(): void
+    {
+        $this->configureMeta();
+        $cat = Category::create(['name' => '30ml', 'slug' => '30ml-seo', 'is_active' => true]);
+        $product = Product::create([
+            'category_id' => $cat->id,
+            'name' => 'SEO Masterpiece 30ml',
+            'slug' => 'seo-masterpiece-30ml',
+            'description' => 'Long lasting luxury perfume.',
+            'price' => 499,
+            'delivery_charge' => 70,
+            'stock' => 15,
+            'image' => 'products/seo-masterpiece.jpg',
+            'is_active' => true,
+        ]);
+        ProductReview::create([
+            'product_id' => $product->id,
+            'customer_name' => 'Tariq',
+            'rating' => 5,
+            'review_text' => 'Amazing longevity!',
+            'is_approved' => true,
+        ]);
+
+        $res = $this->get(route('product.show', $product->slug));
+        $res->assertStatus(200);
+        $res->assertSee('<link rel="canonical" href="' . route('product.show', $product->slug) . '">', false);
+        $res->assertSee('<meta property="og:image" content="' . asset('uploads/products/seo-masterpiece.jpg') . '">', false);
+        $res->assertSee('OfferShippingDetails', false);
+        $res->assertSee('aggregateRating', false);
+        $res->assertSee('BreadcrumbList', false);
+        $res->assertSee('fetchpriority="high"', false);
+        $res->assertDontSee('swiper-bundle.min.js', false);
+        $res->assertDontSee('swiper-bundle.min.css', false);
+    }
+
+    public function test_home_page_has_h1_global_schema_faq_schema_non_blocking_fonts_and_no_legacy_brand(): void
+    {
+        $this->configureMeta();
+        $cat = Category::create(['name' => 'Home Cat', 'slug' => 'home-cat-seo', 'is_active' => true]);
+        Product::create([
+            'category_id' => $cat->id,
+            'name' => 'Home Video Product',
+            'slug' => 'home-video-product',
+            'price' => 300,
+            'stock' => 5,
+            'is_active' => true,
+            'is_featured' => true,
+            'videos' => ['products/videos/demo.mp4'],
+        ]);
+
+        $res = $this->get(route('home'));
+        $res->assertStatus(200);
+        $res->assertSee('<h1 class="hero-headline">', false);
+        $res->assertSee('Organization', false);
+        $res->assertSee('SearchAction', false);
+        $res->assertSee('FAQPage', false);
+        $res->assertSee('rel="preconnect" href="https://fonts.googleapis.com"', false);
+        $res->assertSee('media="print" onload="this.media=\'all\'"', false);
+        $res->assertSee('preload="none"', false);
+        $res->assertSee('defer src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"', false);
+        $res->assertDontSee('HT Bazar', false);
+    }
+
+    public function test_transactional_and_search_pages_emit_noindex(): void
+    {
+        $this->configureMeta();
+
+        $this->get(route('cart.index'))->assertStatus(200)->assertSee('noindex, nofollow', false);
+        $this->get(route('wishlist.index'))->assertStatus(200)->assertSee('noindex, nofollow', false);
+        $this->get(route('shop', ['search' => 'sauvage']))->assertStatus(200)->assertSee('noindex, follow', false);
+
+        $cat = Category::create(['name' => 'CO Cat', 'slug' => 'co-cat', 'is_active' => true]);
+        $p = Product::create(['category_id' => $cat->id, 'name' => 'CO Item', 'slug' => 'co-item', 'price' => 199, 'stock' => 10, 'is_active' => true]);
+        $this->post(route('cart.add', $p->id), ['quantity' => 1]);
+        $this->get(route('checkout.index'))->assertStatus(200)->assertSee('noindex, nofollow', false);
+    }
+
+    public function test_server_side_pageview_capi_deduplicates_with_pixel_and_reads_cf_ip(): void
+    {
+        $this->configureMeta();
+        Http::fake(['https://graph.facebook.com/*' => Http::response(['events_received' => 1], 200)]);
+
+        $res = $this->withHeaders([
+            'CF-Connecting-IP' => '103.111.222.33',
+            'User-Agent' => 'Mozilla/5.0 RealVisitorBrowser',
+        ])->get(route('home'));
+
+        $res->assertStatus(200);
+        preg_match("/fbq\('track', 'PageView', \{\}, \{ eventID: '(pv_[a-f0-9]+)' \}\);/", $res->getContent(), $matches);
+        $this->assertNotEmpty($matches[1] ?? null, 'Expected PageView eventID in rendered HTML');
+        $pixelEventId = $matches[1];
+
+        Http::assertSent(function ($request) use ($pixelEventId) {
+            $event = $request->data()['data'][0] ?? [];
+            $ud = $event['user_data'] ?? [];
+            return str_contains($request->url(), 'v21.0/1769412337419122/events')
+                && ($event['event_name'] ?? null) === 'PageView'
+                && ($event['event_id'] ?? null) === $pixelEventId
+                && ($ud['client_ip_address'] ?? null) === '103.111.222.33'
+                && !empty($ud['fbp'])
+                && !empty($ud['external_id'][0]);
+        });
+    }
+
+    public function test_progressive_checkout_match_api_merges_hashed_pii_into_subsequent_add_to_cart(): void
+    {
+        $this->configureMeta();
+        Http::fake(['https://graph.facebook.com/*' => Http::response(['events_received' => 1], 200)]);
+
+        $matchRes = $this->postJson(route('api.meta.match'), [
+            'name' => 'Ariful Islam',
+            'phone' => '01799887766',
+            'email' => 'Ariful@Example.com',
+            'address' => 'Mirpur 10, Dhaka 1216',
+        ]);
+
+        $matchRes->assertStatus(200)
+            ->assertCookie('_meta_ud')
+            ->assertJson([
+                'success' => true,
+                'match' => [
+                    'em' => hash('sha256', 'ariful@example.com'),
+                    'ph' => hash('sha256', '8801799887766'),
+                    'fn' => hash('sha256', 'ariful'),
+                    'ln' => hash('sha256', 'islam'),
+                    'ct' => hash('sha256', 'dhaka'),
+                    'st' => hash('sha256', 'dhaka'),
+                    'zp' => hash('sha256', '1216'),
+                ],
+            ]);
+
+        $cat = Category::create(['name' => 'ATC Cat', 'slug' => 'atc-cat', 'is_active' => true]);
+        $p = Product::create(['category_id' => $cat->id, 'name' => 'ATC Perfume', 'slug' => 'atc-perfume', 'price' => 349, 'stock' => 10, 'is_active' => true]);
+
+        $this->postJson(route('cart.add', $p->id), [
+            'quantity' => 1,
+            'fbp' => 'fb.1.1700000000000.1234567890',
+        ])->assertStatus(200);
+
+        Http::assertSent(function ($request) {
+            $event = $request->data()['data'][0] ?? [];
+            $ud = $event['user_data'] ?? [];
+            return ($event['event_name'] ?? null) === 'AddToCart'
+                && ($ud['em'][0] ?? null) === hash('sha256', 'ariful@example.com')
+                && ($ud['ph'][0] ?? null) === hash('sha256', '8801799887766')
+                && ($ud['fn'][0] ?? null) === hash('sha256', 'ariful')
+                && ($ud['ln'][0] ?? null) === hash('sha256', 'islam')
+                && ($ud['ct'][0] ?? null) === hash('sha256', 'dhaka')
+                && ($ud['st'][0] ?? null) === hash('sha256', 'dhaka')
+                && ($ud['zp'][0] ?? null) === hash('sha256', '1216')
+                && !empty($event['custom_data']['contents'][0]['id']);
+        });
+    }
+
+    public function test_custom_combo_add_to_cart_sends_capi_with_matching_event_id(): void
+    {
+        $this->configureMeta();
+        Http::fake(['https://graph.facebook.com/*' => Http::response(['events_received' => 1], 200)]);
+
+        $pack = ComboPack::create([
+            'name' => 'Test 2 Pcs 30ml Combo',
+            'bottle_size' => '30ml',
+            'item_count' => 2,
+            'price' => 999,
+            'is_active' => true,
+        ]);
+        $perfume = ComboPerfume::create([
+            'name' => 'Combo Test Scent',
+            'gender' => 'unisex',
+            'is_active' => true,
+        ]);
+
+        $res = $this->postJson(route('cart.add-combo'), [
+            'combo_pack_id' => $pack->id,
+            'perfumes' => [$perfume->id => 2],
+            'quantity' => 1,
+        ])->assertStatus(200);
+
+        $eventId = $res->json('event_id');
+        $this->assertNotEmpty($eventId);
+
+        Http::assertSent(function ($request) use ($eventId, $pack) {
+            $event = $request->data()['data'][0] ?? [];
+            return ($event['event_name'] ?? null) === 'AddToCart'
+                && ($event['event_id'] ?? null) === $eventId
+                && ($event['custom_data']['content_ids'][0] ?? null) === 'combo_' . $pack->id;
+        });
+    }
+
+    public function test_guest_order_persists_external_id_and_admin_purchase_capi_is_isolated(): void
+    {
+        $this->configureMeta();
+        Http::fake(['https://graph.facebook.com/*' => Http::response(['events_received' => 1], 200)]);
+
+        $cat = Category::create(['name' => 'Guest Cat', 'slug' => 'guest-cat', 'is_active' => true]);
+        $p = Product::create(['category_id' => $cat->id, 'name' => 'Guest Perfume', 'slug' => 'guest-perfume', 'price' => 499, 'stock' => 10, 'is_active' => true]);
+
+        $this->post(route('cart.add', $p->id), ['quantity' => 1]);
+        $this->post(route('checkout.store'), [
+            'name' => 'Karim Ahmed',
+            'phone' => '01611223344',
+            'address' => 'Zindabazar, Sylhet 3100',
+        ])->assertRedirect();
+
+        $order = Order::latest()->firstOrFail();
+        $this->assertNotEmpty($order->external_id);
+        $this->assertEquals('sylhet', $order->city);
+
+        $admin = User::factory()->create([
+            'role' => 'admin',
+            'name' => 'Admin Boss',
+            'email' => 'admin.boss@internal.test',
+        ]);
+
+        Http::fake(['https://graph.facebook.com/*' => Http::response(['events_received' => 1], 200)]);
+
+        $this->actingAs($admin)->patch(route('admin.orders.update-status', $order), [
+            'status' => 'confirm',
+        ])->assertRedirect();
+
+        Http::assertSent(function ($request) use ($order) {
+            $event = $request->data()['data'][0] ?? [];
+            $ud = $event['user_data'] ?? [];
+            return ($event['event_name'] ?? null) === 'Purchase'
+                && ($ud['external_id'][0] ?? null) === hash('sha256', $order->external_id)
+                && ($ud['ph'][0] ?? null) === hash('sha256', '8801611223344')
+                && ($ud['fn'][0] ?? null) === hash('sha256', 'karim')
+                && ($ud['ln'][0] ?? null) === hash('sha256', 'ahmed')
+                && ($ud['ct'][0] ?? null) === hash('sha256', 'sylhet')
+                && ($ud['st'][0] ?? null) === hash('sha256', 'sylhet')
+                && ($ud['zp'][0] ?? null) === hash('sha256', '3100')
+                && empty($ud['em']);
+        });
+    }
+}

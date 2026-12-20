@@ -58,31 +58,124 @@
 
     // Structured Data for Google Rich Snippets & Meta Microdata
     $schemaImages = array_keys($seenImageUrls);
-    $schemaData = [
-        '@context' => 'https://schema.org/',
+    $brandName = !empty($settings['site_name']) ? $settings['site_name'] : 'Nawarika';
+    $deliveryFee = (float) ($product->delivery_charge ?? ($settings['global_delivery_charge'] ?? 50));
+    $unitDisplayPrice = number_format((float) $product->display_price, 2, '.', '');
+
+    $productSchema = array_filter([
         '@type' => 'Product',
         'name' => $product->name,
+        'url' => route('product.show', $product->slug),
         'image' => $schemaImages,
-        'description' => Str::limit($product->description, 300),
+        'description' => Str::limit(strip_tags((string) $product->description), 300),
         'sku' => (string) $product->id,
         'productID' => (string) $product->id,
+        'category' => $product->category?->name,
         'brand' => [
             '@type' => 'Brand',
-            'name' => $settings['site_name'] ?? 'LUXE',
+            'name' => $brandName,
         ],
         'offers' => [
             '@type' => 'Offer',
+            'url' => route('product.show', $product->slug),
             'priceCurrency' => 'BDT',
-            'price' => (string) $product->display_price,
+            'price' => $unitDisplayPrice,
+            'priceValidUntil' => now()->addYear()->format('Y-m-d'),
             'itemCondition' => 'https://schema.org/NewCondition',
             'availability' => $product->isInStock() ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-        ]
+            'shippingDetails' => [
+                '@type' => 'OfferShippingDetails',
+                'shippingRate' => [
+                    '@type' => 'MonetaryAmount',
+                    'value' => number_format($deliveryFee, 2, '.', ''),
+                    'currency' => 'BDT',
+                ],
+                'shippingDestination' => [
+                    '@type' => 'DefinedRegion',
+                    'addressCountry' => 'BD',
+                ],
+                'deliveryTime' => [
+                    '@type' => 'ShippingDeliveryTime',
+                    'handlingTime' => [
+                        '@type' => 'QuantitativeValue',
+                        'minValue' => 0,
+                        'maxValue' => 1,
+                        'unitCode' => 'DAY',
+                    ],
+                    'transitTime' => [
+                        '@type' => 'QuantitativeValue',
+                        'minValue' => 1,
+                        'maxValue' => 5,
+                        'unitCode' => 'DAY',
+                    ],
+                ],
+            ],
+            'hasMerchantReturnPolicy' => [
+                '@type' => 'MerchantReturnPolicy',
+                'applicableCountry' => 'BD',
+                'returnPolicyCategory' => 'https://schema.org/MerchantReturnFiniteReturnWindow',
+                'merchantReturnDays' => 2,
+                'returnMethod' => 'https://schema.org/ReturnByMail',
+            ],
+        ],
+    ]);
+
+    if ($product->reviews && $product->reviews->count() > 0) {
+        $productSchema['aggregateRating'] = [
+            '@type' => 'AggregateRating',
+            'ratingValue' => number_format((float) $product->reviews->avg('rating'), 1, '.', ''),
+            'reviewCount' => (int) $product->reviews->count(),
+            'bestRating' => '5',
+            'worstRating' => '1',
+        ];
+        $productSchema['review'] = $product->reviews->take(5)->map(fn($rev) => [
+            '@type' => 'Review',
+            'author' => ['@type' => 'Person', 'name' => $rev->customer_name],
+            'datePublished' => $rev->created_at?->format('Y-m-d'),
+            'reviewBody' => (string) $rev->review_text,
+            'reviewRating' => [
+                '@type' => 'Rating',
+                'ratingValue' => (int) $rev->rating,
+                'bestRating' => 5,
+                'worstRating' => 1,
+            ],
+        ])->values()->all();
+    }
+
+    $breadcrumbItems = [
+        ['@type' => 'ListItem', 'position' => 1, 'name' => 'Home', 'item' => route('home')],
+        ['@type' => 'ListItem', 'position' => 2, 'name' => 'Shop', 'item' => route('shop')],
+    ];
+    if ($product->category) {
+        $breadcrumbItems[] = [
+            '@type' => 'ListItem',
+            'position' => 3,
+            'name' => $product->category->name,
+            'item' => route('shop', ['category' => $product->category->slug]),
+        ];
+    }
+    $breadcrumbItems[] = [
+        '@type' => 'ListItem',
+        'position' => count($breadcrumbItems) + 1,
+        'name' => $product->name,
+        'item' => route('product.show', $product->slug),
+    ];
+
+    $schemaData = [
+        '@context' => 'https://schema.org',
+        '@graph' => [
+            $productSchema,
+            [
+                '@type' => 'BreadcrumbList',
+                'itemListElement' => $breadcrumbItems,
+            ],
+        ],
     ];
 @endphp
 
 @push('scripts')
     <script type="application/ld+json">
-    {!! json_encode($schemaData, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT) !!}
+    {!! json_encode($schemaData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}
     </script>
 @endpush
 
@@ -128,7 +221,7 @@
                         <div class="cyber-main-viewport" id="mainViewport" onclick="openLightbox()">
                             @if($hasMedia)
                                 @if($mediaList[0]['type'] === 'image')
-                                    <img src="{{ $mediaList[0]['url'] }}" alt="{{ $product->name }}" id="mainMediaElement">
+                                    <img src="{{ $mediaList[0]['url'] }}" alt="{{ $product->name }}" id="mainMediaElement" fetchpriority="high" decoding="async">
                                 @else
                                     <video src="{{ $mediaList[0]['url'] }}" controls autoplay loop muted
                                         id="mainMediaElement"></video>
@@ -146,9 +239,9 @@
                                 <div class="cyber-thumb-item {{ $index === 0 ? 'active' : '' }}" onclick="switchMedia({{ $index }})"
                                     data-type="{{ $media['type'] }}" data-url="{{ $media['url'] }}">
                                     @if($media['type'] === 'image')
-                                        <img src="{{ $media['url'] }}" alt="Thumbnail {{ $index + 1 }}">
+                                        <img src="{{ $media['url'] }}" alt="Thumbnail {{ $index + 1 }}" loading="lazy" decoding="async">
                                     @else
-                                        <video src="{{ $media['url'] }}" muted></video>
+                                        <video src="{{ $media['url'] }}" muted preload="none"></video>
                                         <div class="video-thumb-play">▶</div>
                                     @endif
                                 </div>
@@ -437,7 +530,7 @@
                                     <div class="cyber-screenshot-thumb">
                                         <img src="{{ asset('uploads/' . $shot->image) }}"
                                             alt="{{ $shot->caption ?: 'Customer Screenshot Review ' . $loop->iteration }}"
-                                            loading="lazy">
+                                            loading="lazy" decoding="async">
                                         <span class="cyber-screenshot-zoom-hint" aria-hidden="true">
                                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                                 stroke-width="2.2">
@@ -537,7 +630,7 @@
                             <div class="product-card">
                                 <div class="product-card-image">
                                     @if($related->image)
-                                        <img src="{{ asset('uploads/' . $related->image) }}" alt="{{ $related->name }}">
+                                        <img src="{{ asset('uploads/' . $related->image) }}" alt="{{ $related->name }}" loading="lazy" decoding="async">
                                     @else
                                         <div class="img-placeholder">🛍️</div>
                                     @endif
@@ -764,11 +857,14 @@
     <script>
         if (typeof fbq === 'function') {
             const viewOpts = '{{ $eventId ?? '' }}' ? { eventID: '{{ $eventId }}' } : {};
+            const vcPrice = {{ (float) ($product->sale_price ?? $product->price) }};
             fbq('track', 'ViewContent', {
-                content_name: '{{ addslashes($product->name) }}',
+                content_name: {{ json_encode($product->name) }},
+                content_category: {{ json_encode($product->category?->name) }},
                 content_ids: ['{{ $product->id }}'],
+                contents: [{ id: '{{ $product->id }}', quantity: 1, item_price: vcPrice }],
                 content_type: 'product',
-                value: {{ $product->sale_price ?? $product->price }},
+                value: vcPrice,
                 currency: 'BDT'
             }, viewOpts);
         }

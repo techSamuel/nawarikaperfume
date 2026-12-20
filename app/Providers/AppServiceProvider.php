@@ -2,6 +2,12 @@
 
 namespace App\Providers;
 
+use App\Models\Category;
+use App\Models\Product;
+use App\Models\Setting;
+use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -19,18 +25,42 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        \Illuminate\Pagination\Paginator::useBootstrapFive();
+        Paginator::useBootstrapFive();
 
-        \Illuminate\Support\Facades\View::composer('*', function ($view) {
+        View::composer('*', function ($view) {
             try {
-                $settings = \Illuminate\Support\Facades\Cache::remember('site_settings', 60*24, function () {
-                    return \App\Models\Setting::pluck('value', 'key')->toArray();
+                $settings = Cache::remember('site_settings', 60 * 24, function () {
+                    return Setting::pluck('value', 'key')->toArray();
                 });
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 $settings = [];
             }
-            
+
             $view->with('settings', $settings);
+        });
+
+        View::composer('layouts.app', function ($view) {
+            try {
+                $navCategories = Cache::remember('nav_categories', 600, function () {
+                    return Category::active()
+                        ->orderBy('name')
+                        ->get(['id', 'name', 'name_bn', 'slug']);
+                });
+                $quickFeaturedProducts = Cache::remember('quick_featured_products', 600, function () {
+                    return Product::active()
+                        ->featured()
+                        ->orderBy('featured_order')
+                        ->orderBy('id')
+                        ->take(4)
+                        ->get(['id', 'name', 'name_bn', 'slug']);
+                });
+            } catch (\Throwable $e) {
+                $navCategories = collect();
+                $quickFeaturedProducts = collect();
+            }
+
+            $view->with('navCategories', $navCategories)
+                 ->with('quickFeaturedProducts', $quickFeaturedProducts);
         });
     }
 }

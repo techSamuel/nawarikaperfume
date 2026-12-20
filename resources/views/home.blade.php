@@ -22,6 +22,8 @@
     for($s = 1; $s <= 3; $s++) {
         if(!empty($settings['slider_' . $s . '_image'])) $slideCount++;
     }
+    $renderedMainHeading = false;
+    $siteBrand = !empty($settings['site_name']) ? $settings['site_name'] : 'Nawarika';
 @endphp
 
 <div class="hero-slider-wrapper" style="position: relative; overflow: hidden;">
@@ -59,7 +61,12 @@
                                         @endif
 
                                         @if(!empty($settings['slider_' . $i . '_headline']))
-                                        <h2 class="hero-headline">{{ $settings['slider_' . $i . '_headline'] }}</h2>
+                                            @if(!$renderedMainHeading)
+                                                <h1 class="hero-headline">{{ $settings['slider_' . $i . '_headline'] }}</h1>
+                                                @php $renderedMainHeading = true; @endphp
+                                            @else
+                                                <h2 class="hero-headline">{{ $settings['slider_' . $i . '_headline'] }}</h2>
+                                            @endif
                                         @endif
 
                                         @if(!empty($settings['slider_' . $i . '_description']))
@@ -91,7 +98,8 @@
                         <div class="hero-slide-content hero-text-center hero-style-{{ $textStyle }} hero-anim-{{ $textAnim }}">
                             <div class="hero-text-inner">
                                 <div class="hero-badge-tag">🔥 Huge Discounts</div>
-                                <h2 class="hero-headline">Welcome to {{ $settings['site_name'] ?? 'Our Store' }}</h2>
+                                <h1 class="hero-headline">Welcome to {{ $siteBrand }}</h1>
+                                @php $renderedMainHeading = true; @endphp
                                 <p class="hero-description">Upload slider images from the Admin Settings to replace this banner.</p>
                                 <div class="hero-btn-wrap">
                                     <a href="{{ route('shop') }}" class="hero-cta-btn">Explore Offers <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg></a>
@@ -150,10 +158,10 @@
                 <div class="product-card animate-fade-in-up">
                     <a href="{{ route('product.show', $product->slug) }}" class="product-card-image" onmouseenter="let v=this.querySelector('video'); if(v) v.play()" onmouseleave="let v=this.querySelector('video'); if(v) { v.pause(); v.currentTime = 0; }">
                         @if(is_array($product->videos) && count($product->videos) > 0)
-                            <video src="{{ asset('uploads/' . $product->videos[0]) }}" muted loop playsinline class="hover-video"></video>
+                            <video src="{{ asset('uploads/' . $product->videos[0]) }}" muted loop playsinline preload="none" class="hover-video"></video>
                         @endif
                         @if($product->image)
-                            <img src="{{ asset('uploads/' . $product->image) }}" alt="{{ $product->translated_name }}">
+                            <img src="{{ asset('uploads/' . $product->image) }}" alt="{{ $product->translated_name }}" loading="lazy" decoding="async">
                         @else
                             <div class="img-placeholder">🛍️</div>
                         @endif
@@ -227,7 +235,7 @@
                 <a href="{{ route('shop', ['category' => $category->slug]) }}" class="category-card animate-fade-in-up">
                     <div class="category-card-bg">
                         @if($category->image)
-                            <img src="{{ asset('uploads/' . $category->image) }}" alt="{{ $category->translated_name }}">
+                            <img src="{{ asset('uploads/' . $category->image) }}" alt="{{ $category->translated_name }}" loading="lazy" decoding="async">
                         @else
                             <div class="img-placeholder" style="font-size:3rem;">📦</div>
                         @endif
@@ -256,10 +264,10 @@
                 <div class="product-card animate-fade-in-up">
                     <a href="{{ route('product.show', $product->slug) }}" class="product-card-image" onmouseenter="let v=this.querySelector('video'); if(v) v.play()" onmouseleave="let v=this.querySelector('video'); if(v) { v.pause(); v.currentTime = 0; }">
                         @if(is_array($product->videos) && count($product->videos) > 0)
-                            <video src="{{ asset('uploads/' . $product->videos[0]) }}" muted loop playsinline class="hover-video"></video>
+                            <video src="{{ asset('uploads/' . $product->videos[0]) }}" muted loop playsinline preload="none" class="hover-video"></video>
                         @endif
                         @if($product->image)
-                            <img src="{{ asset('uploads/' . $product->image) }}" alt="{{ $product->translated_name }}">
+                            <img src="{{ asset('uploads/' . $product->image) }}" alt="{{ $product->translated_name }}" loading="lazy" decoding="async">
                         @else
                             <div class="img-placeholder">🛍️</div>
                         @endif
@@ -378,7 +386,7 @@
                 <details class="faq-item">
                     <summary class="faq-question">১০. রিটার্ন শিপিং চার্জ কে বহন করবে?</summary>
                     <div class="faq-answer">
-                        যৌক্তিক কারণে রিটার্ন বা এক্সচেঞ্জের ক্ষেত্রে শিপিং চার্জ <strong>৫০% কাস্টমার</strong> এবং <strong>৫০% HT Bazar</strong> বহন করবে।
+                        যৌক্তিক কারণে রিটার্ন বা এক্সচেঞ্জের ক্ষেত্রে শিপিং চার্জ <strong>৫০% কাস্টমার</strong> এবং <strong>৫০% {{ $siteBrand }}</strong> বহন করবে।
                     </div>
                 </details>
                 <details class="faq-item">
@@ -405,6 +413,7 @@
 @endsection
 
 @push('styles')
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css" />
 <style>
     /* ===== FAQ STYLES ===== */
     .faq-item {
@@ -1027,5 +1036,45 @@
         new Swiper(".heroSwiper", swiperConfig);
     });
 </script>
+<script defer src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
+@php
+    $homeFaqSchema = [
+        '@context' => 'https://schema.org',
+        '@type' => 'FAQPage',
+        'mainEntity' => [
+            [
+                '@type' => 'Question',
+                'name' => '১. অর্ডার কিভাবে করবো?',
+                'acceptedAnswer' => ['@type' => 'Answer', 'text' => 'আমাদের ওয়েবসাইট থেকে সরাসরি অথবা ফেসবুক পেইজে ইনবক্স করে অর্ডার করতে পারেন। অর্ডার প্লেস করার পর আমাদের প্রতিনিধি আপনাকে কল করে অর্ডারটি কনফার্ম করবেন।'],
+            ],
+            [
+                '@type' => 'Question',
+                'name' => '২. অর্ডার কনফার্ম হতে কত সময় লাগে?',
+                'acceptedAnswer' => ['@type' => 'Answer', 'text' => 'সাধারণত অর্ডার প্লেস করার ২৪-৭২ ঘণ্টার মধ্যে ফোন কলের মাধ্যমে কনফার্মেশন সম্পন্ন করা হয়।'],
+            ],
+            [
+                '@type' => 'Question',
+                'name' => '৩. পণ্য কত দিনে ডেলিভারি পাবো?',
+                'acceptedAnswer' => ['@type' => 'Answer', 'text' => 'ঢাকার ভেতরে ১-৩ কার্যদিবস এবং ঢাকার বাইরে ২-৫ কার্যদিবস।'],
+            ],
+            [
+                '@type' => 'Question',
+                'name' => '৪. কোন কুরিয়ার সার্ভিস ব্যবহার করা হয়?',
+                'acceptedAnswer' => ['@type' => 'Answer', 'text' => 'আমরা Pathao ও Steadfast-এর মাধ্যমে সারা বাংলাদেশে ডেলিভারি দিয়ে থাকি।'],
+            ],
+            [
+                '@type' => 'Question',
+                'name' => '৫. পেমেন্ট কিভাবে করবো?',
+                'acceptedAnswer' => ['@type' => 'Answer', 'text' => 'আমরা সম্পূর্ণ Cash on Delivery (COD) সাপোর্ট করি। পণ্য হাতে পেয়ে ডেলিভারি ম্যানের কাছে পেমেন্ট করতে পারবেন।'],
+            ],
+            [
+                '@type' => 'Question',
+                'name' => '১০. রিটার্ন শিপিং চার্জ কে বহন করবে?',
+                'acceptedAnswer' => ['@type' => 'Answer', 'text' => 'যৌক্তিক কারণে রিটার্ন বা এক্সচেঞ্জের ক্ষেত্রে শিপিং চার্জ ৫০% কাস্টমার এবং ৫০% ' . $siteBrand . ' বহন করবে।'],
+            ],
+        ],
+    ];
+@endphp
+<script type="application/ld+json">{!! json_encode($homeFaqSchema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}</script>
 @endpush
 

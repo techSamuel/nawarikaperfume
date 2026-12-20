@@ -70,6 +70,13 @@ class CartController extends Controller
         \App\Jobs\SendFacebookCapiEvent::send('AddToCart', [
             'content_name' => $product->name,
             'content_ids' => [(string) $product->id],
+            'contents' => [
+                [
+                    'id' => (string) $product->id,
+                    'quantity' => (int) $qty,
+                    'item_price' => (float) ($product->sale_price ?? $product->price),
+                ],
+            ],
             'content_type' => 'product',
             'value' => (float) (($product->sale_price ?? $product->price) * $qty),
             'currency' => 'BDT',
@@ -172,6 +179,32 @@ class CartController extends Controller
         session()->put('cart', $cart);
 
         $eventId = 'atc_combo_' . $pack->id . '_' . bin2hex(random_bytes(6));
+
+        $fbc = $request->input('fbc') ?? $request->cookie('_fbc') ?? session('fbc');
+        $fbp = $request->input('fbp') ?? $request->cookie('_fbp') ?? session('fbp');
+        $userData = array_filter([
+            'fbc' => $fbc,
+            'fbp' => $fbp,
+            'ip_address' => \App\Jobs\SendFacebookCapiEvent::resolveClientIp($request),
+            'user_agent' => $request->userAgent(),
+            'event_source_url' => $request->headers->get('referer') ?? url()->previous() ?? $request->url(),
+        ]);
+
+        \App\Jobs\SendFacebookCapiEvent::send('AddToCart', [
+            'content_name' => $pack->name,
+            'content_ids' => ['combo_' . $pack->id],
+            'contents' => [
+                [
+                    'id' => 'combo_' . $pack->id,
+                    'quantity' => $qty,
+                    'item_price' => (float) $pack->price,
+                ],
+            ],
+            'content_type' => 'product',
+            'value' => (float) ($pack->price * $qty),
+            'currency' => 'BDT',
+            'num_items' => $qty,
+        ], $userData, $eventId);
 
         if ($request->ajax() || $request->wantsJson()) {
             return response()->json([

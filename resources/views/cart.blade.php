@@ -1,5 +1,6 @@
 @extends('layouts.app')
 @section('title', 'Shopping Cart')
+@section('meta_robots', 'noindex, nofollow')
 
 @section('content')
 <div class="container cart-page">

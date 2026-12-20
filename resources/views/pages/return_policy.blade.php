@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'রিটার্ন ও রিফান্ড নীতিমালা')
+@section('meta_description', 'পণ্য রিটার্ন, এক্সচেঞ্জ ও রিফান্ড সংক্রান্ত সহজ ও নিরাপদ নীতিমালা।')
 
 @section('content')
 <div class="policy-page-wrapper" style="padding: 40px 0 80px; min-height: 70vh;">

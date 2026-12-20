@@ -2,9 +2,10 @@
 
 namespace App\Http\Middleware;
 
+use App\Jobs\SendFacebookCapiEvent;
+use App\Models\VisitorLog;
 use Closure;
 use Illuminate\Http\Request;
-use App\Models\VisitorLog;
 use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -14,32 +15,36 @@ class TrackVisitorLog
 
     public function handle(Request $request, Closure $next): Response
     {
-        if ($request->filled('fbclid')) {
-            $fbclid = trim($request->query('fbclid'));
-            session(['fbclid' => $fbclid]);
-            $creationTimeMs = (int) round(microtime(true) * 1000);
-            $fbc = 'fb.1.' . $creationTimeMs . '.' . $fbclid;
-            session(['fbc' => $fbc]);
-            // Set 90 days first-party cookie, accessible to JavaScript (httpOnly: false)
-            cookie()->queue(cookie('_fbc', $fbc, 90 * 24 * 60, '/', null, null, false, false, 'Lax'));
-        } elseif ($request->cookie('_fbc') && !session('fbc')) {
-            session(['fbc' => $request->cookie('_fbc')]);
-        }
-
-        if ($request->cookie('_fbp')) {
-            session(['fbp' => $request->cookie('_fbp')]);
+        // Keep session in sync with unencrypted Meta tracking cookies managed by EnsureMetaTrackingCookies
+        if ($request->hasSession()) {
+            $fbc = $request->attributes->get('meta_fbc') ?? $request->cookie('_fbc');
+            if ($fbc && !$request->session()->has('fbc')) {
+                $request->session()->put('fbc', $fbc);
+            }
+            $fbp = $request->attributes->get('meta_fbp') ?? $request->cookie('_fbp');
+            if ($fbp && !$request->session()->has('fbp')) {
+                $request->session()->put('fbp', $fbp);
+            }
         }
 
         $response = $next($request);
 
-        // Skip static asset requests or internal API counts
-        if ($request->ajax() && ($request->is('cart/*') || $request->is('checkout/*') || $request->is('api/products/search'))) {
+        // Skip logging for AJAX, API, feeds, sitemaps, and utility endpoints
+        if (
+            $request->ajax()
+            || $request->expectsJson()
+            || $request->is('api/*', 'cart/*', 'checkout/sidebar', 'sitemap.xml', 'robots.txt', 'facebook-catalog.xml', 'clear-cache', 'run-*')
+        ) {
+            return $response;
+        }
+
+        $userAgent = (string) $request->header('User-Agent', '');
+        if ($userAgent !== '' && preg_match('/bot|crawl|spider|slurp|facebookexternalhit|meta-externalagent|whatsapp|bingpreview|lighthouse|pagespeed|gtmetrix|headlesschrome/i', $userAgent)) {
             return $response;
         }
 
         try {
-            $ip = $request->ip();
-            $url = $request->fullUrl();
+            $ip = SendFacebookCapiEvent::resolveClientIp($request) ?? $request->ip();
 
             // Session throttling: avoid logging identical path visit from same IP within 2 minutes
             $cacheKey = 'visitor_log_' . md5($ip . '_' . $request->path());
@@ -48,36 +53,32 @@ class TrackVisitorLog
             }
             cache()->put($cacheKey, true, now()->addMinutes(2));
 
-            $userAgent = $request->header('User-Agent', '');
-            $deviceType = $this->detectDevice($userAgent);
-            $browser = $this->detectBrowser($userAgent);
-            $platform = $this->detectPlatform($userAgent);
-
-            // Timezone detection from cookie/header or fallback
-            $timezone = $request->header('X-Timezone') ?? $request->cookie('visitor_tz') ?? 'Asia/Dhaka';
-
-            // Country detection
-            $country = $this->detectCountry($request);
-
             $user = Auth::user();
-
-            VisitorLog::create([
+            $payload = [
                 'ip_address' => $ip,
                 'user_id' => $user ? $user->id : null,
                 'user_type' => $user ? ($user->isAdmin() ? 'Admin' : 'Logged-in User') : 'Guest',
                 'user_name' => $user ? $user->name : null,
                 'user_email' => $user ? $user->email : null,
                 'user_agent' => substr($userAgent, 0, 500),
-                'device_type' => $deviceType,
-                'browser' => $browser,
-                'platform' => $platform,
-                'timezone' => $timezone,
-                'country' => $country,
-                'url' => substr($url, 0, 255),
-                'referer' => substr($request->header('referer', ''), 0, 255),
+                'device_type' => $this->detectDevice($userAgent),
+                'browser' => $this->detectBrowser($userAgent),
+                'platform' => $this->detectPlatform($userAgent),
+                'timezone' => $request->header('X-Timezone') ?? $request->cookie('visitor_tz') ?? 'Asia/Dhaka',
+                'country' => $this->detectCountry($request),
+                'url' => substr($request->fullUrl(), 0, 255),
+                'referer' => substr((string) $request->header('referer', ''), 0, 255),
                 'visited_at' => now(),
-            ]);
-        } catch (\Exception $e) {
+            ];
+
+            app()->terminating(function () use ($payload) {
+                try {
+                    VisitorLog::create($payload);
+                } catch (\Throwable $e) {
+                    logger()->error('Visitor tracking error: ' . $e->getMessage());
+                }
+            });
+        } catch (\Throwable $e) {
             logger()->error('Visitor tracking error: ' . $e->getMessage());
         }
 

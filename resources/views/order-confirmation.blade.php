@@ -1,5 +1,6 @@
 @extends('layouts.app')
 @section('title', 'Order Confirmed')
+@section('meta_robots', 'noindex, nofollow')
 
 @section('content')
 <div class="container confirmation-page">
@@ -83,23 +84,33 @@
 <script>
     if (typeof fbq === 'function') {
         @php
-            $confirmContentIds = $order->items->map(fn($item) => $item->product_id ? (string) $item->product_id : ('custom_combo_' . $item->id))->values()->toArray();
+            $confirmContents = $order->items->map(fn($item) => [
+                'id' => $item->product_id ? (string) $item->product_id : ('custom_combo_' . $item->id),
+                'quantity' => (int) $item->quantity,
+                'item_price' => (float) $item->price,
+            ])->values()->toArray();
+            $confirmContentIds = array_column($confirmContents, 'id');
+            $confirmNumItems = (int) $order->items->sum('quantity');
         @endphp
         @if($order->status === 'confirm')
             fbq('track', 'Purchase', {
-                value: {{ $order->total }},
+                value: {{ (float) $order->total }},
                 currency: 'BDT',
                 content_ids: {!! json_encode($confirmContentIds) !!},
+                contents: {!! json_encode($confirmContents) !!},
                 content_type: 'product',
+                num_items: {{ $confirmNumItems }},
                 order_id: '{{ $order->order_number }}'
             }, { eventID: '{{ $order->order_number }}' });
         @else
             // Purchase is held pending manual admin confirmation to prevent fraud/fake order tracking
             fbq('trackCustom', 'OrderSubmitted', {
-                value: {{ $order->total }},
+                value: {{ (float) $order->total }},
                 currency: 'BDT',
                 content_ids: {!! json_encode($confirmContentIds) !!},
+                contents: {!! json_encode($confirmContents) !!},
                 content_type: 'product',
+                num_items: {{ $confirmNumItems }},
                 order_id: '{{ $order->order_number }}'
             }, { eventID: '{{ $order->order_number }}' });
         @endif

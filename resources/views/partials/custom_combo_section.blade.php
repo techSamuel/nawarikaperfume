@@ -446,17 +446,41 @@
             btn.disabled = true;
             btn.textContent = 'Adding Combo...';
 
+            const formData = new FormData(form);
+            try {
+                const metaFbc = window.getMetaFbc ? window.getMetaFbc() : null;
+                const metaFbp = window.getMetaFbp ? window.getMetaFbp() : null;
+                const metaFbclid = window.getMetaFbclid ? window.getMetaFbclid() : null;
+                if (metaFbc && !formData.has('fbc')) formData.append('fbc', metaFbc);
+                if (metaFbp && !formData.has('fbp')) formData.append('fbp', metaFbp);
+                if (metaFbclid && !formData.has('fbclid')) formData.append('fbclid', metaFbclid);
+            } catch (err) {}
+
             fetch(form.action, {
                 method: 'POST',
-                body: new FormData(form),
-                headers: {
+                body: formData,
+                headers: Object.assign({
                     'X-Requested-With': 'XMLHttpRequest',
                     'Accept': 'application/json'
-                }
+                }, window.sendMetaHeaders ? window.sendMetaHeaders() : {})
             })
             .then(res => res.json())
             .then(data => {
                 if (data.success) {
+                    if (typeof fbq === 'function' && data.product) {
+                        const eventOptions = data.event_id ? { eventID: data.event_id } : {};
+                        const qty = Number(data.product.quantity || 1);
+                        const unitPrice = Number(data.product.price || 0);
+                        fbq('track', 'AddToCart', {
+                            content_name: data.product.name,
+                            content_ids: [String(data.product.id)],
+                            contents: [{ id: String(data.product.id), quantity: qty, item_price: unitPrice }],
+                            content_type: 'product',
+                            num_items: qty,
+                            value: data.product.total,
+                            currency: 'BDT'
+                        }, eventOptions);
+                    }
                     if (typeof openCheckoutSidebar === 'function') {
                         openCheckoutSidebar();
                     } else {

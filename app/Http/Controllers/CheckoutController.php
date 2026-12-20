@@ -48,7 +48,7 @@ class CheckoutController extends Controller
             'content_ids' => array_values($contentIds),
             'contents' => $contents,
             'content_type' => 'product',
-            'num_items' => (int) count($cartItems),
+            'num_items' => (int) array_sum(array_column($cartItems, 'quantity')),
         ], [], $eventId);
 
         return view('checkout', compact('cartItems', 'subtotal', 'shipping', 'total', 'user', 'eventId'));
@@ -89,7 +89,7 @@ class CheckoutController extends Controller
                 'content_ids' => array_values($contentIds),
                 'contents' => $contents,
                 'content_type' => 'product',
-                'num_items' => (int) count($cartItems),
+                'num_items' => (int) array_sum(array_column($cartItems, 'quantity')),
             ], [], $eventId);
         }
 
@@ -170,6 +170,7 @@ class CheckoutController extends Controller
             $externalId = auth()->check()
                 ? 'user_' . auth()->id()
                 : ($request->attributes->get('meta_ext_id') ?? $request->cookie('_ext_id'));
+            $clientIp = \App\Jobs\SendFacebookCapiEvent::resolveClientIp($request) ?? $request->ip();
 
             $order = Order::create([
                 'user_id' => auth()->id(),
@@ -187,7 +188,7 @@ class CheckoutController extends Controller
                 'status' => 'pending',
                 'payment_method' => 'cod',
                 'notes' => $request->notes,
-                'ip_address' => $request->ip(),
+                'ip_address' => $clientIp,
                 'user_agent' => substr($userAgent, 0, 500),
                 'device_type' => $this->detectDevice($userAgent),
                 'browser' => $this->detectBrowser($userAgent),
@@ -196,6 +197,7 @@ class CheckoutController extends Controller
                 'country' => $this->detectCountry($request),
                 'fbp' => $fbp,
                 'fbc' => $fbc,
+                'external_id' => $externalId,
             ]);
 
             foreach ($orderItems as $item) {
@@ -205,17 +207,20 @@ class CheckoutController extends Controller
             DB::commit();
             session()->forget('cart');
 
-            // Persist hashed customer match keys in session for higher EMQ on subsequent Pixel & CAPI events
-            [$fnHash, $lnHash] = \App\Jobs\SendFacebookCapiEvent::splitAndHashName((string) $order->name);
-            session([
-                'meta_customer_data' => array_filter([
-                    'em' => $order->email ? \App\Jobs\SendFacebookCapiEvent::hashEmail($order->email) : null,
-                    'ph' => $order->phone ? \App\Jobs\SendFacebookCapiEvent::hashPhone($order->phone) : null,
-                    'fn' => $fnHash,
-                    'ln' => $lnHash,
-                    'ct' => $detectedCity ? \App\Jobs\SendFacebookCapiEvent::hashCity($detectedCity) : null,
-                ]),
-            ]);
+            // Persist hashed customer match keys in session AND 180-day encrypted _meta_ud cookie
+            $matchPayload = array_merge(
+                \App\Jobs\SendFacebookCapiEvent::getCookieCustomerData(),
+                (array) session('meta_customer_data', []),
+                \App\Jobs\SendFacebookCapiEvent::buildHashedCustomerData([
+                    'email' => $order->email,
+                    'phone' => $order->phone,
+                    'name' => $order->name,
+                    'city' => $detectedCity,
+                    'address' => $order->address,
+                ])
+            );
+            session(['meta_customer_data' => $matchPayload]);
+            cookie()->queue(cookie('_meta_ud', json_encode($matchPayload), 60 * 24 * 180, '/', null, $request->isSecure(), true, false, 'Lax'));
 
             // Send server-side OrderSubmitted event matching browser Pixel eventID for high EMQ & deduplication
             $submittedContents = collect($orderItems)->map(fn($item, $idx) => [
@@ -280,5 +285,34 @@ class CheckoutController extends Controller
         }
 
         return view('order-confirmation', compact('order'));
+    }
+
+    /**
+     * Progressively hash and persist customer match keys typed during checkout
+     * to maximize Meta Pixel & CAPI Event Match Quality even before order submission.
+     */
+    public function captureMetaMatch(Request $request)
+    {
+        $validated = $request->validate([
+            'name' => 'nullable|string|max:255',
+            'phone' => 'nullable|string|max:50',
+            'email' => 'nullable|email|max:255',
+            'address' => 'nullable|string|max:500',
+        ]);
+
+        $newHashes = \App\Jobs\SendFacebookCapiEvent::buildHashedCustomerData($validated);
+        $merged = array_merge(
+            \App\Jobs\SendFacebookCapiEvent::getCookieCustomerData(),
+            (array) session('meta_customer_data', []),
+            $newHashes
+        );
+
+        session(['meta_customer_data' => $merged]);
+        $cookie = cookie('_meta_ud', json_encode($merged), 60 * 24 * 180, '/', null, $request->isSecure(), true, false, 'Lax');
+
+        return response()->json([
+            'success' => true,
+            'match' => $merged,
+        ])->withCookie($cookie);
     }
 }

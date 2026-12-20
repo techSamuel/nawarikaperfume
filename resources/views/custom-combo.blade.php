@@ -1,7 +1,21 @@
 @extends('layouts.app')
 
-@section('title', (!empty($settings['custom_combo_section_title']) ? $settings['custom_combo_section_title'] : 'Customise Your Perfume Combo') . ' - ' . ($settings['site_name'] ?? 'Store'))
+@section('title', !empty($settings['custom_combo_section_title']) ? $settings['custom_combo_section_title'] : 'Customise Your Perfume Combo')
 @section('meta_description', !empty($settings['custom_combo_section_subtitle']) ? $settings['custom_combo_section_subtitle'] : 'Pick your bottle pack (12 pcs 5ml, 8 pcs 6ml, 4 pcs 15ml, 2 pcs 30ml) and choose your favourite perfumes.')
+
+@push('scripts')
+@php
+    $comboBreadcrumbSchema = [
+        '@context' => 'https://schema.org',
+        '@type' => 'BreadcrumbList',
+        'itemListElement' => [
+            ['@type' => 'ListItem', 'position' => 1, 'name' => 'Home', 'item' => route('home')],
+            ['@type' => 'ListItem', 'position' => 2, 'name' => !empty($settings['custom_combo_section_title']) ? $settings['custom_combo_section_title'] : 'Customise Your Perfume Combo', 'item' => route('custom-combo.index')],
+        ],
+    ];
+@endphp
+<script type="application/ld+json">{!! json_encode($comboBreadcrumbSchema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}</script>
+@endpush
 
 @section('content')
 @php

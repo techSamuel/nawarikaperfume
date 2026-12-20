@@ -1,2 +1,18 @@
 User-agent: *
-Disallow:
+Allow: /
+Disallow: /admin
+Disallow: /cart
+Disallow: /checkout
+Disallow: /account
+Disallow: /profile
+Disallow: /wishlist
+Disallow: /order/confirmation
+Disallow: /login
+Disallow: /register
+Disallow: /api/
+Disallow: /clear-cache
+Disallow: /run-migrations
+Disallow: /run-seed
+Disallow: /run-setup
+
+Sitemap: https://nawarika.store/sitemap.xml

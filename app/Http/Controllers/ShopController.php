@@ -71,11 +71,20 @@ class ShopController extends Controller
 
         $eventId = 'vc_' . $product->id . '_' . bin2hex(random_bytes(6));
 
+        $unitPrice = (float) ($product->sale_price ?? $product->price);
         \App\Jobs\SendFacebookCapiEvent::send('ViewContent', [
             'content_name' => $product->name,
+            'content_category' => $product->category?->name,
             'content_ids' => [(string) $product->id],
+            'contents' => [
+                [
+                    'id' => (string) $product->id,
+                    'quantity' => 1,
+                    'item_price' => $unitPrice,
+                ],
+            ],
             'content_type' => 'product',
-            'value' => (float) ($product->sale_price ?? $product->price),
+            'value' => $unitPrice,
             'currency' => 'BDT'
         ], [], $eventId);
 
@@ -116,7 +125,7 @@ class ShopController extends Controller
                 'price' => '৳' . number_format($product->display_price, 2),
                 'original_price' => $product->isOnSale() ? '৳' . number_format($product->price, 2) : null,
                 'discount_percent' => $product->isOnSale() ? $product->discount_percent : null,
-                'image_url' => $product->image ? asset('storage/' . $product->image) : null,
+                'image_url' => $product->image ? asset('uploads/' . $product->image) : null,
                 'category_name' => $product->category ? $product->category->translated_name : 'General',
                 'in_stock' => $product->isInStock(),
             ];

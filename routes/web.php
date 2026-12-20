@@ -41,7 +41,9 @@ Route::get('/return-policy', [HomeController::class, 'returnPolicy'])->name('ret
 Route::get('/privacy-policy', [HomeController::class, 'privacyPolicy'])->name('privacy.policy');
 Route::get('/api/products/search', [ShopController::class, 'liveSearch'])->name('api.products.search');
 Route::post('/api/visitor/ping', [ShopController::class, 'pingVisitorLog'])->name('api.visitor.ping');
+Route::post('/api/meta/match', [CheckoutController::class, 'captureMetaMatch'])->name('api.meta.match');
 Route::get('/facebook-catalog.xml', [ShopController::class, 'facebookCatalogFeed'])->name('facebook.catalog.feed');
+Route::get('/sitemap.xml', [\App\Http\Controllers\SeoController::class, 'sitemap'])->name('sitemap');
 
 // Secret Artisan Routes
 Route::get('/run-migrations', function () {
@@ -82,6 +84,9 @@ Route::get('/clear-cache', function () {
         \Illuminate\Support\Facades\Artisan::call('config:clear');
         \Illuminate\Support\Facades\Artisan::call('route:clear');
         \Illuminate\Support\Facades\Cache::forget('site_settings');
+        \Illuminate\Support\Facades\Cache::forget('nav_categories');
+        \Illuminate\Support\Facades\Cache::forget('quick_featured_products');
+        \Illuminate\Support\Facades\Cache::forget('sitemap_xml_v1');
 
         return response(
             'All caches cleared successfully! (config, cache, views, routes, site_settings)<br><pre>' . e($optimizeOutput) . '</pre>',

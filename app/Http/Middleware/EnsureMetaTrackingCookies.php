@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Jobs\SendFacebookCapiEvent;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -11,8 +12,8 @@ class EnsureMetaTrackingCookies
 {
     /**
      * Ensure first-party Meta tracking identifiers (_fbp, _fbc, _ext_id) exist
-     * on the very first HTTP request so server-side CAPI events (especially ViewContent
-     * on ad landing pages) match the browser Pixel immediately.
+     * on the very first HTTP request and fire deduplicated server-side PageView CAPI
+     * events for eligible HTML storefront GET requests.
      */
     public function handle(Request $request, Closure $next): Response
     {
@@ -53,6 +54,14 @@ class EnsureMetaTrackingCookies
             $request->attributes->set('meta_fbc', $request->cookies->get('_fbc'));
         }
 
+        // Generate shared PageView event_id for eligible HTML storefront GET requests
+        $shouldFirePageView = $this->shouldFirePageView($request);
+        $pageViewEventId = null;
+        if ($shouldFirePageView) {
+            $pageViewEventId = 'pv_' . bin2hex(random_bytes(8));
+            $request->attributes->set('meta_pageview_event_id', $pageViewEventId);
+        }
+
         $response = $next($request);
 
         $secure = $request->isSecure();
@@ -63,6 +72,33 @@ class EnsureMetaTrackingCookies
             );
         }
 
+        if (
+            $shouldFirePageView
+            && $pageViewEventId
+            && $response->getStatusCode() === 200
+            && str_contains((string) $response->headers->get('Content-Type', ''), 'text/html')
+        ) {
+            SendFacebookCapiEvent::send('PageView', [], [], $pageViewEventId);
+        }
+
         return $response;
+    }
+
+    private function shouldFirePageView(Request $request): bool
+    {
+        if (!$request->isMethod('GET') || $request->ajax() || $request->expectsJson()) {
+            return false;
+        }
+
+        if ($request->is('admin', 'admin/*', 'api/*', 'cart/*', 'checkout/sidebar', 'sitemap.xml', 'robots.txt', 'facebook-catalog.xml', 'clear-cache', 'run-*')) {
+            return false;
+        }
+
+        $ua = (string) $request->userAgent();
+        if ($ua !== '' && preg_match('/bot|crawl|spider|slurp|facebookexternalhit|meta-externalagent|whatsapp|bingpreview|lighthouse|pagespeed|gtmetrix|headlesschrome/i', $ua)) {
+            return false;
+        }
+
+        return true;
     }
 }

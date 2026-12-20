@@ -6,6 +6,7 @@ use App\Models\Setting;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Http\Request;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Cache;
@@ -26,6 +27,8 @@ class SendFacebookCapiEvent implements ShouldQueue
     public $userNameHash;
     public $userLastNameHash;
     public $cityHash;
+    public $stateHash;
+    public $zipHash;
     public $externalIdHash;
     public $fbp;
     public $fbc;
@@ -37,7 +40,7 @@ class SendFacebookCapiEvent implements ShouldQueue
      *
      * @param string $eventName
      * @param array $customData
-     * @param array $userData Optional customer-specific data (for delayed/offline events)
+     * @param array $userData Optional customer-specific data (pass '_offline' => true for admin/delayed events)
      * @param string|null $eventId
      * @param int|null $eventTime
      */
@@ -48,76 +51,238 @@ class SendFacebookCapiEvent implements ShouldQueue
         $this->eventId = $eventId ?? ($customData['event_id'] ?? ($customData['order_id'] ?? null));
         $this->eventTime = $eventTime ?? time();
 
-        // If explicit customer data is passed (e.g. from Order model upon Admin Confirm / Checkout)
-        if (!empty($userData)) {
-            $this->clientIp = $userData['ip_address'] ?? (request() ? request()->ip() : null);
-            $this->userAgent = $userData['user_agent'] ?? (request() ? request()->userAgent() : null);
-            $this->eventSourceUrl = $userData['event_source_url'] ?? (request() ? request()->fullUrl() : config('app.url'));
+        $isOffline = !empty($userData['_offline']);
+        $resolvedCity = null;
 
-            if (!empty($userData['email'])) {
-                $this->userEmailHash = self::hashEmail($userData['email']);
-            }
-            if (!empty($userData['phone'])) {
-                $this->userPhoneHash = self::hashPhone($userData['phone']);
-            }
-            if (!empty($userData['name'])) {
-                [$fn, $ln] = self::splitAndHashName($userData['name']);
-                $this->userNameHash = $fn;
-                $this->userLastNameHash = $ln;
-            }
+        // 1. Apply any explicit customer data passed by caller
+        if (!empty($userData['ip_address'])) {
+            $this->clientIp = $userData['ip_address'];
+        }
+        if (!empty($userData['user_agent'])) {
+            $this->userAgent = $userData['user_agent'];
+        }
+        if (!empty($userData['event_source_url'])) {
+            $this->eventSourceUrl = $userData['event_source_url'];
+        }
+        if (!empty($userData['email'])) {
+            $this->userEmailHash = self::hashEmail($userData['email']);
+        }
+        if (!empty($userData['phone'])) {
+            $this->userPhoneHash = self::hashPhone($userData['phone']);
+        }
+        if (!empty($userData['name'])) {
+            [$fn, $ln] = self::splitAndHashName($userData['name']);
+            $this->userNameHash = $fn;
+            $this->userLastNameHash = $ln;
+        }
+        $resolvedCity = $userData['city'] ?? self::extractCityFromAddress($userData['address'] ?? null);
+        if (!empty($resolvedCity)) {
+            $this->cityHash = self::hashCity($resolvedCity);
+        }
+        if (!empty($userData['state'])) {
+            $this->stateHash = self::hashCity($userData['state']);
+        }
+        $resolvedZip = $userData['zip'] ?? self::extractZipFromAddress($userData['address'] ?? null);
+        if (!empty($resolvedZip)) {
+            $this->zipHash = self::hashZip($resolvedZip);
+        }
+        if (!empty($userData['external_id'])) {
+            $this->externalIdHash = self::hashExternalId($userData['external_id']);
+        }
+        if (!empty($userData['fbp'])) {
+            $this->fbp = $this->resolveFbp($userData['fbp']);
+        }
+        if (!empty($userData['fbc'])) {
+            $this->fbc = $this->resolveFbc($userData['fbc']);
+        }
 
-            $city = $userData['city'] ?? self::extractCityFromAddress($userData['address'] ?? null);
-            if (!empty($city)) {
-                $this->cityHash = self::hashCity($city);
+        // 2. For live visitor requests, merge any still-missing fields from auth user, session, cookies, and request
+        if (!$isOffline) {
+            if (!$this->clientIp) {
+                $this->clientIp = request() ? self::resolveClientIp(request()) : null;
             }
-
-            $this->externalIdHash = self::hashExternalId($userData['external_id'] ?? $this->resolveExternalId());
-            $this->fbp = $this->resolveFbp($userData['fbp'] ?? null);
-            $this->fbc = $this->resolveFbc($userData['fbc'] ?? null);
-        } else {
-            // Live web visitor request fallback
-            $this->eventSourceUrl = request() ? request()->fullUrl() : config('app.url');
-            $this->clientIp = request() ? request()->ip() : null;
-            $this->userAgent = request() ? request()->userAgent() : null;
-
-            $sessionCustomer = (function_exists('session') && session()) ? (array) session('meta_customer_data', []) : [];
+            if (!$this->userAgent) {
+                $this->userAgent = request() ? request()->userAgent() : null;
+            }
+            if (!$this->eventSourceUrl) {
+                $this->eventSourceUrl = request() ? request()->fullUrl() : config('app.url');
+            }
 
             if (auth()->check()) {
                 $user = auth()->user();
-                if ($user->email) {
+                if (!$this->userEmailHash && $user->email) {
                     $this->userEmailHash = self::hashEmail($user->email);
                 }
-                if ($user->phone) {
+                if (!$this->userPhoneHash && $user->phone) {
                     $this->userPhoneHash = self::hashPhone($user->phone);
                 }
-                if ($user->name) {
+                if (!$this->userNameHash && $user->name) {
                     [$fn, $ln] = self::splitAndHashName($user->name);
                     $this->userNameHash = $fn;
-                    $this->userLastNameHash = $ln;
+                    if (!$this->userLastNameHash) {
+                        $this->userLastNameHash = $ln;
+                    }
                 }
             }
 
-            // Fill any missing match keys from recent checkout session data
-            if (!$this->userEmailHash && !empty($sessionCustomer['em'])) {
-                $this->userEmailHash = $sessionCustomer['em'];
+            $sessionCustomer = self::getSessionCustomerData();
+            $cookieCustomer = self::getCookieCustomerData();
+            $mergedCustomer = array_merge($cookieCustomer, array_filter($sessionCustomer));
+
+            if (!$this->userEmailHash && !empty($mergedCustomer['em'])) {
+                $this->userEmailHash = $mergedCustomer['em'];
             }
-            if (!$this->userPhoneHash && !empty($sessionCustomer['ph'])) {
-                $this->userPhoneHash = $sessionCustomer['ph'];
+            if (!$this->userPhoneHash && !empty($mergedCustomer['ph'])) {
+                $this->userPhoneHash = $mergedCustomer['ph'];
             }
-            if (!$this->userNameHash && !empty($sessionCustomer['fn'])) {
-                $this->userNameHash = $sessionCustomer['fn'];
+            if (!$this->userNameHash && !empty($mergedCustomer['fn'])) {
+                $this->userNameHash = $mergedCustomer['fn'];
             }
-            if (!$this->userLastNameHash && !empty($sessionCustomer['ln'])) {
-                $this->userLastNameHash = $sessionCustomer['ln'];
+            if (!$this->userLastNameHash && !empty($mergedCustomer['ln'])) {
+                $this->userLastNameHash = $mergedCustomer['ln'];
             }
-            if (!$this->cityHash && !empty($sessionCustomer['ct'])) {
-                $this->cityHash = $sessionCustomer['ct'];
+            if (!$this->cityHash && !empty($mergedCustomer['ct'])) {
+                $this->cityHash = $mergedCustomer['ct'];
+            }
+            if (!$this->stateHash && !empty($mergedCustomer['st'])) {
+                $this->stateHash = $mergedCustomer['st'];
+            }
+            if (!$this->zipHash && !empty($mergedCustomer['zp'])) {
+                $this->zipHash = $mergedCustomer['zp'];
             }
 
-            $this->externalIdHash = self::hashExternalId($this->resolveExternalId());
-            $this->fbp = $this->resolveFbp();
-            $this->fbc = $this->resolveFbc();
+            if (!$this->externalIdHash) {
+                $this->externalIdHash = self::hashExternalId($this->resolveExternalId());
+            }
+            if (!$this->fbp) {
+                $this->fbp = $this->resolveFbp();
+            }
+            if (!$this->fbc) {
+                $this->fbc = $this->resolveFbc();
+            }
         }
+
+        // Derive state/division hash from city when still missing
+        if (!$this->stateHash && !empty($resolvedCity)) {
+            $division = self::deriveDivisionFromCity($resolvedCity);
+            if ($division) {
+                $this->stateHash = self::hashCity($division);
+            }
+        }
+    }
+
+    /**
+     * Resolve the visitor's real client IP behind Cloudflare/proxies.
+     */
+    public static function resolveClientIp(?Request $request = null): ?string
+    {
+        $request = $request ?? (app()->bound('request') ? request() : null);
+        if (!$request) {
+            return null;
+        }
+
+        $candidates = [];
+        if ($cfIp = $request->header('CF-Connecting-IP')) {
+            $candidates[] = trim($cfIp);
+        }
+        if ($xff = $request->header('X-Forwarded-For')) {
+            foreach (explode(',', $xff) as $part) {
+                $candidates[] = trim($part);
+            }
+        }
+        if ($realIp = $request->header('X-Real-IP')) {
+            $candidates[] = trim($realIp);
+        }
+        if ($remoteIp = $request->ip()) {
+            $candidates[] = trim($remoteIp);
+        }
+
+        foreach ($candidates as $ip) {
+            if ($ip !== '' && filter_var($ip, FILTER_VALIDATE_IP)) {
+                return $ip;
+            }
+        }
+
+        return $request->ip();
+    }
+
+    public static function getSessionCustomerData(): array
+    {
+        try {
+            if (function_exists('session') && session()) {
+                return (array) session('meta_customer_data', []);
+            }
+        } catch (\Throwable $e) {
+            // No active session store.
+        }
+        return [];
+    }
+
+    public static function getCookieCustomerData(): array
+    {
+        try {
+            if (app()->bound('request') && request()) {
+                $raw = request()->cookie('_meta_ud');
+                if (is_string($raw) && $raw !== '') {
+                    $decoded = json_decode($raw, true);
+                    if (is_array($decoded)) {
+                        $allowed = ['em', 'ph', 'fn', 'ln', 'ct', 'st', 'zp'];
+                        $clean = [];
+                        foreach ($allowed as $key) {
+                            if (!empty($decoded[$key]) && is_string($decoded[$key]) && preg_match('/^[a-f0-9]{64}$/', $decoded[$key])) {
+                                $clean[$key] = $decoded[$key];
+                            }
+                        }
+                        return $clean;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            // Invalid cookie ignored safely.
+        }
+        return [];
+    }
+
+    /**
+     * Build a normalized array of SHA-256 hashed customer PII fields for session + _meta_ud cookie.
+     */
+    public static function buildHashedCustomerData(array $input): array
+    {
+        $data = [];
+        if (!empty($input['email'])) {
+            $data['em'] = self::hashEmail((string) $input['email']);
+        }
+        if (!empty($input['phone'])) {
+            $data['ph'] = self::hashPhone((string) $input['phone']);
+        }
+        if (!empty($input['name'])) {
+            [$fn, $ln] = self::splitAndHashName((string) $input['name']);
+            if ($fn) {
+                $data['fn'] = $fn;
+            }
+            if ($ln) {
+                $data['ln'] = $ln;
+            }
+        }
+
+        $city = $input['city'] ?? self::extractCityFromAddress($input['address'] ?? null);
+        if (!empty($city)) {
+            $data['ct'] = self::hashCity((string) $city);
+            $division = self::deriveDivisionFromCity((string) $city);
+            if ($division) {
+                $data['st'] = self::hashCity($division);
+            }
+        }
+        if (!empty($input['state'])) {
+            $data['st'] = self::hashCity((string) $input['state']);
+        }
+
+        $zip = $input['zip'] ?? self::extractZipFromAddress($input['address'] ?? null);
+        if (!empty($zip)) {
+            $data['zp'] = self::hashZip((string) $zip);
+        }
+
+        return array_filter($data);
     }
 
     public static function hashEmail(string $email): ?string
@@ -161,6 +326,12 @@ class SendFacebookCapiEvent implements ShouldQueue
         return $clean !== '' ? hash('sha256', $clean) : null;
     }
 
+    public static function hashZip(string $zip): ?string
+    {
+        $clean = preg_replace('/[^0-9]/', '', trim($zip));
+        return $clean !== '' ? hash('sha256', $clean) : null;
+    }
+
     public static function hashExternalId(?string $externalId): ?string
     {
         if (empty($externalId)) {
@@ -191,8 +362,48 @@ class SendFacebookCapiEvent implements ShouldQueue
         ];
         foreach ($cities as $city) {
             if (str_contains($lower, $city)) {
-                return $city === 'chittagong' ? 'chattogram' : ($city === 'comilla' ? 'cumilla' : $city);
+                return match ($city) {
+                    'chittagong' => 'chattogram',
+                    'comilla' => 'cumilla',
+                    'barisal' => 'barishal',
+                    'bogra' => 'bogura',
+                    'jessore' => 'jashore',
+                    "cox's bazar", 'coxs bazar' => 'coxsbazar',
+                    default => $city,
+                };
             }
+        }
+        return null;
+    }
+
+    public static function deriveDivisionFromCity(?string $city): ?string
+    {
+        if (empty($city)) {
+            return null;
+        }
+        $normalized = strtolower(preg_replace('/[^a-z]/', '', trim($city)));
+        return match ($normalized) {
+            'dhaka', 'gazipur', 'narayanganj', 'savar', 'tangail', 'narsingdi',
+            'faridpur', 'manikganj', 'munshiganj', 'gopalganj', 'madaripur', 'kishoreganj' => 'dhaka',
+            'chattogram', 'chittagong', 'cumilla', 'comilla', 'coxsbazar', 'noakhali',
+            'feni', 'brahmanbaria' => 'chattogram',
+            'sylhet', 'habiganj', 'moulvibazar', 'sunamganj' => 'sylhet',
+            'rajshahi', 'bogura', 'bogra', 'pabna', 'sirajganj' => 'rajshahi',
+            'khulna', 'jashore', 'jessore', 'kushtia' => 'khulna',
+            'barishal', 'barisal' => 'barishal',
+            'rangpur', 'dinajpur' => 'rangpur',
+            'mymensingh', 'jamalpur', 'sherpur', 'netrokona' => 'mymensingh',
+            default => null,
+        };
+    }
+
+    public static function extractZipFromAddress(?string $address): ?string
+    {
+        if (empty($address)) {
+            return null;
+        }
+        if (preg_match('/(?:dhaka|chattogram|chittagong|sylhet|rajshahi|khulna|barishal|barisal|rangpur|mymensingh|zip|postal|post)[\s:-]*(\d{4})\b/i', $address, $m)) {
+            return $m[1];
         }
         return null;
     }
@@ -336,6 +547,12 @@ class SendFacebookCapiEvent implements ShouldQueue
         if ($this->cityHash) {
             $userDataPayload['ct'] = [$this->cityHash];
         }
+        if ($this->stateHash) {
+            $userDataPayload['st'] = [$this->stateHash];
+        }
+        if ($this->zipHash) {
+            $userDataPayload['zp'] = [$this->zipHash];
+        }
         if ($this->externalIdHash) {
             $userDataPayload['external_id'] = [$this->externalIdHash];
         }
@@ -352,11 +569,14 @@ class SendFacebookCapiEvent implements ShouldQueue
     }
 
     /**
-     * Send event synchronously with exception safety.
+     * Send event non-blocking after the HTTP response is flushed (with exception safety).
      */
     public static function send(string $eventName, array $customData = [], array $userData = [], ?string $eventId = null, ?int $eventTime = null)
     {
         try {
+            if (app()->bound('request') && !(app()->runningInConsole() && !app()->runningUnitTests())) {
+                return self::dispatchAfterResponse($eventName, $customData, $userData, $eventId, $eventTime);
+            }
             return self::dispatchSync($eventName, $customData, $userData, $eventId, $eventTime);
         } catch (\Throwable $e) {
             Log::error('SendFacebookCapiEvent error: ' . $e->getMessage());
@@ -413,7 +633,9 @@ class SendFacebookCapiEvent implements ShouldQueue
                 $postPayload['test_event_code'] = trim($settings['capi_test_code']);
             }
 
-            $response = Http::timeout(5)->post("https://graph.facebook.com/v19.0/{$pixelId}/events", $postPayload);
+            $response = Http::timeout(3)
+                ->connectTimeout(2)
+                ->post("https://graph.facebook.com/v21.0/{$pixelId}/events", $postPayload);
 
             if ($response->failed()) {
                 Log::error('Facebook CAPI Error', [

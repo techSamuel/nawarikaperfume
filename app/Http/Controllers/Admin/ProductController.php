@@ -11,6 +11,7 @@ use App\Services\BottleMockupService;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -218,6 +219,8 @@ class ProductController extends Controller
 
         $product = Product::create($data);
         $this->syncComboItems($request, $product);
+        Cache::forget('quick_featured_products');
+        Cache::forget('sitemap_xml_v1');
 
         return redirect()->route('admin.products.index')->with('success', 'Product created successfully.');
     }
@@ -306,6 +309,8 @@ class ProductController extends Controller
 
         $product->update($data);
         $this->syncComboItems($request, $product);
+        Cache::forget('quick_featured_products');
+        Cache::forget('sitemap_xml_v1');
 
         return redirect()->route('admin.products.index')->with('success', 'Product updated successfully.');
     }
@@ -316,6 +321,8 @@ class ProductController extends Controller
             Storage::disk('public')->delete($product->image);
         }
         $product->delete();
+        Cache::forget('quick_featured_products');
+        Cache::forget('sitemap_xml_v1');
 
         return redirect()->route('admin.products.index')->with('success', 'Product deleted successfully.');
     }
@@ -426,6 +433,7 @@ class ProductController extends Controller
         }
 
         $product->update($data);
+        Cache::forget('quick_featured_products');
 
         return response()->json([
             'success' => true,

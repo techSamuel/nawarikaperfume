@@ -1,42 +1,97 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="{{ $settings['theme_mode'] ?? 'dark' }}">
+<html lang="{{ app()->getLocale() }}" data-theme="{{ $settings['theme_mode'] ?? 'dark' }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     @php
-        $defaultTitle = $settings['site_name'] ?? 'LUXE';
+        $defaultTitle = !empty($settings['site_name']) ? $settings['site_name'] : 'LUXE';
         $metaTitle = (!empty($settings['meta_title'])) ? $settings['meta_title'] : $defaultTitle;
         $metaDesc = (!empty($settings['meta_description'])) ? $settings['meta_description'] : 'Premium shopping experience with exclusive collections and curated products.';
         $metaKeywords = (!empty($settings['meta_keywords'])) ? $settings['meta_keywords'] : 'ecommerce, shop, online store';
         $socialImage = !empty($settings['social_preview_image']) ? asset('uploads/' . $settings['social_preview_image']) : (!empty($settings['site_logo_dark']) ? asset('uploads/' . $settings['site_logo_dark']) : '');
+        $pageTitleRaw = trim($__env->yieldContent('title'));
+        $fullTitle = $pageTitleRaw !== ''
+            ? (str_contains($pageTitleRaw, $defaultTitle) ? $pageTitleRaw : ($pageTitleRaw . ' | ' . $metaTitle))
+            : $metaTitle;
+        $resolvedMetaDesc = trim($__env->yieldContent('meta_description')) ?: $metaDesc;
+        $resolvedOgImage = trim($__env->yieldContent('meta_image')) ?: $socialImage;
+        $resolvedCanonical = trim($__env->yieldContent('canonical')) ?: url()->current();
+        $resolvedRobots = trim($__env->yieldContent('meta_robots')) ?: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+        $globalOrgLogo = !empty($settings['site_logo_dark']) ? asset('uploads/' . $settings['site_logo_dark']) : (!empty($settings['web_icon']) ? asset('uploads/' . $settings['web_icon']) : null);
+        $globalSchema = [
+            '@context' => 'https://schema.org',
+            '@graph' => [
+                array_filter([
+                    '@type' => 'Organization',
+                    '@id' => url('/') . '#organization',
+                    'name' => $defaultTitle,
+                    'url' => url('/'),
+                    'logo' => $globalOrgLogo,
+                    'contactPoint' => !empty($settings['contact_phone']) ? [
+                        '@type' => 'ContactPoint',
+                        'telephone' => $settings['contact_phone'],
+                        'contactType' => 'customer service',
+                        'areaServed' => 'BD',
+                        'availableLanguage' => ['English', 'Bengali'],
+                    ] : null,
+                ]),
+                [
+                    '@type' => 'WebSite',
+                    '@id' => url('/') . '#website',
+                    'name' => $defaultTitle,
+                    'url' => url('/'),
+                    'potentialAction' => [
+                        '@type' => 'SearchAction',
+                        'target' => [
+                            '@type' => 'EntryPoint',
+                            'urlTemplate' => route('shop') . '?search={search_term_string}',
+                        ],
+                        'query-input' => 'required name=search_term_string',
+                    ],
+                ],
+            ],
+        ];
     @endphp
 
-    <title>@hasSection('title') @yield('title') | {{ $metaTitle }} @else {{ $metaTitle }} @endif</title>
-    <meta name="description" content="@yield('meta_description', $metaDesc)">
+    <title>{{ $fullTitle }}</title>
+    <meta name="description" content="{{ $resolvedMetaDesc }}">
     <meta name="keywords" content="@yield('meta_keywords', $metaKeywords)">
-    
+    <meta name="robots" content="{{ $resolvedRobots }}">
+    <link rel="canonical" href="{{ $resolvedCanonical }}">
+
     <!-- Open Graph / Social Media Meta Tags -->
+    <meta property="og:site_name" content="{{ $defaultTitle }}">
+    <meta property="og:locale" content="{{ app()->getLocale() === 'bn' ? 'bn_BD' : 'en_US' }}">
     <meta property="og:type" content="@yield('og_type', 'website')">
-    <meta property="og:url" content="{{ url()->current() }}">
-    <meta property="og:title" content="@hasSection('title') @yield('title') | {{ $metaTitle }} @else {{ $metaTitle }} @endif">
-    <meta property="og:description" content="@yield('meta_description', $metaDesc)">
-    @if($socialImage)
-    <meta property="og:image" content="@yield('meta_image', $socialImage)">
+    <meta property="og:url" content="{{ $resolvedCanonical }}">
+    <meta property="og:title" content="{{ $fullTitle }}">
+    <meta property="og:description" content="{{ $resolvedMetaDesc }}">
+    @if($resolvedOgImage !== '')
+    <meta property="og:image" content="{{ $resolvedOgImage }}">
     @endif
     @stack('meta')
-    
+
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:url" content="{{ url()->current() }}">
-    <meta name="twitter:title" content="@hasSection('title') @yield('title') | {{ $metaTitle }} @else {{ $metaTitle }} @endif">
-    <meta name="twitter:description" content="@yield('meta_description', $metaDesc)">
-    @if($socialImage)
-    <meta name="twitter:image" content="@yield('meta_image', $socialImage)">
+    <meta name="twitter:url" content="{{ $resolvedCanonical }}">
+    <meta name="twitter:title" content="{{ $fullTitle }}">
+    <meta name="twitter:description" content="{{ $resolvedMetaDesc }}">
+    @if($resolvedOgImage !== '')
+    <meta name="twitter:image" content="{{ $resolvedOgImage }}">
     @endif
+
+    <!-- Performance Preconnect Hints -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="dns-prefetch" href="https://connect.facebook.net">
+    <link rel="preconnect" href="https://connect.facebook.net" crossorigin>
+
     <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ file_exists(public_path('css/app.css')) ? filemtime(public_path('css/app.css')) : time() }}">
-    <!-- Google Fonts are loaded in app.css -->
-    <!-- Swiper CSS & JS -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css" />
-    <script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
+    <!-- Non-blocking Google Fonts -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Orbitron:wght@400;700&family=Space+Grotesk:wght@300;400;700&display=swap" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Orbitron:wght@400;700&family=Space+Grotesk:wght@300;400;700&display=swap"></noscript>
+
+    <!-- Global Organization & WebSite Structured Data -->
+    <script type="application/ld+json">{!! json_encode($globalSchema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}</script>
     
     @if(isset($settings['web_icon']) && $settings['web_icon'])
         <link rel="icon" href="{{ asset('uploads/' . $settings['web_icon']) }}">
@@ -98,12 +153,50 @@
                 window.getMetaFbp = function() {
                     const match = document.cookie.match(/(^|;\s*)_fbp=([^;]+)/);
                     if (match && match[2]) {
-                        return decodeURIComponent(match[2]);
+                        const val = decodeURIComponent(match[2]);
+                        try { localStorage.setItem('_fbp', val); } catch(e) {}
+                        return val;
                     }
                     try {
                         return localStorage.getItem('_fbp') || null;
                     } catch(e) {}
                     return null;
+                };
+
+                window.sendMetaHeaders = function() {
+                    const headers = {};
+                    const fbp = window.getMetaFbp ? window.getMetaFbp() : null;
+                    const fbc = window.getMetaFbc ? window.getMetaFbc() : null;
+                    if (fbp) headers['X-FBP'] = fbp;
+                    if (fbc) headers['X-FBC'] = fbc;
+                    return headers;
+                };
+
+                window.syncMetaCustomerMatch = function(formEl) {
+                    if (!formEl) return;
+                    const name = (formEl.querySelector('input[name="name"]')?.value || '').trim();
+                    const phone = (formEl.querySelector('input[name="phone"]')?.value || '').trim();
+                    const email = (formEl.querySelector('input[name="email"]')?.value || '').trim();
+                    const address = (formEl.querySelector('textarea[name="address"], input[name="address"]')?.value || '').trim();
+                    if (!name && !phone && !email && !address) return;
+
+                    fetch('{{ route("api.meta.match") }}', {
+                        method: 'POST',
+                        headers: Object.assign({
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                            'Accept': 'application/json'
+                        }, window.sendMetaHeaders()),
+                        body: JSON.stringify({ name, phone, email, address })
+                    })
+                    .then(r => r.ok ? r.json() : null)
+                    .then(data => {
+                        if (data && data.success && data.match && window.__metaPixelId && typeof fbq === 'function') {
+                            window.__metaMatchData = Object.assign({}, window.__metaMatchData || {}, data.match);
+                            fbq('init', window.__metaPixelId, window.__metaMatchData);
+                        }
+                    })
+                    .catch(() => {});
                 };
 
                 window.getMetaFbclid = function() {
@@ -155,6 +248,8 @@
             ? ('user_' . auth()->id())
             : (request()->attributes->get('meta_ext_id') ?? request()->cookie('_ext_id') ?? ('sess_' . session()->getId()));
         $metaSessionData = (array) session('meta_customer_data', []);
+        $metaCookieData = \App\Jobs\SendFacebookCapiEvent::getCookieCustomerData();
+        $metaMergedCustomer = array_merge($metaCookieData, array_filter($metaSessionData));
         $metaAdvancedMatching = [
             'country' => hash('sha256', 'bd'),
             'external_id' => \App\Jobs\SendFacebookCapiEvent::hashExternalId($metaExtIdRaw),
@@ -173,16 +268,18 @@
                 if ($authLn) $metaAdvancedMatching['ln'] = $authLn;
             }
         }
-        foreach (['em', 'ph', 'fn', 'ln', 'ct'] as $matchKey) {
-            if (empty($metaAdvancedMatching[$matchKey]) && !empty($metaSessionData[$matchKey])) {
-                $metaAdvancedMatching[$matchKey] = $metaSessionData[$matchKey];
+        foreach (['em', 'ph', 'fn', 'ln', 'ct', 'st', 'zp'] as $matchKey) {
+            if (empty($metaAdvancedMatching[$matchKey]) && !empty($metaMergedCustomer[$matchKey])) {
+                $metaAdvancedMatching[$matchKey] = $metaMergedCustomer[$matchKey];
             }
         }
         $metaAdvancedMatching = array_filter($metaAdvancedMatching);
-        $metaPageViewEventId = 'pv_' . bin2hex(random_bytes(6));
+        $metaPageViewEventId = request()->attributes->get('meta_pageview_event_id') ?? ('pv_' . bin2hex(random_bytes(8)));
     @endphp
     <!-- Facebook Pixel Code -->
     <script>
+    window.__metaPixelId = '{{ $settings['fb_pixel_id'] }}';
+    window.__metaMatchData = {!! json_encode($metaAdvancedMatching) !!};
     !function(f,b,e,v,n,t,s)
     {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
     n.callMethod.apply(n,arguments):n.queue.push(arguments)};
@@ -646,20 +743,24 @@
                 fetch(form.action, {
                     method: 'POST',
                     body: formData,
-                    headers: {
+                    headers: Object.assign({
                         'X-Requested-With': 'XMLHttpRequest',
                         'Accept': 'application/json'
-                    }
+                    }, window.sendMetaHeaders ? window.sendMetaHeaders() : {})
                 })
                 .then(res => res.json())
                 .then(data => {
                     if(data.success) {
                         if (typeof fbq === 'function' && data.product) {
                             const eventOptions = data.event_id ? { eventID: data.event_id } : {};
+                            const qty = Number(data.product.quantity || 1);
+                            const unitPrice = Number(data.product.price || 0);
                             fbq('track', 'AddToCart', {
                                 content_name: data.product.name,
                                 content_ids: [String(data.product.id)],
+                                contents: [{ id: String(data.product.id), quantity: qty, item_price: unitPrice }],
                                 content_type: 'product',
+                                num_items: qty,
                                 value: data.product.total,
                                 currency: 'BDT'
                             }, eventOptions);
@@ -732,6 +833,7 @@
         }
 
         function initSidebarInputs(sidebar) {
+            const formEl = sidebar.querySelector('#quickCheckoutForm');
             const inputs = sidebar.querySelectorAll('#quickCheckoutForm input, #quickCheckoutForm textarea');
             inputs.forEach(input => {
                 input.addEventListener('focus', () => {
@@ -744,6 +846,9 @@
                     }
                 });
                 input.addEventListener('blur', () => {
+                    if (['name', 'phone', 'email', 'address'].includes(input.name) && window.syncMetaCustomerMatch) {
+                        window.syncMetaCustomerMatch(formEl);
+                    }
                     setTimeout(() => {
                         const active = document.activeElement;
                         if (!active || (active.tagName !== 'INPUT' && active.tagName !== 'TEXTAREA')) {
@@ -771,9 +876,9 @@
             const sidebarUrl = '{{ route("checkout.sidebar") }}' + (isRefresh ? '?refresh=1' : '');
 
             fetch(sidebarUrl, {
-                headers: {
+                headers: Object.assign({
                     'X-Requested-With': 'XMLHttpRequest'
-                }
+                }, window.sendMetaHeaders ? window.sendMetaHeaders() : {})
             })
             .then(res => res.text())
             .then(html => {
@@ -792,6 +897,7 @@
                             value: parseFloat(meta.dataset.total || 0),
                             currency: 'BDT',
                             content_ids: JSON.parse(meta.dataset.contentIds || '[]'),
+                            contents: JSON.parse(meta.dataset.contents || '[]'),
                             content_type: 'product',
                             num_items: parseInt(meta.dataset.numItems || 0)
                         }, { eventID: meta.dataset.eventId });
@@ -817,10 +923,23 @@
             document.body.style.width = '';
             document.body.style.overflow = '';
             window.scrollTo(0, scrollY);
-            
-            const bottomBar = document.querySelector('.bottom-cart-bar');       
-            // Reload page to reflect updated cart totals in header and bottom bar
-            window.location.reload();
+
+            // Refresh cart badge counts without a slow full-page reload or duplicate PageView/ViewContent fires
+            fetch('{{ route("cart.count") }}')
+                .then(res => res.json())
+                .then(data => {
+                    const count = parseInt(data.count || 0, 10);
+                    const badge = document.getElementById('navCartBadge');
+                    if (badge) {
+                        badge.innerText = count;
+                        badge.style.display = count > 0 ? 'inline-flex' : 'none';
+                    }
+                    const bottomBadge = document.querySelector('.cart-badge-bottom');
+                    if (bottomBadge) bottomBadge.innerText = count;
+                    const bottomBar = document.querySelector('.bottom-cart-bar');
+                    if (bottomBar) bottomBar.style.display = count > 0 ? '' : 'none';
+                })
+                .catch(() => {});
         }
 
         function updateCartItem(id, qty) {
@@ -901,9 +1020,9 @@
         <div style="width: 90%; max-width: 840px; position: relative;">
             <form action="{{ route('shop') }}" method="GET" id="globalSearchForm" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 10px 14px; box-shadow: 0 12px 40px rgba(0,0,0,0.3);">
                 
-                @php 
-                    $allCategories = \App\Models\Category::all(); 
-                    $quickProducts = \App\Models\Product::where('is_featured', true)->take(4)->get();
+                @php
+                    $allCategories = $navCategories ?? collect();
+                    $quickProducts = $quickFeaturedProducts ?? collect();
                 @endphp
                 
                 <div class="cyber-category-select" style="position: relative; flex-shrink: 0;">
@@ -1156,11 +1275,11 @@
 
             fetch('{{ route("subscribe") }}', {
                 method: 'POST',
-                headers: {
+                headers: Object.assign({
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': '{{ csrf_token() }}',
                     'Accept': 'application/json'
-                },
+                }, window.sendMetaHeaders ? window.sendMetaHeaders() : {}),
                 body: JSON.stringify({ email: email })
             })
             .then(r => r.json())
@@ -1199,11 +1318,11 @@
 
             fetch(`/wishlist/toggle/${productId}`, {
                 method: 'POST',
-                headers: {
+                headers: Object.assign({
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': '{{ csrf_token() }}',
                     'Accept': 'application/json'
-                }
+                }, window.sendMetaHeaders ? window.sendMetaHeaders() : {})
             })
             .then(r => r.json())
             .then(data => {

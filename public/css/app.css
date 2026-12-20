@@ -2,7 +2,7 @@
    LUXE STORE — Premium E-Commerce Design System
    ============================================ */
 
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Orbitron:wght@400;700&family=Space+Grotesk:wght@300;400;700&display=swap');
+/* Google Fonts are loaded non-blocking via <link> in layouts/app.blade.php */
 
 /* ── CSS Variables ── */
 :root {

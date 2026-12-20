@@ -1,5 +1,6 @@
 @extends('layouts.app')
 @section('title', 'Track Your Order')
+@section('meta_description', 'Track your order delivery status in real time using your phone number or order number — no login required.')
 
 @section('content')
 <div style="padding: 40px 0; min-height: 60vh;">
@@ -7,9 +8,9 @@
     <div class="container">
         <div class="section-header" style="text-align: center; max-width: 680px; margin: 0 auto 32px;">
             <div style="font-size: 2.5rem; margin-bottom: 8px;">📦</div>
-            <h2 style="font-size: 2rem; font-weight: 800; color: var(--text-primary); letter-spacing: -0.5px;">
+            <h1 style="font-size: 2rem; font-weight: 800; color: var(--text-primary); letter-spacing: -0.5px;">
                 Track Your Order
-            </h2>
+            </h1>
             <p style="color: var(--text-secondary); font-size: 1rem;">
                 Check real-time delivery status using your <strong>Phone Number</strong> or <strong>Order Number</strong> — no login required.
             </p>

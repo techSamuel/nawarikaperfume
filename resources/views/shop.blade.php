@@ -1,6 +1,36 @@
 @extends('layouts.app')
-@section('title', 'Shop')
-@section('meta_description', 'Browse our complete collection of premium products. Filter by category, price, and more.')
+@php
+    $activeCatObj = request('category') ? $categories->firstWhere('slug', request('category')) : null;
+    $shopTitle = $activeCatObj
+        ? ($activeCatObj->translated_name . ' Perfumes & Products')
+        : (request('search') ? ('Search Results for "' . request('search') . '"') : 'Shop All Perfumes');
+    $shopDesc = $activeCatObj
+        ? ('Browse ' . $activeCatObj->translated_name . ' collection at ' . ($settings['site_name'] ?? 'Nawarika') . '. Cash on delivery available across Bangladesh.')
+        : 'Browse our complete collection of premium inspired perfumes and combos. Filter by bottle size (5ml, 6ml, 15ml, 30ml), price, and more.';
+    $canonicalParams = [];
+    if (request()->filled('category')) {
+        $canonicalParams['category'] = request('category');
+    }
+    if ((int) request('page', 1) > 1) {
+        $canonicalParams['page'] = (int) request('page');
+    }
+    $shopCanonical = route('shop', $canonicalParams);
+@endphp
+@section('title', $shopTitle)
+@section('meta_description', $shopDesc)
+@section('canonical', $shopCanonical)
+@if(request()->filled('search'))
+@section('meta_robots', 'noindex, follow')
+@endif
+
+@push('meta')
+    @if($products->previousPageUrl())
+        <link rel="prev" href="{{ $products->previousPageUrl() }}">
+    @endif
+    @if($products->nextPageUrl())
+        <link rel="next" href="{{ $products->nextPageUrl() }}">
+    @endif
+@endpush
 
 @section('content')
 <div class="container">
@@ -71,10 +101,10 @@
                         <div class="product-card animate-fade-in-up">
                             <a href="{{ route('product.show', $product->slug) }}" class="product-card-image" onmouseenter="let v=this.querySelector('video'); if(v) v.play()" onmouseleave="let v=this.querySelector('video'); if(v) { v.pause(); v.currentTime = 0; }">
                                 @if(is_array($product->videos) && count($product->videos) > 0)
-                                    <video src="{{ asset('uploads/' . $product->videos[0]) }}" muted loop playsinline class="hover-video"></video>
+                                    <video src="{{ asset('uploads/' . $product->videos[0]) }}" muted loop playsinline preload="none" class="hover-video"></video>
                                 @endif
                                 @if($product->image)
-                                    <img src="{{ asset('uploads/' . $product->image) }}" alt="{{ $product->translated_name }}">
+                                    <img src="{{ asset('uploads/' . $product->image) }}" alt="{{ $product->translated_name }}" @if($loop->index >= 4) loading="lazy" @endif decoding="async">
                                 @else
                                     <div class="img-placeholder">🛍️</div>
                                 @endif
@@ -130,8 +160,52 @@
 </div>
 @endsection
 
-@if(request()->filled('search'))
 @push('scripts')
+@php
+    $shopBreadcrumbs = [
+        ['@type' => 'ListItem', 'position' => 1, 'name' => 'Home', 'item' => route('home')],
+        ['@type' => 'ListItem', 'position' => 2, 'name' => 'Shop', 'item' => route('shop')],
+    ];
+    if ($activeCatObj) {
+        $shopBreadcrumbs[] = [
+            '@type' => 'ListItem',
+            'position' => 3,
+            'name' => $activeCatObj->name,
+            'item' => route('shop', ['category' => $activeCatObj->slug]),
+        ];
+    }
+    $itemListElements = [];
+    foreach ($products as $idx => $p) {
+        $itemListElements[] = [
+            '@type' => 'ListItem',
+            'position' => $idx + 1,
+            'url' => route('product.show', $p->slug),
+            'name' => $p->name,
+        ];
+    }
+    $shopSchema = [
+        '@context' => 'https://schema.org',
+        '@graph' => [
+            [
+                '@type' => 'CollectionPage',
+                'name' => $shopTitle,
+                'description' => $shopDesc,
+                'url' => $shopCanonical,
+                'mainEntity' => [
+                    '@type' => 'ItemList',
+                    'numberOfItems' => count($itemListElements),
+                    'itemListElement' => $itemListElements,
+                ],
+            ],
+            [
+                '@type' => 'BreadcrumbList',
+                'itemListElement' => $shopBreadcrumbs,
+            ],
+        ],
+    ];
+@endphp
+<script type="application/ld+json">{!! json_encode($shopSchema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}</script>
+@if(request()->filled('search'))
 <script>
     if (typeof fbq === 'function') {
         const searchOpts = '{{ $searchEventId ?? '' }}' ? { eventID: '{{ $searchEventId }}' } : {};
@@ -140,5 +214,5 @@
         }, searchOpts);
     }
 </script>
-@endpush
 @endif
+@endpush

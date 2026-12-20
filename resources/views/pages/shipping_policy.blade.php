@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'শিপিং ও ডেলিভারি নীতিমালা')
+@section('meta_description', 'সারা বাংলাদেশে দ্রুত হোম ডেলিভারি, ডেলিভারি চার্জ ও ক্যাশ অন ডেলিভারি (COD) নীতিমালা জানুন।')
 
 @section('content')
 <div class="policy-page-wrapper" style="padding: 40px 0 80px; min-height: 70vh;">

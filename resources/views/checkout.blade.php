@@ -1,5 +1,6 @@
 @extends('layouts.app')
 @section('title', 'Checkout')
+@section('meta_robots', 'noindex, nofollow')
 
 @section('content')
 <div class="container checkout-page">
@@ -104,15 +105,32 @@
 @endsection
 
 @push('scripts')
+@php
+    $checkoutContents = collect($cartItems ?? [])->map(fn($item) => [
+        'id' => (string) ($item['capi_id'] ?? ($item['product']->id ?? '')),
+        'quantity' => (int) ($item['quantity'] ?? 1),
+        'item_price' => (float) ($item['price'] ?? 0),
+    ])->filter(fn($c) => $c['id'] !== '')->values()->toArray();
+@endphp
 <script>
     if (typeof fbq === 'function') {
         fbq('track', 'InitiateCheckout', {
             value: {{ (float) $total }},
             currency: 'BDT',
-            content_ids: {!! json_encode(collect($cartItems ?? [])->map(fn($item) => (string) ($item['capi_id'] ?? ($item['product']->id ?? '')))->filter()->values()->toArray()) !!},
+            content_ids: {!! json_encode(array_column($checkoutContents, 'id')) !!},
+            contents: {!! json_encode($checkoutContents) !!},
             content_type: 'product',
             num_items: {{ (int) collect($cartItems ?? [])->sum('quantity') }}
         }, { eventID: '{{ $eventId }}' });
     }
+    document.addEventListener('DOMContentLoaded', function () {
+        const checkoutForm = document.querySelector('.checkout-page form[action*="/checkout"]');
+        if (!checkoutForm) return;
+        checkoutForm.querySelectorAll('input[name="name"], input[name="phone"], input[name="email"], textarea[name="address"]').forEach(el => {
+            el.addEventListener('blur', () => {
+                if (window.syncMetaCustomerMatch) window.syncMetaCustomerMatch(checkoutForm);
+            });
+        });
+    });
 </script>
 @endpush

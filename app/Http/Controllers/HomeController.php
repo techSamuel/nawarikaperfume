@@ -127,6 +127,18 @@ class HomeController extends Controller
 
         \App\Models\ContactMessage::create($validated);
 
+        $contactMatch = array_merge(
+            \App\Jobs\SendFacebookCapiEvent::getCookieCustomerData(),
+            (array) session('meta_customer_data', []),
+            \App\Jobs\SendFacebookCapiEvent::buildHashedCustomerData([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'phone' => $validated['phone'] ?? null,
+            ])
+        );
+        session(['meta_customer_data' => $contactMatch]);
+        cookie()->queue(cookie('_meta_ud', json_encode($contactMatch), 60 * 24 * 180, '/', null, $request->isSecure(), true, false, 'Lax'));
+
         $eventId = 'cnt_' . bin2hex(random_bytes(6));
 
         \App\Jobs\SendFacebookCapiEvent::send('Contact', [
@@ -172,6 +184,16 @@ class HomeController extends Controller
             ['email' => strtolower(trim($validated['email']))],
             ['ip_address' => $request->ip()]
         );
+
+        $subMatch = array_merge(
+            \App\Jobs\SendFacebookCapiEvent::getCookieCustomerData(),
+            (array) session('meta_customer_data', []),
+            \App\Jobs\SendFacebookCapiEvent::buildHashedCustomerData([
+                'email' => $validated['email'],
+            ])
+        );
+        session(['meta_customer_data' => $subMatch]);
+        cookie()->queue(cookie('_meta_ud', json_encode($subMatch), 60 * 24 * 180, '/', null, $request->isSecure(), true, false, 'Lax'));
 
         $eventId = 'sub_' . bin2hex(random_bytes(6));
 

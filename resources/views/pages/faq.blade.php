@@ -1,6 +1,39 @@
 @extends('layouts.app')
 
-@section('title', 'FAQs | ' . ($settings['site_name'] ?? 'Store'))
+@section('title', 'FAQs')
+@section('meta_description', 'Frequently asked questions about ordering, cash on delivery, shipping times, and returns at ' . ($settings['site_name'] ?? 'Nawarika') . '.')
+
+@push('scripts')
+@php
+    $faqSchema = [
+        '@context' => 'https://schema.org',
+        '@type' => 'FAQPage',
+        'mainEntity' => [
+            [
+                '@type' => 'Question',
+                'name' => 'How can I track my order?',
+                'acceptedAnswer' => ['@type' => 'Answer', 'text' => 'You can easily track your order by visiting our Track Order page and entering your order number or phone number.'],
+            ],
+            [
+                '@type' => 'Question',
+                'name' => 'Do you offer Cash on Delivery (COD)?',
+                'acceptedAnswer' => ['@type' => 'Answer', 'text' => 'Yes, we offer Cash on Delivery for all orders across Bangladesh. You can pay when you receive your package.'],
+            ],
+            [
+                '@type' => 'Question',
+                'name' => 'What is the delivery time?',
+                'acceptedAnswer' => ['@type' => 'Answer', 'text' => 'Standard delivery takes 2-5 business days depending on your location.'],
+            ],
+            [
+                '@type' => 'Question',
+                'name' => 'Can I cancel my order?',
+                'acceptedAnswer' => ['@type' => 'Answer', 'text' => 'You can cancel your order before it has been shipped by contacting our support team.'],
+            ],
+        ],
+    ];
+@endphp
+<script type="application/ld+json">{!! json_encode($faqSchema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}</script>
+@endpush
 
 @section('content')
 <div class="container" style="max-width: 800px; padding: 60px 20px;">

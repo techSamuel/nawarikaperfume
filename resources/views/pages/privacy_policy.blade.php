@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'প্রাইভেসি ও গোপনীয়তা নীতিমালা')
+@section('meta_description', 'গ্রাহকের ব্যক্তিগত তথ্যের নিরাপত্তা ও গোপনীয়তা সংরক্ষণ সংক্রান্ত আমাদের নীতিমালা।')
 
 @section('content')
 <div class="policy-page-wrapper" style="padding: 40px 0 80px; min-height: 70vh;">

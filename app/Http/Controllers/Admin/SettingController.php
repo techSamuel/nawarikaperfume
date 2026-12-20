@@ -176,6 +176,7 @@ class SettingController extends Controller
     {
         $override = [
             'pathao_environment' => $request->input('pathao_environment'),
+            'pathao_base_url' => $request->input('pathao_base_url'),
             'pathao_client_id' => $request->input('pathao_client_id'),
             'pathao_client_secret' => $request->input('pathao_client_secret'),
             'pathao_username' => $request->input('pathao_username'),
@@ -183,5 +184,16 @@ class SettingController extends Controller
         ];
 
         return response()->json($pathao->getStores($override));
+    }
+
+    public function testRedx(Request $request, \App\Services\RedxService $redx)
+    {
+        $override = [
+            'redx_environment' => $request->input('redx_environment'),
+            'redx_base_url' => $request->input('redx_base_url'),
+            'redx_api_token' => $request->input('redx_api_token'),
+        ];
+
+        return response()->json($redx->testConnection($override));
     }
 }

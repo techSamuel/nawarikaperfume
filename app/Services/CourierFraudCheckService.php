@@ -9,14 +9,19 @@ use Illuminate\Support\Facades\Log;
 
 class CourierFraudCheckService
 {
-    public function __construct(private SteadfastService $steadfast)
-    {
+    public function __construct(
+        private SteadfastService $steadfast,
+        private ?PathaoService $pathao = null,
+        private ?RedxService $redx = null
+    ) {
+        $this->pathao ??= app(PathaoService::class);
+        $this->redx ??= app(RedxService::class);
     }
 
     /**
      * Run fraud & delivery success check across Steadfast official API,
-     * optional third-party multi-courier aggregator (Pathao / RedX),
-     * and internal store order history.
+     * Pathao merchant API, RedX API, optional third-party multi-courier
+     * aggregator (e.g. BDCourier / FraudBD / SmartPOSBD), and internal store history.
      */
     public function checkOrder(Order $order, int $timeout = 8): array
     {
@@ -60,14 +65,30 @@ class CourierFraudCheckService
                 $couriers['steadfast']['error'] = 'Steadfast API keys not configured.';
             }
 
-            // 2. Optional external multi-courier aggregator (for Pathao & RedX network history)
+            // 2. Direct Pathao merchant customer success lookup
+            if ($this->pathao->isMerchantLoginConfigured()) {
+                $pt = $this->pathao->fraudCheck($phone, $timeout);
+                $couriers['pathao'] = array_merge($couriers['pathao'], $pt, ['source' => 'Pathao Merchant API']);
+            } else {
+                $couriers['pathao']['error'] = 'Pathao merchant login not configured.';
+            }
+
+            // 3. Direct RedX customer delivery/return rate lookup
+            if ($this->redx->isFraudConfigured()) {
+                $rx = $this->redx->fraudCheck($phone, $timeout);
+                $couriers['redx'] = array_merge($couriers['redx'], $rx, ['source' => 'RedX API']);
+            } else {
+                $couriers['redx']['error'] = 'RedX API token / merchant login not configured.';
+            }
+
+            // 4. Optional external multi-courier aggregator (fills any courier not yet available)
             $aggUrl = trim((string) Setting::get('fraud_check_provider_url', ''));
             $aggKey = trim((string) Setting::get('fraud_check_provider_key', ''));
             if ($aggUrl !== '' && $aggKey !== '' && strlen($phone) >= 10) {
-                $this->mergeAggregatorData($couriers, $aggUrl, $aggKey, $phone);
+                $this->mergeAggregatorData($couriers, $aggUrl, $aggKey, $phone, $timeout);
             }
 
-            // 3. Internal store history grouped by phone (tracks repeat buyers across Steadfast/Pathao/RedX)
+            // 5. Internal store history grouped by phone (tracks repeat buyers across Steadfast/Pathao/RedX)
             $historyOrders = Order::where('id', '!=', $order->id)
                 ->where(function ($q) use ($phone, $order) {
                     $q->where('phone', $phone)
@@ -152,6 +173,14 @@ class CourierFraudCheckService
                 $doubtfulReports
             );
 
+            $providerErrors = [];
+            foreach (['steadfast', 'pathao', 'redx'] as $pk) {
+                $err = $couriers[$pk]['error'] ?? null;
+                if (is_string($err) && $err !== '' && !str_contains(strtolower($err), 'not configured')) {
+                    $providerErrors[$pk] = $err;
+                }
+            }
+
             $result = [
                 'phone' => $phone,
                 'risk_level' => $riskLevel,
@@ -176,7 +205,8 @@ class CourierFraudCheckService
                     'reasons' => $reasons,
                 ],
                 'couriers' => $couriers,
-                'steadfast_error' => $sf['error'] ?? null,
+                'steadfast_error' => $couriers['steadfast']['error'] ?? null,
+                'provider_errors' => $providerErrors,
                 'db_error' => null,
                 'checked_at' => now()->toIso8601String(),
             ];
@@ -213,41 +243,62 @@ class CourierFraudCheckService
         }
     }
 
-    private function mergeAggregatorData(array &$couriers, string $url, string $apiKey, string $phone): void
+    private function mergeAggregatorData(array &$couriers, string $url, string $apiKey, string $phone, int $timeout = 8): void
     {
         try {
             $res = Http::withHeaders([
                 'Authorization' => 'Bearer ' . $apiKey,
                 'Accept' => 'application/json',
             ])
-                ->timeout(4)
-                ->connectTimeout(3)
+                ->timeout($timeout)
+                ->connectTimeout(min(4, $timeout))
                 ->post($url, ['phone' => $phone]);
 
             if (!$res->successful()) {
+                Log::warning('External fraud aggregator returned HTTP ' . $res->status());
                 return;
             }
 
             $json = $res->json() ?? [];
-            $courierData = $json['courierData'] ?? $json['data'] ?? [];
+            $courierData = $json['courierData'] ?? $json['data'] ?? $json['response'] ?? [];
             if (!is_array($courierData)) {
                 return;
             }
 
             foreach (['steadfast', 'pathao', 'redx'] as $provider) {
-                if ($provider === 'steadfast' && !empty($couriers['steadfast']['available'])) {
+                if (!empty($couriers[$provider]['available'])) {
                     continue;
                 }
-                $entry = $courierData[$provider] ?? null;
-                if (!is_array($entry)) {
+                $rawEntry = $courierData[$provider] ?? null;
+                if (!is_array($rawEntry)) {
                     continue;
                 }
-                $delivered = (int) ($entry['success_parcel'] ?? $entry['total_delivered'] ?? $entry['delivered'] ?? 0);
-                $cancelled = (int) ($entry['cancelled_parcel'] ?? $entry['total_cancelled'] ?? $entry['cancelled'] ?? 0);
-                $total = (int) ($entry['total_parcel'] ?? $entry['total_parcels'] ?? ($delivered + $cancelled));
+                $entry = is_array($rawEntry['data'] ?? null) ? $rawEntry['data'] : $rawEntry;
+
+                $delivered = (int) ($entry['success_parcel'] ?? $entry['total_delivered'] ?? $entry['delivered'] ?? $entry['success'] ?? 0);
+                $cancelled = (int) ($entry['cancelled_parcel'] ?? $entry['cancel_parcel'] ?? $entry['total_cancelled'] ?? $entry['cancelled'] ?? $entry['cancel'] ?? 0);
+                $total = (int) ($entry['total_parcel'] ?? $entry['total_parcels'] ?? $entry['total'] ?? ($delivered + $cancelled));
                 $reports = is_array($entry['fraud_reports'] ?? null)
                     ? count($entry['fraud_reports'])
-                    : (int) ($entry['fraud_reports'] ?? 0);
+                    : (int) ($entry['fraud_reports'] ?? $entry['total_reports'] ?? 0);
+
+                $successRate = null;
+                $rawSuccess = $entry['success_ratio'] ?? $entry['deliveredPercentage'] ?? $entry['delivered_percentage'] ?? $entry['success_rate'] ?? null;
+                if ($rawSuccess !== null && is_numeric(str_replace('%', '', (string) $rawSuccess))) {
+                    $successRate = round((float) str_replace('%', '', (string) $rawSuccess), 2);
+                } elseif ($total > 0) {
+                    $successRate = round(($delivered / $total) * 100, 2);
+                }
+
+                $returnRate = null;
+                $rawReturn = $entry['returnPercentage'] ?? $entry['return_percentage'] ?? $entry['return_rate'] ?? null;
+                if ($rawReturn !== null && is_numeric(str_replace('%', '', (string) $rawReturn))) {
+                    $returnRate = round((float) str_replace('%', '', (string) $rawReturn), 2);
+                } elseif ($total > 0) {
+                    $returnRate = round(($cancelled / $total) * 100, 2);
+                } elseif ($successRate !== null) {
+                    $returnRate = round(max(0, 100 - $successRate), 2);
+                }
 
                 $couriers[$provider] = [
                     'available' => true,
@@ -255,8 +306,8 @@ class CourierFraudCheckService
                     'total_parcels' => $total,
                     'total_delivered' => $delivered,
                     'total_cancelled' => $cancelled,
-                    'success_rate' => $total > 0 ? round(($delivered / $total) * 100, 2) : null,
-                    'return_rate' => $total > 0 ? round(($cancelled / $total) * 100, 2) : null,
+                    'success_rate' => $successRate,
+                    'return_rate' => $returnRate,
                     'fraud_reports' => $reports,
                     'volume_band' => null,
                     'volume_range' => null,

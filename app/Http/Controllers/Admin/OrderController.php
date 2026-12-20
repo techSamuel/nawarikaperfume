@@ -461,7 +461,15 @@ class OrderController extends Controller
             return back()->with('error', 'Fraud check ran, but could not save to database (please visit /run-migrations): ' . $result['db_error']);
         }
 
-        if (!empty($result['steadfast_error'])) {
+        $couriers = $result['couriers'] ?? [];
+        $activeSources = [];
+        foreach (['steadfast' => 'Steadfast', 'pathao' => 'Pathao', 'redx' => 'RedX'] as $ck => $cl) {
+            if (!empty($couriers[$ck]['available'])) {
+                $activeSources[] = $cl;
+            }
+        }
+
+        if (empty($activeSources) && !empty($result['steadfast_error'])) {
             return back()->with('error', 'Steadfast API error: ' . $result['steadfast_error'] . " (Fallback Risk: {$result['risk_label']})");
         }
 
@@ -471,6 +479,9 @@ class OrderController extends Controller
             : 'N/A';
 
         $details = ["Delivery Ratio: {$rate}"];
+        if (!empty($activeSources)) {
+            $details[] = 'Sources: ' . implode(', ', $activeSources);
+        }
         if (!empty($summary['volume_range'])) {
             $details[] = "Volume: {$summary['volume_range']}";
         }

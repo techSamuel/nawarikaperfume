@@ -123,9 +123,18 @@
                 <div style="font-size: 13px; color: #f1f5f9; font-weight: 600; margin-bottom: 12px;">
                     {{ $riskStyle['text'] }}
                 </div>
-                @if(!empty($fCouriers['steadfast']['error']))
+                @php
+                    $apiWarnings = [];
+                    foreach (['steadfast' => 'Steadfast', 'pathao' => 'Pathao', 'redx' => 'RedX'] as $wk => $wl) {
+                        $wErr = $fCouriers[$wk]['error'] ?? null;
+                        if (is_string($wErr) && $wErr !== '' && !str_contains(strtolower($wErr), 'not configured')) {
+                            $apiWarnings[] = "{$wl}: {$wErr}";
+                        }
+                    }
+                @endphp
+                @if(!empty($apiWarnings))
                 <div style="font-size: 12px; color: #fca5a5; background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.3); border-radius: 6px; padding: 6px 10px; margin-bottom: 10px;">
-                    ⚠️ Steadfast API সতর্কতা: {{ $fCouriers['steadfast']['error'] }}
+                    ⚠️ API সতর্কতা: {{ implode(' | ', $apiWarnings) }}
                 </div>
                 @endif
                 <div class="info-row">

@@ -283,8 +283,9 @@
                                 <tr style="border-bottom:1px solid rgba(255,255,255,0.04);">
                                     <td style="padding:5px 0; font-weight:600;">
                                         {{ $cl }}
-                                        @if(!empty($cr['error']) && $ck === 'steadfast')
-                                            <div style="font-size:0.7rem; color:#f87171; font-weight:400; margin-top:2px;">{{ $cr['error'] }}</div>
+                                        @if(!empty($cr['error']) && in_array($ck, ['steadfast', 'pathao', 'redx'], true))
+                                            @php $isNotConfigured = str_contains(strtolower((string) $cr['error']), 'not configured'); @endphp
+                                            <div style="font-size:0.69rem; color:{{ $isNotConfigured ? '#fbbf24' : '#f87171' }}; font-weight:400; margin-top:2px;">{{ $cr['error'] }}</div>
                                         @endif
                                     </td>
                                     <td style="padding:5px 0; text-align:right;">

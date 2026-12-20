@@ -624,4 +624,226 @@ class CourierAndFraudCheckTest extends TestCase
             ->assertStatus(200)
             ->assertSee('Invalid Steadfast API Key or Secret Key (401).');
     }
+
+    public function test_redx_settings_save_custom_base_url_and_test_connection(): void
+    {
+        $admin = $this->createAdmin();
+
+        $this->actingAs($admin)->get(route('admin.settings.index', ['tab' => 'courier']))
+            ->assertStatus(200)
+            ->assertSee('RedX Courier (OpenAPI & Risk Check)', false)
+            ->assertSee('https://openapi.redx.com.bd/v1.0.0-beta')
+            ->assertSee('pathao_base_url')
+            ->assertSee('redx_base_url')
+            ->assertSee('redx_fraud_base_url');
+
+        $this->actingAs($admin)->post(route('admin.settings.store'), [
+            'current_tab' => 'courier',
+            'pathao_base_url' => 'https://custom-pathao.example.test',
+            'redx_enabled' => '1',
+            'redx_environment' => 'production',
+            'redx_base_url' => 'https://custom-redx.example.test/v1.0.0-beta',
+            'redx_api_token' => 'rx_jwt_test_token',
+            'redx_fraud_base_url' => 'https://custom-redx-fraud.example.test',
+            'redx_phone' => '01700000099',
+            'redx_password' => 'rx_pass',
+        ])->assertRedirect(route('admin.settings.index', ['tab' => 'courier']));
+
+        $this->assertEquals('https://custom-redx.example.test/v1.0.0-beta', Setting::get('redx_base_url'));
+        $this->assertEquals('https://custom-redx-fraud.example.test', Setting::get('redx_fraud_base_url'));
+        $this->assertEquals('https://custom-pathao.example.test', Setting::get('pathao_base_url'));
+
+        Http::fake([
+            'https://custom-redx.example.test/v1.0.0-beta/pickup/stores' => Http::response([
+                'pickup_stores' => [
+                    ['id' => 42, 'name' => 'Nawarika Dhaka Hub'],
+                ],
+            ], 200),
+        ]);
+
+        $this->actingAs($admin)->postJson(route('admin.settings.test-redx'), [
+            'redx_base_url' => 'https://custom-redx.example.test/v1.0.0-beta',
+            'redx_api_token' => 'rx_jwt_test_token',
+        ])
+            ->assertStatus(200)
+            ->assertJson(['success' => true]);
+
+        Http::assertSent(fn ($req) => $req->url() === 'https://custom-redx.example.test/v1.0.0-beta/pickup/stores'
+            && $req->hasHeader('API-ACCESS-TOKEN', 'Bearer rx_jwt_test_token'));
+    }
+
+    public function test_multi_courier_fraud_check_combines_steadfast_pathao_and_redx_directly(): void
+    {
+        $this->configureSteadfast();
+        $this->configurePathao();
+        Setting::updateOrCreate(['key' => 'redx_phone'], ['value' => '01700000099']);
+        Setting::updateOrCreate(['key' => 'redx_password'], ['value' => 'rx_secret']);
+        Cache::forget('pathao_merchant_token_' . md5('merchant@example.test|https://merchant.pathao.com'));
+        Cache::forget('redx_merchant_token_' . md5('01700000099'));
+
+        $admin = $this->createAdmin();
+        $order = Order::create([
+            'order_number' => 'ORD-MULTI-1',
+            'name' => 'Multi Courier Buyer',
+            'phone' => '01712345678',
+            'address' => 'Banani, Dhaka',
+            'subtotal' => 499,
+            'shipping' => 70,
+            'total' => 569,
+            'status' => 'pending',
+        ]);
+
+        Http::fake([
+            'https://portal.packzy.com/api/v1/fraud_check/score/01712345678' => Http::response([
+                'status' => 200,
+                'phone' => '01712345678',
+                'total_reports' => 0,
+                'delivery_ratio' => 90,
+                'cancellation_ratio' => 10,
+                'return_ratio' => 10,
+                'volume_band' => 'medium',
+                'volume_range' => '10-24',
+                'delivered_count' => null,
+                'cancelled_count' => null,
+                'fraud_categories' => [],
+            ], 200),
+            'https://merchant.pathao.com/api/v1/login' => Http::response([
+                'access_token' => 'pt_merchant_tok',
+            ], 200),
+            'https://merchant.pathao.com/api/v1/user/success' => Http::response([
+                'data' => [
+                    'customer_rating' => 'excellent_customer',
+                    'customer' => [
+                        'total_delivery' => 10,
+                        'successful_delivery' => 9,
+                    ],
+                ],
+            ], 200),
+            'https://api.redx.com.bd/v1/auth/login' => Http::response([
+                'data' => ['accessToken' => 'rx_merchant_tok'],
+            ], 200),
+            'https://redx.com.bd/api/redx_se/admin/parcel/customer-success-return-rate*' => Http::response([
+                'data' => [
+                    'totalParcels' => 5,
+                    'deliveredParcels' => 4,
+                    'returnPercentage' => '20',
+                ],
+            ], 200),
+        ]);
+
+        $this->actingAs($admin)->post(route('admin.orders.fraud-check', $order))
+            ->assertRedirect()
+            ->assertSessionHas('success', fn ($msg) => str_contains($msg, 'Steadfast') && str_contains($msg, 'Pathao') && str_contains($msg, 'RedX'));
+
+        $order->refresh();
+        $this->assertTrue($order->fraud_check_data['couriers']['steadfast']['available']);
+        $this->assertTrue($order->fraud_check_data['couriers']['pathao']['available']);
+        $this->assertTrue($order->fraud_check_data['couriers']['redx']['available']);
+        $this->assertEquals(15, $order->fraud_check_data['summary']['total_parcels']);
+        $this->assertEquals(13, $order->fraud_check_data['summary']['total_delivered']);
+        $this->assertEquals(2, $order->fraud_check_data['summary']['total_cancelled']);
+        $this->assertEquals('low', $order->fraud_risk_level);
+
+        $this->actingAs($admin)->get(route('admin.orders.show', $order))
+            ->assertStatus(200)
+            ->assertSee('Steadfast')
+            ->assertSee('Pathao')
+            ->assertSee('RedX')
+            ->assertSee('LOW RISK (SAFE)');
+
+        $rendered = (new AdminNewOrderMail($order))->render();
+        $this->assertStringContainsString('Pathao', $rendered);
+        $this->assertStringContainsString('RedX', $rendered);
+        $this->assertStringContainsString('90%', $rendered);
+        $this->assertStringContainsString('80%', $rendered);
+    }
+
+    public function test_external_aggregator_bdcourier_format_fills_pathao_and_redx(): void
+    {
+        $this->configureSteadfast();
+        Setting::updateOrCreate(['key' => 'fraud_check_provider_url'], ['value' => 'https://bdcourier.example.test/api/courier-check']);
+        Setting::updateOrCreate(['key' => 'fraud_check_provider_key'], ['value' => 'agg_test_key']);
+
+        $admin = $this->createAdmin();
+        $order = Order::create([
+            'order_number' => 'ORD-AGG-1',
+            'name' => 'Agg Buyer',
+            'phone' => '01911223344',
+            'address' => 'Uttara, Dhaka',
+            'subtotal' => 499,
+            'shipping' => 70,
+            'total' => 569,
+            'status' => 'pending',
+        ]);
+
+        Http::fake([
+            'https://portal.packzy.com/api/v1/fraud_check/score/01911223344' => Http::response([
+                'status' => 200,
+                'phone' => '01911223344',
+                'total_reports' => 0,
+                'delivery_ratio' => 85,
+                'return_ratio' => 15,
+                'volume_band' => 'low',
+                'volume_range' => '1-9',
+                'delivered_count' => null,
+                'cancelled_count' => null,
+            ], 200),
+            'https://bdcourier.example.test/api/courier-check' => Http::response([
+                'status' => 'success',
+                'data' => [
+                    'pathao' => ['total_parcel' => 8, 'success_parcel' => 7, 'cancelled_parcel' => 1, 'success_ratio' => 87.5],
+                    'redx' => ['total_parcel' => 4, 'success_parcel' => 3, 'cancelled_parcel' => 1, 'success_ratio' => 75.0],
+                ],
+            ], 200),
+        ]);
+
+        $this->actingAs($admin)->post(route('admin.orders.fraud-check', $order))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $order->refresh();
+        $this->assertTrue($order->fraud_check_data['couriers']['pathao']['available']);
+        $this->assertEquals(8, $order->fraud_check_data['couriers']['pathao']['total_parcels']);
+        $this->assertNull($order->fraud_check_data['couriers']['pathao']['error']);
+        $this->assertTrue($order->fraud_check_data['couriers']['redx']['available']);
+        $this->assertEquals(4, $order->fraud_check_data['couriers']['redx']['total_parcels']);
+        $this->assertNull($order->fraud_check_data['couriers']['redx']['error']);
+    }
+
+    public function test_custom_pathao_and_redx_base_urls_are_used_in_api_calls(): void
+    {
+        $this->configurePathao();
+        Setting::updateOrCreate(['key' => 'pathao_base_url'], ['value' => 'https://pt-custom.example.test']);
+        Setting::updateOrCreate(['key' => 'redx_fraud_base_url'], ['value' => 'https://rx-fraud-custom.example.test']);
+        Setting::updateOrCreate(['key' => 'redx_api_token'], ['value' => 'rx_direct_jwt']);
+        Setting::updateOrCreate(['key' => 'steadfast_api_key'], ['value' => '']);
+        Setting::updateOrCreate(['key' => 'steadfast_secret_key'], ['value' => '']);
+        Cache::forget('pathao_access_token_' . md5('pt_client_id|sandbox'));
+
+        $admin = $this->createAdmin();
+        Http::fake([
+            'https://pt-custom.example.test/aladdin/api/v1/issue-token' => Http::response(['access_token' => 'tok_custom', 'expires_in' => 3600], 200),
+            'https://pt-custom.example.test/aladdin/api/v1/stores' => Http::response(['data' => ['data' => []]], 200),
+            'https://rx-fraud-custom.example.test/api/redx_se/admin/parcel/customer-success-return-rate*' => Http::response([
+                'data' => ['totalParcels' => 3, 'deliveredParcels' => 3, 'returnPercentage' => '0'],
+            ], 200),
+        ]);
+
+        $this->actingAs($admin)->postJson(route('admin.settings.test-pathao'), [
+            'pathao_environment' => 'sandbox',
+            'pathao_base_url' => 'https://pt-custom.example.test',
+            'pathao_client_id' => 'pt_client_id',
+            'pathao_client_secret' => 'pt_client_secret',
+            'pathao_username' => 'merchant@example.test',
+            'pathao_password' => 'secretpass',
+        ])->assertStatus(200)->assertJson(['success' => true]);
+
+        $res = app(\App\Services\RedxService::class)->fraudCheck('01799887766');
+        $this->assertTrue($res['available']);
+        $this->assertEquals(100.0, $res['success_rate']);
+
+        Http::assertSent(fn ($req) => str_starts_with($req->url(), 'https://pt-custom.example.test/aladdin/api/v1/stores'));
+        Http::assertSent(fn ($req) => str_starts_with($req->url(), 'https://rx-fraud-custom.example.test/api/redx_se/admin/parcel/customer-success-return-rate')
+            && str_contains($req->url(), 'phoneNumber=8801799887766'));
+    }
 }

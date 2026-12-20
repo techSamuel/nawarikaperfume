@@ -192,6 +192,7 @@ Route::middleware(['auth', \App\Http\Middleware\AdminMiddleware::class])
         Route::post('/settings/test-smtp', [\App\Http\Controllers\Admin\SettingController::class, 'testSmtp'])->name('settings.test-smtp');
         Route::post('/settings/test-steadfast', [\App\Http\Controllers\Admin\SettingController::class, 'testSteadfast'])->name('settings.test-steadfast');
         Route::post('/settings/test-pathao', [\App\Http\Controllers\Admin\SettingController::class, 'testPathao'])->name('settings.test-pathao');
+        Route::post('/settings/test-redx', [\App\Http\Controllers\Admin\SettingController::class, 'testRedx'])->name('settings.test-redx');
 
         Route::get('/contact-messages', [\App\Http\Controllers\Admin\ContactMessageController::class, 'index'])->name('contact-messages.index');
         Route::get('/contact-messages/{contact_message}', [\App\Http\Controllers\Admin\ContactMessageController::class, 'show'])->name('contact-messages.show');

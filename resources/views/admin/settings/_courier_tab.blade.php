@@ -76,10 +76,24 @@
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
             <div class="form-group">
                 <label for="pathao_environment" style="display:block; margin-bottom: 6px;">Environment</label>
-                <select id="pathao_environment" name="pathao_environment" class="form-control" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                <select id="pathao_environment" name="pathao_environment" class="form-control" onchange="onPathaoEnvChange(this.value)" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
                     <option value="production" {{ ($settings['pathao_environment'] ?? 'production') === 'production' ? 'selected' : '' }}>Production (api-hermes.pathao.com)</option>
                     <option value="sandbox" {{ ($settings['pathao_environment'] ?? 'production') === 'sandbox' ? 'selected' : '' }}>Sandbox (Testing)</option>
                 </select>
+            </div>
+            <div class="form-group">
+                <label for="pathao_base_url" style="display:block; margin-bottom: 6px;">API Base URL</label>
+                <input type="text" id="pathao_base_url" name="pathao_base_url" class="form-control"
+                       value="{{ $settings['pathao_base_url'] ?? (($settings['pathao_environment'] ?? 'production') === 'sandbox' ? 'https://courier-api-sandbox.pathao.com' : 'https://api-hermes.pathao.com') }}"
+                       placeholder="https://api-hermes.pathao.com"
+                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+            </div>
+            <div class="form-group">
+                <label for="pathao_merchant_base_url" style="display:block; margin-bottom: 6px;">Merchant Panel URL (Risk Check)</label>
+                <input type="text" id="pathao_merchant_base_url" name="pathao_merchant_base_url" class="form-control"
+                       value="{{ $settings['pathao_merchant_base_url'] ?? 'https://merchant.pathao.com' }}"
+                       placeholder="https://merchant.pathao.com"
+                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
             </div>
             <div class="form-group">
                 <label for="pathao_client_id" style="display:block; margin-bottom: 6px;">Client ID</label>
@@ -140,12 +154,101 @@
         <div id="pathaoStoresList" style="margin-top: 10px; font-size: 0.82rem;"></div>
     </div>
 
-    {{-- 3. REDX & MULTI-COURIER FRAUD CHECK SETTINGS --}}
+    {{-- 3. REDX COURIER (OPENAPI & RISK CHECK) --}}
+    <div style="background: rgba(244, 63, 94, 0.05); border: 1px solid rgba(244, 63, 94, 0.3); border-radius: 12px; padding: 20px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 12px;">
+            <div>
+                <h3 style="margin: 0; font-size: 1.1rem; color: #fda4af;">🟥 RedX Courier (OpenAPI & Risk Check)</h3>
+                <small style="color: var(--text-muted);">Editable OpenAPI Base URL (Production: <code>https://openapi.redx.com.bd/v1.0.0-beta</code>, Sandbox: <code>https://sandbox.redx.com.bd/v1.0.0-beta</code>), pickup store test, live webhook, and direct merchant risk check.</small>
+            </div>
+            <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 700;">
+                <input type="hidden" name="redx_enabled" value="0">
+                <input type="checkbox" name="redx_enabled" value="1" {{ ($settings['redx_enabled'] ?? '0') === '1' ? 'checked' : '' }} style="width: 18px; height: 18px; accent-color: #f43f5e;">
+                Enable RedX
+            </label>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
+            <div class="form-group">
+                <label for="redx_environment" style="display:block; margin-bottom: 6px;">Environment</label>
+                <select id="redx_environment" name="redx_environment" class="form-control" onchange="onRedxEnvChange(this.value)" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                    <option value="production" {{ ($settings['redx_environment'] ?? 'production') === 'production' ? 'selected' : '' }}>Production (openapi.redx.com.bd)</option>
+                    <option value="sandbox" {{ ($settings['redx_environment'] ?? 'production') === 'sandbox' ? 'selected' : '' }}>Sandbox (sandbox.redx.com.bd)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="redx_base_url" style="display:block; margin-bottom: 6px;">OpenAPI Base URL</label>
+                <input type="text" id="redx_base_url" name="redx_base_url" class="form-control"
+                       value="{{ $settings['redx_base_url'] ?? (($settings['redx_environment'] ?? 'production') === 'sandbox' ? 'https://sandbox.redx.com.bd/v1.0.0-beta' : 'https://openapi.redx.com.bd/v1.0.0-beta') }}"
+                       placeholder="https://openapi.redx.com.bd/v1.0.0-beta"
+                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                <small style="color: var(--text-muted); display:block; margin-top: 4px;">Prod: <code>https://openapi.redx.com.bd/v1.0.0-beta</code></small>
+            </div>
+            <div class="form-group">
+                <label for="redx_api_token" style="display:block; margin-bottom: 6px;">API-ACCESS-TOKEN (JWT)</label>
+                <input type="password" id="redx_api_token" name="redx_api_token" class="form-control"
+                       value="{{ $settings['redx_api_token'] ?? '' }}"
+                       placeholder="Paste RedX JWT Access Token"
+                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+            </div>
+            <div class="form-group">
+                <label for="redx_pickup_store_id" style="display:block; margin-bottom: 6px;">Pickup Store ID</label>
+                <input type="text" id="redx_pickup_store_id" name="redx_pickup_store_id" class="form-control"
+                       value="{{ $settings['redx_pickup_store_id'] ?? '' }}"
+                       placeholder="Click Test Connection to list stores"
+                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+            </div>
+            <div class="form-group">
+                <label for="redx_fraud_base_url" style="display:block; margin-bottom: 6px;">Risk Check Base URL</label>
+                <input type="text" id="redx_fraud_base_url" name="redx_fraud_base_url" class="form-control"
+                       value="{{ $settings['redx_fraud_base_url'] ?? 'https://redx.com.bd' }}"
+                       placeholder="https://redx.com.bd"
+                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+            </div>
+            <div class="form-group">
+                <label for="redx_phone" style="display:block; margin-bottom: 6px;">Merchant Login Phone (Risk Check)</label>
+                <input type="text" id="redx_phone" name="redx_phone" class="form-control"
+                       value="{{ $settings['redx_phone'] ?? '' }}"
+                       placeholder="01XXXXXXXXX"
+                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+            </div>
+            <div class="form-group">
+                <label for="redx_password" style="display:block; margin-bottom: 6px;">Merchant Password (Risk Check)</label>
+                <input type="password" id="redx_password" name="redx_password" class="form-control"
+                       value="{{ $settings['redx_password'] ?? '' }}"
+                       placeholder="RedX merchant panel password"
+                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+            </div>
+            <div class="form-group">
+                <label for="redx_webhook_secret" style="display:block; margin-bottom: 6px;">Webhook Secret (Optional)</label>
+                <input type="text" id="redx_webhook_secret" name="redx_webhook_secret" class="form-control"
+                       value="{{ $settings['redx_webhook_secret'] ?? '' }}"
+                       placeholder="Secret token for RedX callback"
+                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+            </div>
+        </div>
+
+        <div style="margin-top: 14px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 10px 12px; background: rgba(0,0,0,0.22); border-radius: 8px;">
+            <div style="font-size: 0.82rem; color: var(--text-secondary);">
+                <strong>Webhook Callback URL:</strong>
+                <code style="color: #fda4af; user-select: all;">{{ route('webhooks.redx') }}</code>
+            </div>
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <span id="redxTestResult" style="font-size: 0.82rem; font-weight: 600;"></span>
+                <button type="button" id="btnTestRedx" class="btn btn-outline btn-sm" onclick="testRedxConnection()">
+                    🔌 Test Connection & Fetch Stores
+                </button>
+            </div>
+        </div>
+        <div id="redxStoresList" style="margin-top: 10px; font-size: 0.82rem;"></div>
+    </div>
+
+    {{-- 4. AUTOMATED FRAUD CHECK & OPTIONAL MULTI-COURIER AGGREGATOR --}}
     <div style="background: rgba(59, 130, 246, 0.05); border: 1px solid rgba(59, 130, 246, 0.3); border-radius: 12px; padding: 20px;">
         <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 12px;">
             <div>
-                <h3 style="margin: 0; font-size: 1.1rem; color: #93c5fd;">🛡️ Automated Fraud Check & RedX Webhook</h3>
-                <small style="color: var(--text-muted);">Every new order is automatically scored via Steadfast official API + internal store history (and optional aggregator for Pathao/RedX network history).</small>
+                <h3 style="margin: 0; font-size: 1.1rem; color: #93c5fd;">🛡️ Automated Fraud Check & Optional Aggregator</h3>
+                <small style="color: var(--text-muted);">Every new order is automatically scored via Steadfast, Pathao, RedX + internal store history. Optionally add a 3rd-party multi-courier aggregator (e.g. BDCourier / FraudBD / SmartPOSBD) as backup or unified lookup.</small>
             </div>
             <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 700;">
                 <input type="hidden" name="fraud_check_auto_on_order" value="0">
@@ -156,20 +259,11 @@
 
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px;">
             <div class="form-group">
-                <label for="redx_webhook_secret" style="display:block; margin-bottom: 6px;">RedX Webhook Secret (Optional)</label>
-                <input type="text" id="redx_webhook_secret" name="redx_webhook_secret" class="form-control"
-                       value="{{ $settings['redx_webhook_secret'] ?? '' }}" placeholder="Secret token for RedX callback"
-                       style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
-                <small style="color: var(--text-muted); display:block; margin-top: 4px;">
-                    Webhook URL: <code style="color: #93c5fd; user-select: all;">{{ route('webhooks.redx') }}</code>
-                </small>
-            </div>
-            <div class="form-group">
-                <label for="fraud_check_provider_url" style="display:block; margin-bottom: 6px;">Optional Aggregator API URL (Pathao + RedX Risk)</label>
+                <label for="fraud_check_provider_url" style="display:block; margin-bottom: 6px;">Optional Aggregator API URL (Pathao + RedX Backup)</label>
                 <input type="text" id="fraud_check_provider_url" name="fraud_check_provider_url" class="form-control"
-                       value="{{ $settings['fraud_check_provider_url'] ?? '' }}" placeholder="https://example-fraud-api.com/api/v1/check"
+                       value="{{ $settings['fraud_check_provider_url'] ?? '' }}" placeholder="https://bdcourier.com/api/courier-check"
                        style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
-                <small style="color: var(--text-muted); display:block; margin-top: 4px;">Pathao & RedX do not expose public fraud APIs natively; add a 3rd-party aggregator here if you have one.</small>
+                <small style="color: var(--text-muted); display:block; margin-top: 4px;">Used automatically for any courier (Steadfast/Pathao/RedX) that has no direct risk-check result.</small>
             </div>
             <div class="form-group">
                 <label for="fraud_check_provider_key" style="display:block; margin-bottom: 6px;">Aggregator API Key (Optional)</label>
@@ -233,6 +327,7 @@ function testPathaoConnection() {
         },
         body: JSON.stringify({
             pathao_environment: document.getElementById('pathao_environment').value,
+            pathao_base_url: document.getElementById('pathao_base_url').value,
             pathao_client_id: document.getElementById('pathao_client_id').value,
             pathao_client_secret: document.getElementById('pathao_client_secret').value,
             pathao_username: document.getElementById('pathao_username').value,
@@ -248,6 +343,67 @@ function testPathaoConnection() {
                 const sid = s.store_id ?? s.id;
                 const sname = (s.store_name ?? s.name ?? 'Store').replace(/'/g, '');
                 return `<button type="button" onclick="document.getElementById('pathao_store_id').value='${sid}'" style="margin:4px 6px 0 0; padding:3px 10px; border-radius:6px; border:1px solid rgba(16,185,129,0.5); background:rgba(16,185,129,0.12); color:#6ee7b7; cursor:pointer; font-size:0.78rem;">${sname} (ID: ${sid})</button>`;
+            }).join('');
+        }
+    })
+    .catch(err => {
+        out.style.color = '#f87171';
+        out.textContent = 'Request failed: ' + err.message;
+    })
+    .finally(() => { btn.disabled = false; });
+}
+
+function onPathaoEnvChange(env) {
+    const input = document.getElementById('pathao_base_url');
+    const prod = 'https://api-hermes.pathao.com';
+    const sandbox = 'https://courier-api-sandbox.pathao.com';
+    const cur = (input.value || '').trim().replace(/\/+$/, '');
+    if (cur === '' || cur === prod || cur === sandbox) {
+        input.value = env === 'sandbox' ? sandbox : prod;
+    }
+}
+
+function onRedxEnvChange(env) {
+    const input = document.getElementById('redx_base_url');
+    const prod = 'https://openapi.redx.com.bd/v1.0.0-beta';
+    const sandbox = 'https://sandbox.redx.com.bd/v1.0.0-beta';
+    const cur = (input.value || '').trim().replace(/\/+$/, '');
+    if (cur === '' || cur === prod || cur === sandbox) {
+        input.value = env === 'sandbox' ? sandbox : prod;
+    }
+}
+
+function testRedxConnection() {
+    const btn = document.getElementById('btnTestRedx');
+    const out = document.getElementById('redxTestResult');
+    const list = document.getElementById('redxStoresList');
+    btn.disabled = true;
+    out.style.color = '#94a3b8';
+    out.textContent = 'Testing...';
+    list.innerHTML = '';
+
+    fetch('{{ route("admin.settings.test-redx") }}', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': '{{ csrf_token() }}',
+            'Accept': 'application/json'
+        },
+        body: JSON.stringify({
+            redx_environment: document.getElementById('redx_environment').value,
+            redx_base_url: document.getElementById('redx_base_url').value,
+            redx_api_token: document.getElementById('redx_api_token').value
+        })
+    })
+    .then(r => r.json())
+    .then(data => {
+        out.style.color = data.success ? '#34d399' : '#f87171';
+        out.textContent = data.message || (data.success ? 'Connected!' : 'Failed');
+        if (data.success && Array.isArray(data.stores) && data.stores.length > 0) {
+            list.innerHTML = '<strong>Pickup Stores (click to use):</strong> ' + data.stores.map(s => {
+                const sid = s.id ?? s.store_id;
+                const sname = (s.name ?? s.store_name ?? 'Store').replace(/'/g, '');
+                return `<button type="button" onclick="document.getElementById('redx_pickup_store_id').value='${sid}'" style="margin:4px 6px 0 0; padding:3px 10px; border-radius:6px; border:1px solid rgba(244,63,94,0.5); background:rgba(244,63,94,0.12); color:#fda4af; cursor:pointer; font-size:0.78rem;">${sname} (ID: ${sid})</button>`;
             }).join('');
         }
     })

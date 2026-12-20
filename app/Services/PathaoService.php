@@ -13,12 +13,15 @@ class PathaoService
 {
     public const PROD_BASE_URL = 'https://api-hermes.pathao.com';
     public const SANDBOX_BASE_URL = 'https://courier-api-sandbox.pathao.com';
+    public const DEFAULT_MERCHANT_BASE_URL = 'https://merchant.pathao.com';
 
     public function getConfig(?array $override = null): array
     {
         $settings = Setting::whereIn('key', [
             'pathao_enabled',
             'pathao_environment',
+            'pathao_base_url',
+            'pathao_merchant_base_url',
             'pathao_client_id',
             'pathao_client_secret',
             'pathao_username',
@@ -37,12 +40,21 @@ class PathaoService
         }
 
         $env = ($settings['pathao_environment'] ?? 'production') === 'sandbox' ? 'sandbox' : 'production';
-        $baseUrl = $env === 'sandbox' ? self::SANDBOX_BASE_URL : self::PROD_BASE_URL;
+        $customBaseUrl = rtrim(trim((string) ($settings['pathao_base_url'] ?? '')), '/');
+        $baseUrl = $customBaseUrl !== ''
+            ? $customBaseUrl
+            : ($env === 'sandbox' ? self::SANDBOX_BASE_URL : self::PROD_BASE_URL);
+
+        $merchantBaseUrl = rtrim(trim((string) ($settings['pathao_merchant_base_url'] ?? '')), '/');
+        if ($merchantBaseUrl === '') {
+            $merchantBaseUrl = self::DEFAULT_MERCHANT_BASE_URL;
+        }
 
         return [
             'enabled' => ($settings['pathao_enabled'] ?? '0') === '1',
             'environment' => $env,
             'base_url' => $baseUrl,
+            'merchant_base_url' => $merchantBaseUrl,
             'client_id' => trim((string) ($settings['pathao_client_id'] ?? '')),
             'client_secret' => trim((string) ($settings['pathao_client_secret'] ?? '')),
             'username' => trim((string) ($settings['pathao_username'] ?? '')),
@@ -64,11 +76,220 @@ class PathaoService
 
     public function normalizePhone(string $phone): string
     {
-        $digits = preg_replace('/[^0-9]/', '', $phone);
+        $bn = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+        $en = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+        $digits = preg_replace('/[^0-9]/', '', str_replace($bn, $en, $phone));
+        if (str_starts_with($digits, '008801') && strlen($digits) === 15) {
+            return substr($digits, 4);
+        }
         if (str_starts_with($digits, '8801') && strlen($digits) === 13) {
             return substr($digits, 2);
         }
+        if (str_starts_with($digits, '1') && strlen($digits) === 10) {
+            return '0' . $digits;
+        }
         return $digits;
+    }
+
+    public function isMerchantLoginConfigured(?array $override = null): bool
+    {
+        $cfg = $this->getConfig($override);
+        return $cfg['username'] !== '' && $cfg['password'] !== '';
+    }
+
+    /**
+     * Authenticate against Pathao Merchant Panel (/api/v1/login) for customer risk checks.
+     */
+    public function getMerchantToken(bool $forceRefresh = false, ?array $override = null): array
+    {
+        $cfg = $this->getConfig($override);
+        if (!$this->isMerchantLoginConfigured($override)) {
+            return [
+                'success' => false,
+                'token' => null,
+                'message' => 'Pathao merchant email & password not configured.',
+            ];
+        }
+
+        $cacheKey = 'pathao_merchant_token_' . md5($cfg['username'] . '|' . $cfg['merchant_base_url']);
+        if (!$forceRefresh) {
+            $cached = Cache::get($cacheKey);
+            if (is_string($cached) && $cached !== '') {
+                return ['success' => true, 'token' => $cached, 'message' => 'Using cached merchant token.'];
+            }
+        }
+
+        try {
+            $res = Http::acceptJson()
+                ->asJson()
+                ->timeout(10)
+                ->connectTimeout(5)
+                ->post($cfg['merchant_base_url'] . '/api/v1/login', [
+                    'username' => $cfg['username'],
+                    'password' => $cfg['password'],
+                ]);
+
+            $data = $res->json() ?? [];
+            $token = $data['access_token']
+                ?? $data['token']
+                ?? ($data['data']['access_token'] ?? null)
+                ?? ($data['data']['token'] ?? null);
+
+            if ($res->successful() && is_string($token) && $token !== '') {
+                Cache::put($cacheKey, $token, 21600);
+                return ['success' => true, 'token' => $token, 'message' => 'Merchant token issued.'];
+            }
+
+            return [
+                'success' => false,
+                'token' => null,
+                'message' => $data['message'] ?? ('Pathao merchant login failed (HTTP ' . $res->status() . ').'),
+            ];
+        } catch (\Throwable $e) {
+            return [
+                'success' => false,
+                'token' => null,
+                'message' => 'Pathao merchant login error: ' . $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * Check customer delivery history via Pathao Merchant Panel (/api/v1/user/success).
+     */
+    public function fraudCheck(string $phone, int $timeout = 8): array
+    {
+        $defaultFailure = fn(string $error, ?array $raw = null) => [
+            'available' => false,
+            'has_exact_counts' => false,
+            'total_parcels' => 0,
+            'total_delivered' => 0,
+            'total_cancelled' => 0,
+            'success_rate' => null,
+            'return_rate' => null,
+            'fraud_reports' => 0,
+            'volume_band' => null,
+            'volume_range' => null,
+            'fraud_categories' => [],
+            'doubtful_reports' => false,
+            'reasons' => [],
+            'status_label' => null,
+            'raw' => $raw,
+            'error' => $error,
+        ];
+
+        $cfg = $this->getConfig();
+        if (!$this->isMerchantLoginConfigured()) {
+            return $defaultFailure('Pathao merchant email & password not configured.');
+        }
+
+        $cleanPhone = $this->normalizePhone($phone);
+        if (strlen($cleanPhone) < 10) {
+            return $defaultFailure('Invalid phone number.');
+        }
+
+        $auth = $this->getMerchantToken();
+        if (!$auth['success']) {
+            return $defaultFailure($auth['message']);
+        }
+
+        try {
+            $res = Http::withToken($auth['token'])
+                ->acceptJson()
+                ->asJson()
+                ->timeout($timeout)
+                ->connectTimeout(min(4, $timeout))
+                ->post($cfg['merchant_base_url'] . '/api/v1/user/success', [
+                    'phone' => $cleanPhone,
+                ]);
+
+            if ($res->status() === 401) {
+                $auth = $this->getMerchantToken(true);
+                if (!$auth['success']) {
+                    return $defaultFailure($auth['message']);
+                }
+                $res = Http::withToken($auth['token'])
+                    ->acceptJson()
+                    ->asJson()
+                    ->timeout($timeout)
+                    ->connectTimeout(min(4, $timeout))
+                    ->post($cfg['merchant_base_url'] . '/api/v1/user/success', [
+                        'phone' => $cleanPhone,
+                    ]);
+            }
+
+            $json = $res->json();
+            if (!is_array($json)) {
+                $json = null;
+            }
+
+            if (!$res->successful()) {
+                return $defaultFailure($json['message'] ?? ('Pathao HTTP ' . $res->status()), $json);
+            }
+
+            $json = $json ?? [];
+            $cust = is_array($json['data']['customer'] ?? null)
+                ? $json['data']['customer']
+                : (is_array($json['data'] ?? null) ? $json['data'] : $json);
+
+            $rawTotal = $cust['total_delivery'] ?? $cust['total_parcels'] ?? $cust['total_parcel'] ?? $cust['total'] ?? null;
+            $rawDelivered = $cust['successful_delivery'] ?? $cust['total_delivered'] ?? $cust['success_parcel'] ?? $cust['delivered'] ?? $cust['success'] ?? null;
+            $rawCancelled = $cust['total_cancelled']
+                ?? $cust['cancelled_delivery']
+                ?? $cust['cancelled_parcel']
+                ?? $cust['cancelled']
+                ?? $cust['cancel']
+                ?? (($rawTotal !== null && $rawDelivered !== null) ? max(0, (int) $rawTotal - (int) $rawDelivered) : null);
+
+            $hasExactCounts = ($rawTotal !== null || $rawDelivered !== null || $rawCancelled !== null);
+            $totalDelivered = $rawDelivered !== null ? (int) $rawDelivered : 0;
+            $totalCancelled = $rawCancelled !== null ? (int) $rawCancelled : 0;
+            $totalParcels = $rawTotal !== null ? (int) $rawTotal : ($totalDelivered + $totalCancelled);
+
+            $successRate = null;
+            $rawSuccessRate = $cust['success_rate'] ?? $cust['delivered_percentage'] ?? null;
+            if ($rawSuccessRate !== null && is_numeric(str_replace('%', '', (string) $rawSuccessRate))) {
+                $successRate = round((float) str_replace('%', '', (string) $rawSuccessRate), 2);
+            } elseif ($totalParcels > 0) {
+                $successRate = round(($totalDelivered / $totalParcels) * 100, 2);
+            }
+
+            $returnRate = null;
+            $rawReturnRate = $cust['return_rate'] ?? $cust['return_percentage'] ?? null;
+            if ($rawReturnRate !== null && is_numeric(str_replace('%', '', (string) $rawReturnRate))) {
+                $returnRate = round((float) str_replace('%', '', (string) $rawReturnRate), 2);
+            } elseif ($totalParcels > 0) {
+                $returnRate = round(($totalCancelled / $totalParcels) * 100, 2);
+            } elseif ($successRate !== null) {
+                $returnRate = round(max(0, 100 - $successRate), 2);
+            }
+
+            $rawLabel = $json['data']['customer_rating'] ?? $cust['customer_rating'] ?? $cust['rating_status'] ?? null;
+            $statusLabel = (is_string($rawLabel) && trim($rawLabel) !== '') ? trim($rawLabel) : null;
+            $fraudReports = (int) ($cust['fraud_reports'] ?? $cust['total_reports'] ?? 0);
+
+            return [
+                'available' => true,
+                'has_exact_counts' => $hasExactCounts,
+                'total_parcels' => $totalParcels,
+                'total_delivered' => $totalDelivered,
+                'total_cancelled' => $totalCancelled,
+                'success_rate' => $successRate,
+                'return_rate' => $returnRate,
+                'fraud_reports' => $fraudReports,
+                'volume_band' => null,
+                'volume_range' => null,
+                'fraud_categories' => [],
+                'doubtful_reports' => false,
+                'reasons' => [],
+                'status_label' => $statusLabel,
+                'raw' => $json,
+                'error' => null,
+            ];
+        } catch (\Throwable $e) {
+            Log::warning('Pathao fraudCheck failed: ' . $e->getMessage());
+            return $defaultFailure($e->getMessage());
+        }
     }
 
     /**

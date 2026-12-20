@@ -587,11 +587,11 @@ class PathaoService
 
     public static function mapToOrderStatus(string $status): ?string
     {
-        $slug = strtolower(str_replace([' ', '-'], '_', trim($status)));
+        $slug = strtolower(str_replace([' ', '-', '.'], '_', trim($status)));
         return match ($slug) {
-            'delivered', 'partial_delivery' => 'delivered',
-            'return', 'returned', 'cancelled', 'delivery_failed' => 'cancelled',
-            'picked', 'in_transit', 'assigned_for_delivery', 'at_the_sorting_hub', 'pickup_requested' => 'shipped',
+            'delivered', 'partial_delivery', 'order_delivered', 'order_partial_delivery' => 'delivered',
+            'return', 'returned', 'cancelled', 'canceled', 'delivery_failed', 'return_in_transit', 'order_returned', 'order_cancelled', 'order_canceled', 'order_delivery_failed' => 'cancelled',
+            'picked', 'in_transit', 'assigned_for_delivery', 'at_the_sorting_hub', 'pickup_requested', 'order_picked', 'order_in_transit' => 'shipped',
             default => null,
         };
     }

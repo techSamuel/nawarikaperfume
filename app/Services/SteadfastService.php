@@ -622,7 +622,7 @@ class SteadfastService
     {
         return match (strtolower(trim($deliveryStatus))) {
             'delivered', 'partial_delivered' => 'delivered',
-            'cancelled', 'cancelled_return_received' => 'cancelled',
+            'cancelled', 'canceled', 'returned', 'cancelled_return_proccessing', 'cancelled_return_processing', 'cancelled_return_rider_assigned', 'cancelled_return_received' => 'cancelled',
             default => null,
         };
     }

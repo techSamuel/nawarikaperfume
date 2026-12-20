@@ -939,4 +939,131 @@ class CourierAndFraudCheckTest extends TestCase
         Http::assertNotSent(fn ($req) => str_contains($req->url(), 'merchant.pathao.com'));
         Http::assertNotSent(fn ($req) => str_contains($req->url(), 'redx.com.bd'));
     }
+
+    public function test_webhook_cancellations_across_steadfast_pathao_and_redx_fire_capi_cancel_order_once(): void
+    {
+        $this->configureSteadfast();
+        $this->configurePathao();
+        Setting::updateOrCreate(['key' => 'redx_webhook_secret'], ['value' => 'rx_wh_secret_789']);
+        Setting::updateOrCreate(['key' => 'fb_pixel_id'], ['value' => '1234567890']);
+        Setting::updateOrCreate(['key' => 'capi_token'], ['value' => 'capi_test_token']);
+        Cache::forget('site_settings');
+
+        Http::fake([
+            'https://graph.facebook.com/*' => Http::response(['events_received' => 1], 200),
+        ]);
+
+        $product = $this->createProduct(10, 499);
+
+        // 1. Steadfast cancelled_return_proccessing + duplicate replay fires CancelOrder & restores stock ONCE
+        $sfOrder = Order::create([
+            'order_number' => 'ORD-CNL-SF',
+            'name' => 'Steadfast Cancel',
+            'phone' => '01711001122',
+            'address' => 'Mirpur, Dhaka',
+            'subtotal' => 499,
+            'shipping' => 70,
+            'total' => 569,
+            'status' => 'shipped',
+            'courier_provider' => 'steadfast',
+            'courier_consignment_id' => 'SF-CNL-1',
+        ]);
+        $sfOrder->items()->create([
+            'product_id' => $product->id,
+            'product_name' => $product->name,
+            'price' => 499,
+            'quantity' => 2,
+        ]);
+
+        $sfPayload = [
+            'notification_type' => 'delivery_status',
+            'consignment_id' => 'SF-CNL-1',
+            'invoice' => 'ORD-CNL-SF',
+            'status' => 'cancelled_return_proccessing',
+        ];
+        $this->withHeaders(['Authorization' => 'Bearer sf_wh_secret_123'])
+            ->postJson(route('webhooks.steadfast'), $sfPayload)
+            ->assertStatus(200);
+        // Replay duplicate webhook — must NOT double-restore stock or double-fire CancelOrder
+        $this->withHeaders(['Authorization' => 'Bearer sf_wh_secret_123'])
+            ->postJson(route('webhooks.steadfast'), $sfPayload)
+            ->assertStatus(200);
+
+        $this->assertEquals('cancelled', $sfOrder->fresh()->status);
+        $this->assertEquals(12, $product->fresh()->stock);
+
+        // 2. Pathao event-only delivery-failed webhook fires CancelOrder
+        $ptOrder = Order::create([
+            'order_number' => 'ORD-CNL-PT',
+            'name' => 'Pathao Cancel',
+            'phone' => '01811001122',
+            'address' => 'Banani, Dhaka',
+            'subtotal' => 499,
+            'shipping' => 70,
+            'total' => 569,
+            'status' => 'shipped',
+            'courier_provider' => 'pathao',
+            'courier_consignment_id' => 'PT-CNL-2',
+        ]);
+        $ptOrder->items()->create([
+            'product_id' => $product->id,
+            'product_name' => $product->name,
+            'price' => 499,
+            'quantity' => 1,
+        ]);
+
+        $this->withHeaders(['X-PATHAO-Signature' => 'pt_wh_secret_456'])
+            ->postJson(route('webhooks.pathao'), [
+                'consignment_id' => 'PT-CNL-2',
+                'merchant_order_id' => 'ORD-CNL-PT',
+                'event' => 'order.delivery-failed',
+            ])->assertStatus(202);
+
+        $this->assertEquals('cancelled', $ptOrder->fresh()->status);
+
+        // 3. RedX delivery-failed webhook fires CancelOrder
+        $rxOrder = Order::create([
+            'order_number' => 'ORD-CNL-RX',
+            'name' => 'RedX Cancel',
+            'phone' => '01911001122',
+            'address' => 'Uttara, Dhaka',
+            'subtotal' => 499,
+            'shipping' => 70,
+            'total' => 569,
+            'status' => 'shipped',
+            'courier_provider' => 'redx',
+            'courier_tracking_code' => 'RX-CNL-3',
+        ]);
+        $rxOrder->items()->create([
+            'product_id' => $product->id,
+            'product_name' => $product->name,
+            'price' => 499,
+            'quantity' => 1,
+        ]);
+
+        $this->withHeaders(['X-REDX-Signature' => 'rx_wh_secret_789'])
+            ->postJson(route('webhooks.redx'), [
+                'tracking_id' => 'RX-CNL-3',
+                'merchant_invoice_id' => 'ORD-CNL-RX',
+                'status' => 'delivery-failed',
+            ])->assertStatus(200);
+
+        $this->assertEquals('cancelled', $rxOrder->fresh()->status);
+
+        $capiRequests = collect(Http::recorded())
+            ->filter(fn ($pair) => str_contains($pair[0]->url(), 'graph.facebook.com'))
+            ->map(fn ($pair) => $pair[0]->data()['data'][0] ?? [])
+            ->values();
+
+        $this->assertCount(3, $capiRequests, 'Unexpected events: ' . $capiRequests->map(fn ($e) => ($e['event_name'] ?? '?') . ':' . ($e['event_id'] ?? '?'))->implode(', '));
+
+        $sfEvent = $capiRequests->firstWhere('event_id', 'ORD-CNL-SF_cancel');
+        $this->assertNotNull($sfEvent);
+        $this->assertEquals('CancelOrder', $sfEvent['event_name']);
+        $this->assertEquals('Steadfast Webhook', $sfEvent['custom_data']['cancel_source']);
+        $this->assertNotEmpty($sfEvent['user_data']['ph']);
+
+        $this->assertNotNull($capiRequests->firstWhere('event_id', 'ORD-CNL-PT_cancel'));
+        $this->assertNotNull($capiRequests->firstWhere('event_id', 'ORD-CNL-RX_cancel'));
+    }
 }

@@ -93,7 +93,7 @@ class CourierWebhookController extends Controller
 
         $consignmentId = isset($payload['consignment_id']) ? (string) $payload['consignment_id'] : null;
         $invoice = isset($payload['merchant_order_id']) ? (string) $payload['merchant_order_id'] : null;
-        $rawStatus = (string) ($payload['order_status_slug'] ?? $payload['order_status'] ?? '');
+        $rawStatus = (string) ($payload['order_status_slug'] ?? $payload['order_status'] ?? $payload['event'] ?? '');
 
         $order = $this->findOrder($consignmentId, $invoice, $consignmentId);
         if (!$order) {
@@ -155,7 +155,7 @@ class CourierWebhookController extends Controller
 
         if ($rawStatus === 'delivered') {
             $this->applyFinalOrderStatus($order, 'delivered', 'RedX Webhook');
-        } elseif (in_array($rawStatus, ['returned', 'cancelled'], true)) {
+        } elseif (in_array($rawStatus, ['returned', 'cancelled', 'canceled', 'delivery-failed', 'delivery_failed', 'return-in-progress', 'return_in_progress'], true)) {
             $this->applyFinalOrderStatus($order, 'cancelled', 'RedX Webhook');
         } elseif (in_array($rawStatus, ['in-transit', 'in_transit', 'picked-up', 'picked_up'], true)) {
             if (in_array($order->status, ['pending', 'processing', 'confirm'], true)) {
@@ -249,7 +249,7 @@ class CourierWebhookController extends Controller
                 }
             }
 
-            SendFacebookCapiEvent::send(
+            SendFacebookCapiEvent::dispatchSync(
                 'CancelOrder',
                 [
                     'value' => (float) $order->total,
@@ -260,11 +260,13 @@ class CourierWebhookController extends Controller
                     'num_items' => (int) $order->items->sum('quantity'),
                     'order_id' => $order->order_number,
                     'status' => 'cancelled',
+                    'cancel_source' => $source,
                 ],
                 $offlineUserData,
                 $order->order_number . '_cancel',
                 time()
             );
+            Log::info("CAPI CancelOrder fired from {$source} for Order #{$order->order_number}");
         }
 
         try {

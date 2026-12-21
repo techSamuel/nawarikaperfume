@@ -153,26 +153,33 @@
                 </div>
             </div>
 
-            {{-- Gender Filter Pills (Male / Female / Unisex / All) --}}
-            <div class="combo-gender-filters" role="tablist" aria-label="Filter perfumes by gender">
-                <button type="button" class="combo-gender-tab active" data-gender="all" onclick="filterComboGender('all', this)">
-                    All ({{ $comboPerfumes->count() }})
-                </button>
-                @if($maleCount > 0)
-                    <button type="button" class="combo-gender-tab" data-gender="male" onclick="filterComboGender('male', this)">
-                        ♂ Male ({{ $maleCount }})
+            {{-- Gender Filter Pills + Live Type-and-Search --}}
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+                <div class="combo-gender-filters" role="tablist" aria-label="Filter perfumes by gender" style="margin-bottom: 0;">
+                    <button type="button" class="combo-gender-tab active" data-gender="all" onclick="filterComboGender('all', this)">
+                        All ({{ $comboPerfumes->count() }})
                     </button>
-                @endif
-                @if($femaleCount > 0)
-                    <button type="button" class="combo-gender-tab" data-gender="female" onclick="filterComboGender('female', this)">
-                        ♀ Female ({{ $femaleCount }})
-                    </button>
-                @endif
-                @if($unisexCount > 0)
-                    <button type="button" class="combo-gender-tab" data-gender="unisex" onclick="filterComboGender('unisex', this)">
-                        ⚧ Unisex ({{ $unisexCount }})
-                    </button>
-                @endif
+                    @if($maleCount > 0)
+                        <button type="button" class="combo-gender-tab" data-gender="male" onclick="filterComboGender('male', this)">
+                            ♂ Male ({{ $maleCount }})
+                        </button>
+                    @endif
+                    @if($femaleCount > 0)
+                        <button type="button" class="combo-gender-tab" data-gender="female" onclick="filterComboGender('female', this)">
+                            ♀ Female ({{ $femaleCount }})
+                        </button>
+                    @endif
+                    @if($unisexCount > 0)
+                        <button type="button" class="combo-gender-tab" data-gender="unisex" onclick="filterComboGender('unisex', this)">
+                            ⚧ Unisex ({{ $unisexCount }})
+                        </button>
+                    @endif
+                </div>
+                <div style="position: relative; min-width: 220px; flex: 1; max-width: 340px;">
+                    <span style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 0.9rem; pointer-events: none;">🔍</span>
+                    <input type="text" id="comboPerfumeLiveSearch" placeholder="Type perfume name or scent note..." autocomplete="off"
+                           style="width: 100%; padding: 9px 12px 9px 34px; border-radius: 999px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); font-size: 0.85rem; outline: none;">
+                </div>
             </div>
 
             {{-- Selected Slots Summary Chips --}}
@@ -196,6 +203,7 @@
                     <div class="combo-perfume-card"
                          data-perfume-id="{{ $perfume->id }}"
                          data-perfume-name="{{ $perfume->name }}"
+                         data-search-text="{{ strtolower(trim($perfume->name . ' ' . ($perfume->notes ?? '') . ' ' . $genderVal)) }}"
                          data-gender="{{ $genderVal }}"
                          data-has-custom-img="{{ $hasCustomImg ? '1' : '0' }}"
                          data-custom-img="{{ $customImgUrl }}">
@@ -234,8 +242,33 @@
                     </div>
                 </div>
 
-                <div class="combo-footer-actions">
+                @php
+                    $comboBuyWaEnabled = ($settings['buy_via_whatsapp_enabled'] ?? '1') === '1';
+                    $comboRawWa = trim((string) ($settings['whatsapp_number'] ?? ($settings['contact_phone'] ?? '')));
+                    $comboWaDigits = preg_replace('/[^0-9]/', '', $comboRawWa);
+                    if (strlen($comboWaDigits) === 11 && str_starts_with($comboWaDigits, '01')) {
+                        $comboWaDigits = '88' . $comboWaDigits;
+                    }
+                    $showComboWa = $comboBuyWaEnabled && $comboWaDigits !== '';
+                    $comboBuyMsgEnabled = ($settings['buy_via_messenger_enabled'] ?? '1') === '1';
+                    $comboRawMsg = trim((string) ($settings['messenger_username'] ?? ''));
+                    $showComboMsg = $comboBuyMsgEnabled && $comboRawMsg !== '';
+                    $comboMsgBase = $showComboMsg
+                        ? (preg_match('/^https?:\/\//i', $comboRawMsg) ? rtrim($comboRawMsg, '/') : ('https://m.me/' . ltrim($comboRawMsg, '@/')))
+                        : '';
+                @endphp
+                <div class="combo-footer-actions" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
                     <button type="button" class="btn btn-outline btn-sm" onclick="clearComboSelections()">Reset</button>
+                    @if($showComboWa)
+                        <button type="button" onclick="orderComboViaChat('whatsapp')" class="btn btn-sm" style="background: rgba(37, 211, 102, 0.15); border: 1px solid rgba(37, 211, 102, 0.5); color: #4ade80; font-weight: 700; padding: 11px 14px;">
+                            🟢 {{ $settings['buy_via_whatsapp_label'] ?? 'Buy via WhatsApp' }}
+                        </button>
+                    @endif
+                    @if($showComboMsg)
+                        <button type="button" onclick="orderComboViaChat('messenger')" class="btn btn-sm" style="background: rgba(0, 132, 255, 0.15); border: 1px solid rgba(0, 132, 255, 0.5); color: #60a5fa; font-weight: 700; padding: 11px 14px;">
+                            🔵 {{ $settings['buy_via_messenger_label'] ?? 'Buy via Messenger' }}
+                        </button>
+                    @endif
                     <button type="submit" id="comboAddSubmitBtn" class="btn btn-primary" disabled style="padding: 13px 28px; font-weight: 700;">
                         Select {{ $firstPack->item_count }} Perfumes to Order
                     </button>
@@ -281,15 +314,46 @@
             });
         }
 
-        window.filterComboGender = function (gender, btn) {
-            document.querySelectorAll('.combo-gender-tab').forEach(b => b.classList.remove('active'));
-            if (btn) btn.classList.add('active');
+        let activeComboGender = 'all';
 
+        function applyComboPerfumeFilters() {
+            const q = (document.getElementById('comboPerfumeLiveSearch')?.value || '').trim().toLowerCase();
             document.querySelectorAll('.combo-perfume-card').forEach(card => {
                 const cardGender = card.dataset.gender || 'unisex';
-                const show = gender === 'all' || cardGender === gender;
-                card.style.display = show ? 'flex' : 'none';
+                const genderOk = activeComboGender === 'all' || cardGender === activeComboGender;
+                const textOk = !q || (card.dataset.searchText || '').includes(q);
+                card.style.display = (genderOk && textOk) ? 'flex' : 'none';
             });
+        }
+
+        document.getElementById('comboPerfumeLiveSearch')?.addEventListener('input', applyComboPerfumeFilters);
+
+        window.filterComboGender = function (gender, btn) {
+            activeComboGender = gender || 'all';
+            document.querySelectorAll('.combo-gender-tab').forEach(b => b.classList.remove('active'));
+            if (btn) btn.classList.add('active');
+            applyComboPerfumeFilters();
+        };
+
+        window.orderComboViaChat = function (channel) {
+            const entries = Object.values(selectedPerfumes);
+            const listText = entries.length > 0
+                ? entries.map(i => `${i.name} ×${i.qty}`).join(', ')
+                : '(Not selected yet)';
+            const message = `Assalamu Alaikum! I want to order a Custom Combo:\nPack: ${activePackName} (${activePackSize})\nPrice: ৳${activePackPrice.toFixed(0)}\nPerfumes: ${listText}\nLink: ${window.location.href}`;
+
+            if (channel === 'whatsapp' && '{{ $comboWaDigits ?? '' }}' !== '') {
+                window.open('https://wa.me/{{ $comboWaDigits ?? '' }}?text=' + encodeURIComponent(message), '_blank', 'noopener');
+            } else if (channel === 'messenger' && '{{ $comboMsgBase ?? '' }}' !== '') {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(message).catch(() => {});
+                }
+                if (typeof showToast === 'function') {
+                    showToast('Combo details copied! Paste in Messenger if needed.', 'info');
+                }
+                const base = '{{ $comboMsgBase ?? '' }}';
+                window.open(base + (base.includes('?') ? '&' : '?') + 'text=' + encodeURIComponent(message), '_blank', 'noopener');
+            }
         };
 
         window.selectComboPack = function (packId) {

@@ -279,8 +279,8 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    const selectAllCheckbox = document.getElementById('selectAllCheckbox');
-    const orderCheckboxes = document.querySelectorAll('.order-checkbox');
+    const getOrderCheckboxes = () => document.querySelectorAll('.order-checkbox');
+    const getSelectAllCheckbox = () => document.getElementById('selectAllCheckbox');
     const selectedCountSpan = document.getElementById('selectedCount');
     const clearSelectionBtn = document.getElementById('clearSelectionBtn');
     const selectAllPageBtn = document.getElementById('selectAllPageBtn');
@@ -342,6 +342,8 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function updateSelectionState() {
+        const orderCheckboxes = getOrderCheckboxes();
+        const selectAllCheckbox = getSelectAllCheckbox();
         const checked = document.querySelectorAll('.order-checkbox:checked');
         const count = checked.length;
         const total = orderCheckboxes.length;
@@ -369,39 +371,36 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    if (selectAllCheckbox) {
-        selectAllCheckbox.addEventListener('change', function() {
-            const isChecked = this.checked;
-            orderCheckboxes.forEach(cb => {
+    document.addEventListener('change', function(e) {
+        if (e.target && e.target.id === 'selectAllCheckbox') {
+            const isChecked = e.target.checked;
+            getOrderCheckboxes().forEach(cb => {
                 cb.checked = isChecked;
             });
             updateSelectionState();
-        });
-    }
+        } else if (e.target && e.target.classList && e.target.classList.contains('order-checkbox')) {
+            updateSelectionState();
+        }
+    });
+
+    document.addEventListener('admin:table-updated', updateSelectionState);
 
     if (selectAllPageBtn) {
         selectAllPageBtn.addEventListener('click', function() {
-            orderCheckboxes.forEach(cb => {
-                cb.checked = true;
-            });
+            const cbs = getOrderCheckboxes();
+            cbs.forEach(cb => { cb.checked = true; });
             updateSelectionState();
-            showToast('Selected all ' + orderCheckboxes.length + ' orders on this page.');
+            showToast('Selected all ' + cbs.length + ' orders on this page.');
         });
     }
 
     if (clearSelectionBtn) {
         clearSelectionBtn.addEventListener('click', function() {
-            orderCheckboxes.forEach(cb => {
-                cb.checked = false;
-            });
+            getOrderCheckboxes().forEach(cb => { cb.checked = false; });
             updateSelectionState();
             showToast('Deselected all orders.');
         });
     }
-
-    orderCheckboxes.forEach(cb => {
-        cb.addEventListener('change', updateSelectionState);
-    });
 
     // Bulk Copy (Comma Separated)
     if (bulkCopyBtn) {
@@ -456,24 +455,24 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    // Single Row Copy Button
-    document.querySelectorAll('.single-copy-btn').forEach(btn => {
-        btn.addEventListener('click', function(e) {
-            e.stopPropagation();
-            const text = this.getAttribute('data-copy');
-            const orderNum = this.getAttribute('data-order-number') || '';
-            const span = this.querySelector('span');
+    // Single Row Copy Button (event delegated so live search rows work automatically)
+    document.addEventListener('click', function(e) {
+        const btn = e.target.closest('.single-copy-btn');
+        if (!btn) return;
+        e.stopPropagation();
+        const text = btn.getAttribute('data-copy');
+        const orderNum = btn.getAttribute('data-order-number') || '';
+        const span = btn.querySelector('span');
 
-            copyToClipboard(text, () => {
-                showToast('Copied Order #' + orderNum + ' details!');
-                if (span) {
-                    const orig = span.textContent;
-                    span.textContent = 'Copied!';
-                    setTimeout(() => { span.textContent = orig; }, 1500);
-                }
-            }, () => {
-                showToast('Failed to copy.', true);
-            });
+        copyToClipboard(text, () => {
+            showToast('Copied Order #' + orderNum + ' details!');
+            if (span) {
+                const orig = span.textContent;
+                span.textContent = 'Copied!';
+                setTimeout(() => { span.textContent = orig; }, 1500);
+            }
+        }, () => {
+            showToast('Failed to copy.', true);
         });
     });
 

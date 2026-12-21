@@ -1209,10 +1209,13 @@
                                 </div>
                                 <div style="flex: 1; min-width: 0;">
                                     <div style="font-weight: 700; color: var(--text-primary); font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${product.name}</div>
-                                    <div style="display: flex; align-items: center; gap: 8px; margin-top: 2px;">
-                                        <span style="font-size: 0.75rem; color: var(--accent-primary); background: rgba(0, 128, 96, 0.1); padding: 2px 8px; border-radius: 4px; font-weight: 600;">${product.category_name}</span>
-                                        ${product.in_stock ? '<span style="font-size: 0.75rem; color: #10b981; font-weight: 600;">In Stock</span>' : '<span style="font-size: 0.75rem; color: #ef4444; font-weight: 600;">Out of Stock</span>'}
+                                    <div style="display: flex; align-items: center; gap: 6px; margin-top: 3px; flex-wrap: wrap;">
+                                        <span style="font-size: 0.72rem; color: var(--accent-primary); background: rgba(0, 128, 96, 0.1); padding: 2px 7px; border-radius: 4px; font-weight: 600;">${product.category_name}</span>
+                                        ${product.gender_label ? `<span style="font-size: 0.7rem; color: var(--text-secondary); background: rgba(255,255,255,0.06); padding: 2px 6px; border-radius: 4px;">${product.gender_label}</span>` : ''}
+                                        ${product.ml_label ? `<span style="font-size: 0.7rem; color: #93c5fd; background: rgba(59,130,246,0.12); padding: 2px 6px; border-radius: 4px; font-weight: 600;">${product.ml_label}</span>` : ''}
+                                        ${product.in_stock ? '<span style="font-size: 0.72rem; color: #10b981; font-weight: 600;">In Stock</span>' : '<span style="font-size: 0.72rem; color: #ef4444; font-weight: 600;">Out of Stock</span>'}
                                     </div>
+                                    ${product.scent_notes ? `<div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">🌿 ${product.scent_notes}</div>` : ''}
                                 </div>
                                 <div style="text-align: right; flex-shrink: 0;">
                                     <div style="font-weight: 800; color: var(--accent-primary); font-size: 1rem;">${product.price}</div>

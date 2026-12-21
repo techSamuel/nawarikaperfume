@@ -260,6 +260,26 @@
 
                     <h1 class="cyber-product-title">{{ $product->translated_name }}</h1>
 
+                    @if($product->gender_label || $product->ml_label || $product->scent_notes)
+                        <div style="display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 14px; align-items: center;">
+                            @if($product->gender_label)
+                                <a href="{{ route('shop', ['gender' => $product->gender]) }}" style="font-size: 0.76rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: rgba(59,130,246,0.14); border: 1px solid rgba(59,130,246,0.35); color: #93c5fd; text-decoration: none;">
+                                    {{ $product->gender === 'male' ? '♂' : ($product->gender === 'female' ? '♀' : '⚧') }} {{ $product->gender_label }}
+                                </a>
+                            @endif
+                            @if($product->ml_label)
+                                <a href="{{ route('shop', ['size' => strtolower((string) ($product->bottle_size ?: $product->ml_label))]) }}" style="font-size: 0.76rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.35); color: #6ee7b7; text-decoration: none;">
+                                    🧴 {{ $product->ml_label }}
+                                </a>
+                            @endif
+                            @foreach(array_slice($product->scent_notes_list, 0, 4) as $noteChip)
+                                <a href="{{ route('shop', ['note' => $noteChip]) }}" style="font-size: 0.73rem; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: rgba(255,255,255,0.06); border: 1px solid var(--border-color); color: var(--text-secondary); text-decoration: none;">
+                                    🌿 {{ $noteChip }}
+                                </a>
+                            @endforeach
+                        </div>
+                    @endif
+
                     {{-- PRICE DISPLAY PANEL --}}
                     <div class="cyber-price-panel">
                         <span class="cyber-price-current"
@@ -362,6 +382,78 @@
                                 </svg>
                             </button>
                         </div>
+                    @endif
+
+                    @php
+                        $buyWaEnabled = ($settings['buy_via_whatsapp_enabled'] ?? '1') === '1';
+                        $rawBuyWaNum = trim((string) ($settings['whatsapp_number'] ?? ($settings['contact_phone'] ?? '')));
+                        $buyWaDigits = preg_replace('/[^0-9]/', '', $rawBuyWaNum);
+                        if (strlen($buyWaDigits) === 11 && str_starts_with($buyWaDigits, '01')) {
+                            $buyWaDigits = '88' . $buyWaDigits;
+                        }
+                        $showBuyWhatsapp = $buyWaEnabled && $buyWaDigits !== '';
+                        $buyWaLabel = trim((string) ($settings['buy_via_whatsapp_label'] ?? '')) ?: 'Buy via WhatsApp';
+                        $buyWaTemplate = trim((string) ($settings['buy_via_whatsapp_message'] ?? ''))
+                            ?: "Assalamu Alaikum! I want to order:\nProduct: {product_name}\nQty: {qty}\nTotal: ৳{total}\nLink: {product_url}";
+
+                        $buyMsgEnabled = ($settings['buy_via_messenger_enabled'] ?? '1') === '1';
+                        $rawBuyMsgUser = trim((string) ($settings['messenger_username'] ?? ''));
+                        $showBuyMessenger = $buyMsgEnabled && $rawBuyMsgUser !== '';
+                        $buyMsgLabel = trim((string) ($settings['buy_via_messenger_label'] ?? '')) ?: 'Buy via Messenger';
+                        $buyMsgBaseUrl = '';
+                        if ($showBuyMessenger) {
+                            $buyMsgBaseUrl = preg_match('/^https?:\/\//i', $rawBuyMsgUser)
+                                ? rtrim($rawBuyMsgUser, '/')
+                                : ('https://m.me/' . ltrim($rawBuyMsgUser, '@/'));
+                        }
+                    @endphp
+                    @if($showBuyWhatsapp || $showBuyMessenger)
+                        <div class="product-direct-chat-buy" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; margin: 0 0 18px;">
+                            @if($showBuyWhatsapp)
+                                <button type="button" id="btnBuyViaWhatsapp" onclick="orderProductViaChat('whatsapp')"
+                                        style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid rgba(37, 211, 102, 0.55); background: rgba(37, 211, 102, 0.14); color: #4ade80; font-weight: 700; font-size: 0.9rem; cursor: pointer; transition: all 0.2s ease;">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.031 2C6.506 2 2.01 6.495 2.01 12.02c0 1.766.462 3.49 1.34 5.012L2 22l5.107-1.339a9.975 9.975 0 0 0 4.924 1.298h.004c5.524 0 10.02-4.496 10.02-10.02C22.055 6.495 17.556 2 12.031 2zm5.828 14.172c-.246.693-1.437 1.326-1.983 1.404-.503.073-1.158.105-1.872-.123-.434-.138-.99-.322-1.703-.63-2.997-1.294-4.953-4.324-5.102-4.524-.149-.199-1.216-1.617-1.216-3.085 0-1.468.769-2.189 1.041-2.487.272-.298.594-.372.792-.372.199 0 .397.002.57.011.183.009.429-.07.671.512.248.596.843 2.063.917 2.212.075.149.124.323.025.522-.099.199-.149.323-.298.497-.149.174-.313.389-.447.522-.149.149-.304.311-.131.609.174.298.773 1.275 1.66 2.066 1.14 1.017 2.102 1.332 2.4 1.481.298.149.472.124.646-.075.174-.199.745-.87.944-1.168.199-.298.397-.248.67-.149.273.099 1.738.82 2.036.969.298.149.497.224.571.348.074.124.074.72-.172 1.413z"/></svg>
+                                    <span>{{ $buyWaLabel }}</span>
+                                </button>
+                            @endif
+                            @if($showBuyMessenger)
+                                <button type="button" id="btnBuyViaMessenger" onclick="orderProductViaChat('messenger')"
+                                        style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid rgba(0, 132, 255, 0.55); background: rgba(0, 132, 255, 0.14); color: #60a5fa; font-weight: 700; font-size: 0.9rem; cursor: pointer; transition: all 0.2s ease;">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.36 2 2 6.13 2 11.7c0 2.91 1.19 5.44 3.14 7.17.16.14.26.35.27.57l.05 1.78c.02.57.61.94 1.13.71l1.98-.87c.17-.08.36-.1.55-.06.91.25 1.87.38 2.88.38 5.64 0 10-4.13 10-9.7C22 6.13 17.64 2 12 2zm5.89 7.56-2.93 4.65c-.47.74-1.47.92-2.17.4l-2.34-1.76a.6.6 0 0 0-.72 0l-3.16 2.4c-.42.32-.97-.18-.69-.63l2.93-4.65c.47-.74 1.47-.92 2.17-.4l2.34 1.76a.6.6 0 0 0 .72 0l3.16-2.4c.42-.32.97.18.69.63z"/></svg>
+                                    <span>{{ $buyMsgLabel }}</span>
+                                </button>
+                            @endif
+                        </div>
+                        <script>
+                            function orderProductViaChat(channel) {
+                                const qtyEl = document.getElementById('qtyInput');
+                                const qty = Math.max(1, parseInt(qtyEl ? qtyEl.value : '1', 10) || 1);
+                                const unitPrice = {{ (float) $product->display_price }};
+                                const total = (unitPrice * qty).toFixed(0);
+                                const template = @json($buyWaTemplate);
+                                const message = template
+                                    .replace(/\{product_name\}/g, @json($product->name))
+                                    .replace(/\{price\}/g, unitPrice.toFixed(0))
+                                    .replace(/\{qty\}/g, String(qty))
+                                    .replace(/\{total\}/g, total)
+                                    .replace(/\{product_url\}/g, window.location.href);
+
+                                if (channel === 'whatsapp') {
+                                    const waUrl = 'https://wa.me/{{ $buyWaDigits }}?text=' + encodeURIComponent(message);
+                                    window.open(waUrl, '_blank', 'noopener');
+                                } else if (channel === 'messenger') {
+                                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                                        navigator.clipboard.writeText(message).catch(() => {});
+                                    }
+                                    if (typeof showToast === 'function') {
+                                        showToast('Order details copied! Paste in Messenger if needed.', 'info');
+                                    }
+                                    const sep = '{{ $buyMsgBaseUrl }}'.includes('?') ? '&' : '?';
+                                    const msgUrl = '{{ $buyMsgBaseUrl }}' + sep + 'text=' + encodeURIComponent(message);
+                                    window.open(msgUrl, '_blank', 'noopener');
+                                }
+                            }
+                        </script>
                     @endif
 
                     @if(($settings['custom_combo_enabled'] ?? '1') === '1')
@@ -612,16 +704,21 @@
                 </div>
             </div>
 
-            {{-- 4. RELATED PRODUCTS CYBER SECTION --}}
+            {{-- 4. RELATED / SIMILAR PRODUCTS CYBER SECTION --}}
             @if(isset($relatedProducts) && $relatedProducts->count() > 0)
                 <section style="margin-top: 60px;">
-                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px;">
-                        <h2 style="font-size: 1.5rem; font-weight: 800; color: var(--text-primary); letter-spacing: -0.5px;">
-                            Recommended Products
-                        </h2>
-                        <a href="{{ route('shop') }}"
+                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; flex-wrap: wrap; gap: 10px;">
+                        <div>
+                            <h2 style="font-size: 1.5rem; font-weight: 800; color: var(--text-primary); letter-spacing: -0.5px; margin: 0;">
+                                Similar Perfumes You'll Love
+                            </h2>
+                            <p style="margin: 4px 0 0; font-size: 0.85rem; color: var(--text-muted);">
+                                Matched by scent notes, fragrance family, gender, and bottle options
+                            </p>
+                        </div>
+                        <a href="{{ route('shop', array_filter(['gender' => $product->gender])) }}"
                             style="font-size: 0.85rem; font-weight: 700; color: var(--accent-primary); text-decoration: none;">
-                            View All →
+                            Explore Similar →
                         </a>
                     </div>
 
@@ -634,17 +731,39 @@
                                     @else
                                         <div class="img-placeholder">🛍️</div>
                                     @endif
+                                    @if($related->isOnSale())
+                                        <span class="product-card-badge badge-sale">-{{ $related->discount_percent }}%</span>
+                                    @endif
                                 </a>
-                                <div class="product-card-body">
-                                    <h3 class="product-card-title">
-                                        <a href="{{ route('product.show', $related->slug) }}">{{ $related->name }}</a>
+                                <div class="product-card-body" style="padding: 18px; display: flex; flex-direction: column; flex: 1;">
+                                    <div style="display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px;">
+                                        @if($related->similarity_reason)
+                                            <span style="font-size: 0.68rem; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35); color: #6ee7b7;">
+                                                ✨ {{ $related->similarity_reason }}
+                                            </span>
+                                        @endif
+                                        @if($related->ml_label)
+                                            <span style="font-size: 0.68rem; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: rgba(255,255,255,0.06); border: 1px solid var(--border-color); color: var(--text-secondary);">
+                                                {{ $related->ml_label }}
+                                            </span>
+                                        @endif
+                                    </div>
+                                    <h3 class="product-card-title" style="margin-bottom: 8px;">
+                                        <a href="{{ route('product.show', $related->slug) }}">{{ $related->translated_name }}</a>
                                     </h3>
-                                    <div class="product-card-price" style="margin-bottom: 0;">
+                                    <div class="product-card-price" style="margin-bottom: 14px;">
                                         <span class="price-current">৳{{ number_format($related->display_price, 2) }}</span>
                                         @if($related->isOnSale())
                                             <span class="price-original">৳{{ number_format($related->price, 2) }}</span>
                                         @endif
                                     </div>
+                                    <form action="{{ route('cart.add', $related->id) }}" method="POST" style="margin-top: auto;">
+                                        @csrf
+                                        <input type="hidden" name="quantity" value="1">
+                                        <button type="submit" class="btn btn-outline btn-block btn-sm" style="border-radius: 0; padding: 10px;">
+                                            {{ __('messages.buy') }}
+                                        </button>
+                                    </form>
                                 </div>
                             </div>
                         @endforeach

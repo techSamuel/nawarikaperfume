@@ -160,10 +160,13 @@ Route::middleware(['auth', \App\Http\Middleware\AdminMiddleware::class])
         Route::get('/custom-combos', [CustomComboController::class, 'index'])->name('custom-combos.index');
         Route::post('/custom-combos/settings', [CustomComboController::class, 'updateSettings'])->name('custom-combos.settings');
         Route::post('/custom-combos/sync-single-products', [CustomComboController::class, 'syncSingleProducts'])->name('custom-combos.sync-single-products');
+        Route::get('/custom-combos/download-images', [CustomComboController::class, 'downloadImages'])->name('custom-combos.download-images');
         Route::post('/custom-combos/packs', [CustomComboController::class, 'storePack'])->name('custom-combos.packs.store');
         Route::put('/custom-combos/packs/{comboPack}', [CustomComboController::class, 'updatePack'])->name('custom-combos.packs.update');
         Route::delete('/custom-combos/packs/{comboPack}', [CustomComboController::class, 'destroyPack'])->name('custom-combos.packs.destroy');
         Route::post('/custom-combos/perfumes', [CustomComboController::class, 'storePerfume'])->name('custom-combos.perfumes.store');
+        Route::post('/custom-combos/perfumes/{comboPerfume}/sync-products', [CustomComboController::class, 'syncSinglePerfume'])->name('custom-combos.perfumes.sync-products');
+        Route::get('/custom-combos/perfumes/{comboPerfume}/download-images', [CustomComboController::class, 'downloadImages'])->name('custom-combos.perfumes.download-images');
         Route::put('/custom-combos/perfumes/{comboPerfume}', [CustomComboController::class, 'updatePerfume'])->name('custom-combos.perfumes.update');
         Route::delete('/custom-combos/perfumes/{comboPerfume}', [CustomComboController::class, 'destroyPerfume'])->name('custom-combos.perfumes.destroy');
         Route::post('/custom-combos/variations', [CustomComboController::class, 'storeVariation'])->name('custom-combos.variations.store');

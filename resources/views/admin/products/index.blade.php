@@ -20,6 +20,18 @@
                     <option value="{{ $cat->id }}" {{ request('category') == $cat->id ? 'selected' : '' }}>{{ $cat->name }}</option>
                 @endforeach
             </select>
+            <select name="gender" class="form-control" style="width:auto; padding:8px 16px;" onchange="this.form.submit()">
+                <option value="">All Genders</option>
+                @foreach(\App\Services\ProductFilterMetadataService::GENDERS as $gKey => $gLabel)
+                    <option value="{{ $gKey }}" {{ request('gender') === $gKey ? 'selected' : '' }}>{{ $gLabel }}</option>
+                @endforeach
+            </select>
+            <select name="bottle_size" class="form-control" style="width:auto; padding:8px 16px;" onchange="this.form.submit()">
+                <option value="">All Sizes</option>
+                @foreach(\App\Services\ProductFilterMetadataService::BOTTLE_SIZES as $sKey => $sLabel)
+                    <option value="{{ $sKey }}" {{ request('bottle_size') === $sKey ? 'selected' : '' }}>{{ $sLabel }}</option>
+                @endforeach
+            </select>
             <select name="status" class="form-control" style="width:auto; padding:8px 16px;" onchange="this.form.submit()">
                 <option value="">All Status</option>
                 <option value="active" {{ request('status') === 'active' ? 'selected' : '' }}>Active</option>

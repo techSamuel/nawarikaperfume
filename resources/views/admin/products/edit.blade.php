@@ -111,6 +111,8 @@
                     </div>
                 </div>
 
+                @include('admin.products._fragrance_filters_box')
+
                 @include('admin.products._bottle_mockup_box')
 
                 @include('admin.products._included_perfumes_box')

@@ -15,7 +15,9 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use ZipArchive;
 
 class CustomComboController extends Controller
 {
@@ -174,22 +176,227 @@ class CustomComboController extends Controller
             'stock' => 'nullable|integer|min:0',
         ]);
 
+        $price5ml = (float) $request->input('price_5ml', 149);
+        $price6ml = (float) $request->input('price_6ml', 199);
+        $price15ml = (float) $request->input('price_15ml', 349);
+        $price30ml = (float) $request->input('price_30ml', 499);
+        $deliveryCharge = (float) $request->input('delivery_charge', 70);
+        $defaultStock = (int) $request->input('stock', 100);
+
+        foreach ([
+            'single_price_5ml' => $price5ml,
+            'single_price_6ml' => $price6ml,
+            'single_price_15ml' => $price15ml,
+            'single_price_30ml' => $price30ml,
+            'single_delivery_charge' => $deliveryCharge,
+            'single_default_stock' => $defaultStock,
+        ] as $k => $v) {
+            Setting::updateOrCreate(['key' => $k], ['value' => (string) $v]);
+        }
+
         $stats = $singleService->syncFromCustomCombo(
             [
-                '5ml' => (float) $request->input('price_5ml', 149),
-                '6ml' => (float) $request->input('price_6ml', 199),
-                '15ml' => (float) $request->input('price_15ml', 349),
-                '30ml' => (float) $request->input('price_30ml', 499),
+                '5ml' => $price5ml,
+                '6ml' => $price6ml,
+                '15ml' => $price15ml,
+                '30ml' => $price30ml,
             ],
-            (float) $request->input('delivery_charge', 70),
-            (int) $request->input('stock', 100),
+            $deliveryCharge,
+            $defaultStock,
             true
         );
+
+        Cache::forget('quick_featured_products');
+        Cache::forget('sitemap_xml_v1');
 
         return redirect()->route('admin.custom-combos.index')->with(
             'success',
             "Single perfume products synced! Created: {$stats['created']}, Updated: {$stats['updated']}, Images synced: {$stats['with_images']}."
         );
+    }
+
+    /**
+     * One-click sync a single custom-combo perfume into store products across all available size categories.
+     */
+    public function syncSinglePerfume(
+        Request $request,
+        ComboPerfume $comboPerfume,
+        SinglePerfumeProductService $singleService
+    ) {
+        $defaults = $singleService->getDefaultSyncPricing();
+        $sizePrices = [
+            '5ml' => (float) $request->input('price_5ml', $defaults['size_prices']['5ml']),
+            '6ml' => (float) $request->input('price_6ml', $defaults['size_prices']['6ml']),
+            '15ml' => (float) $request->input('price_15ml', $defaults['size_prices']['15ml']),
+            '30ml' => (float) $request->input('price_30ml', $defaults['size_prices']['30ml']),
+        ];
+        $deliveryCharge = (float) $request->input('delivery_charge', $defaults['delivery_charge']);
+        $defaultStock = (int) $request->input('stock', $defaults['default_stock']);
+
+        $stats = $singleService->syncSinglePerfume(
+            $comboPerfume,
+            $sizePrices,
+            $deliveryCharge,
+            $defaultStock,
+            true,
+            true
+        );
+
+        Cache::forget('quick_featured_products');
+        Cache::forget('sitemap_xml_v1');
+
+        $sizesList = !empty($stats['sizes']) ? implode(', ', $stats['sizes']) : 'none';
+        return redirect()->route('admin.custom-combos.index')->with(
+            'success',
+            "Synced \"{$comboPerfume->name}\" to products ({$sizesList}) — Created: {$stats['created']}, Updated: {$stats['updated']}, Images: {$stats['with_images']}."
+        );
+    }
+
+    /**
+     * Download all (or one perfume's) custom combo product images in a ZIP with clean "{Perfume-Name}-{ML}.{ext}" filenames.
+     */
+    public function downloadImages(
+        Request $request,
+        SinglePerfumeProductService $singleService,
+        ?ComboPerfume $comboPerfume = null
+    ) {
+        if (!class_exists(ZipArchive::class)) {
+            return redirect()->route('admin.custom-combos.index')->with(
+                'error',
+                'PHP ZipArchive extension is not enabled on this server.'
+            );
+        }
+
+        $variationFilter = strtolower(trim((string) $request->query('variation', '')));
+        $variations = ComboBottleVariation::active()->orderBy('sort_order')->orderBy('id')->get();
+        if ($variationFilter !== '') {
+            $variations = $variations->filter(fn($v) => strtolower(trim($v->name)) === $variationFilter)->values();
+        }
+
+        $perfumes = $comboPerfume
+            ? collect([$comboPerfume->load('stickers')])
+            : ComboPerfume::with('stickers')->orderBy('sort_order')->orderBy('id')->get();
+
+        $allPerfumesForDupCheck = ComboPerfume::pluck('name');
+        $nameCounts = [];
+        foreach ($allPerfumesForDupCheck as $n) {
+            $norm = strtolower(trim((string) $n));
+            $nameCounts[$norm] = ($nameCounts[$norm] ?? 0) + 1;
+        }
+
+        $disk = Storage::disk('public');
+        $filesToZip = [];
+
+        foreach ($perfumes as $perfume) {
+            $norm = strtolower(trim($perfume->name));
+            $isDuplicate = ($nameCounts[$norm] ?? 0) > 1;
+            $baseFileName = $this->sanitizeDownloadSegment($perfume->name);
+            if ($isDuplicate && !empty($perfume->gender)) {
+                $baseFileName .= '-' . ucfirst(strtolower($perfume->gender));
+            }
+
+            foreach ($variations as $variation) {
+                $relPath = $singleService->resolveDownloadImageRelativePath(
+                    $perfume,
+                    $variation,
+                    $comboPerfume !== null
+                );
+
+                if (!$relPath || !$disk->exists($relPath)) {
+                    continue;
+                }
+
+                $absPath = $disk->path($relPath);
+                if (!is_file($absPath)) {
+                    continue;
+                }
+
+                $ext = strtolower(pathinfo($absPath, PATHINFO_EXTENSION) ?: 'jpg');
+                $mlSegment = $this->sanitizeDownloadSegment($variation->name);
+                $entryName = "{$baseFileName}-{$mlSegment}.{$ext}";
+
+                // Ensure unique filename inside ZIP
+                $uniqueName = $entryName;
+                $suffix = 2;
+                while (isset($filesToZip[$uniqueName])) {
+                    $uniqueName = "{$baseFileName}-{$mlSegment}-{$suffix}.{$ext}";
+                    $suffix++;
+                }
+
+                $filesToZip[$uniqueName] = $absPath;
+            }
+        }
+
+        // Fallback if no custom/sticker images were found in bulk download: include variation/default fallbacks
+        if (empty($filesToZip) && $comboPerfume === null) {
+            foreach ($perfumes as $perfume) {
+                $norm = strtolower(trim($perfume->name));
+                $isDuplicate = ($nameCounts[$norm] ?? 0) > 1;
+                $baseFileName = $this->sanitizeDownloadSegment($perfume->name);
+                if ($isDuplicate && !empty($perfume->gender)) {
+                    $baseFileName .= '-' . ucfirst(strtolower($perfume->gender));
+                }
+
+                foreach ($variations as $variation) {
+                    $relPath = $singleService->resolveDownloadImageRelativePath($perfume, $variation, true);
+                    if (!$relPath || !$disk->exists($relPath)) {
+                        continue;
+                    }
+                    $absPath = $disk->path($relPath);
+                    if (!is_file($absPath)) {
+                        continue;
+                    }
+                    $ext = strtolower(pathinfo($absPath, PATHINFO_EXTENSION) ?: 'jpg');
+                    $mlSegment = $this->sanitizeDownloadSegment($variation->name);
+                    $entryName = "{$baseFileName}-{$mlSegment}.{$ext}";
+                    if (!isset($filesToZip[$entryName])) {
+                        $filesToZip[$entryName] = $absPath;
+                    }
+                }
+            }
+        }
+
+        if (empty($filesToZip)) {
+            return redirect()->route('admin.custom-combos.index')->with(
+                'error',
+                'No perfume or bottle images found to download yet. Upload bottle/sticker images first.'
+            );
+        }
+
+        $tempDir = storage_path('app/temp-downloads');
+        if (!File::isDirectory($tempDir)) {
+            File::makeDirectory($tempDir, 0755, true);
+        }
+
+        $zipBase = $comboPerfume
+            ? ($this->sanitizeDownloadSegment($comboPerfume->name) . '-images')
+            : ('nawarika-perfume-images' . ($variationFilter !== '' ? '-' . $this->sanitizeDownloadSegment($variationFilter) : ''));
+        $downloadFilename = $zipBase . '-' . now()->format('Ymd-His') . '.zip';
+        $zipPath = $tempDir . DIRECTORY_SEPARATOR . Str::random(12) . '-' . $downloadFilename;
+
+        $zip = new ZipArchive();
+        if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+            return redirect()->route('admin.custom-combos.index')->with(
+                'error',
+                'Could not create ZIP archive for download.'
+            );
+        }
+
+        foreach ($filesToZip as $entryName => $absPath) {
+            $zip->addFile($absPath, $entryName);
+        }
+        $zip->close();
+
+        return response()->download($zipPath, $downloadFilename, [
+            'Content-Type' => 'application/zip',
+        ])->deleteFileAfterSend(true);
+    }
+
+    private function sanitizeDownloadSegment(string $text): string
+    {
+        $clean = preg_replace('/[^A-Za-z0-9]+/', '-', trim($text));
+        $clean = trim((string) $clean, '-');
+        return $clean !== '' ? $clean : 'perfume';
     }
 
     public function updateSettings(Request $request)

@@ -177,6 +177,75 @@
         document.querySelectorAll('.alert').forEach(alert => {
             setTimeout(() => { alert.style.opacity = '0'; setTimeout(() => alert.remove(), 300); }, 4000);
         });
+
+        // Universal Admin Live Type-and-Search (no Enter needed across Orders, Products, Users, Visitors, etc.)
+        (function () {
+            document.querySelectorAll('form[method="GET"], form[method="get"], form:not([method])').forEach(form => {
+                const searchInput = form.querySelector('input[name="search"]');
+                if (!searchInput || searchInput.dataset.liveBound === '1') return;
+                searchInput.dataset.liveBound = '1';
+
+                let timer = null;
+                let controller = null;
+
+                function runAdminLiveSearch() {
+                    const params = new URLSearchParams();
+                    new FormData(form).forEach((val, key) => {
+                        if (String(val).trim() !== '') params.append(key, val);
+                    });
+                    const url = form.action + (params.toString() ? '?' + params.toString() : '');
+
+                    if (controller) {
+                        try { controller.abort(); } catch (e) {}
+                    }
+                    controller = new AbortController();
+
+                    const cards = document.querySelectorAll('.admin-content > .admin-card');
+                    const targetCard = cards.length > 0 ? cards[cards.length - 1] : null;
+                    if (targetCard) targetCard.style.opacity = '0.55';
+
+                    fetch(url, {
+                        headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html' },
+                        signal: controller.signal
+                    })
+                    .then(r => r.text())
+                    .then(html => {
+                        const doc = new DOMParser().parseFromString(html, 'text/html');
+                        const newCards = doc.querySelectorAll('.admin-content > .admin-card');
+                        const newCard = newCards.length > 0 ? newCards[newCards.length - 1] : null;
+                        if (targetCard && newCard) {
+                            targetCard.innerHTML = newCard.innerHTML;
+                            targetCard.style.opacity = '1';
+                        }
+                        const curPag = document.querySelector('.admin-content > .pagination-wrapper');
+                        const newPag = doc.querySelector('.admin-content > .pagination-wrapper');
+                        if (curPag && newPag) {
+                            curPag.innerHTML = newPag.innerHTML;
+                        }
+                        window.history.replaceState({}, '', url);
+                        document.dispatchEvent(new CustomEvent('admin:table-updated'));
+                    })
+                    .catch(err => {
+                        if (targetCard) targetCard.style.opacity = '1';
+                        if (err.name !== 'AbortError') {
+                            console.error('Admin live search error:', err);
+                        }
+                    });
+                }
+
+                searchInput.addEventListener('input', function () {
+                    clearTimeout(timer);
+                    timer = setTimeout(runAdminLiveSearch, 280);
+                });
+                searchInput.addEventListener('keydown', function (e) {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        clearTimeout(timer);
+                        runAdminLiveSearch();
+                    }
+                });
+            });
+        })();
     </script>
     @stack('scripts')
 </body>

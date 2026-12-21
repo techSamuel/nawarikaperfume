@@ -8,9 +8,10 @@ use Illuminate\Support\Str;
 class Product extends Model
 {
     protected $fillable = [
-        'category_id', 'fb_product_id', 'name', 'name_bn', 'slug', 'description', 'description_bn', 'price',
-        'sale_price', 'delivery_charge', 'image', 'gallery', 'videos', 'stock', 'is_active', 'is_featured',
-        'sort_order', 'featured_order'
+        'category_id', 'gender', 'bottle_size', 'fb_product_id', 'name', 'name_bn', 'slug',
+        'description', 'description_bn', 'scent_notes', 'fragrance_family', 'occasion',
+        'price', 'sale_price', 'delivery_charge', 'image', 'gallery', 'videos', 'stock',
+        'is_active', 'is_featured', 'sort_order', 'featured_order',
     ];
 
     protected $casts = [
@@ -76,6 +77,9 @@ class Product extends Model
      */
     public function getMlLabelAttribute(): ?string
     {
+        if (!empty($this->bottle_size)) {
+            return strtolower($this->bottle_size) === 'combo' ? 'Combo' : $this->bottle_size;
+        }
         $catName = $this->relationLoaded('category') && $this->category ? trim($this->category->name) : '';
         if ($catName !== '' && preg_match('/\b(\d+)\s*ml\b/i', $catName, $m)) {
             return $m[1] . 'ml';
@@ -84,6 +88,24 @@ class Product extends Model
             return $m[1] . 'ml';
         }
         return null;
+    }
+
+    public function getGenderLabelAttribute(): ?string
+    {
+        return match (strtolower((string) $this->gender)) {
+            'male' => 'Male',
+            'female' => 'Female',
+            'unisex' => 'Unisex',
+            default => null,
+        };
+    }
+
+    public function getScentNotesListAttribute(): array
+    {
+        if (empty($this->scent_notes)) {
+            return [];
+        }
+        return array_values(array_filter(array_map('trim', explode(',', (string) $this->scent_notes))));
     }
 
     public function scopeActive($query)

@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\Category;
 use App\Models\Setting;
 use App\Services\BottleMockupService;
+use App\Services\ProductFilterMetadataService;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
@@ -25,8 +26,23 @@ class ProductController extends Controller
         if ($request->filled('category')) {
             $query->where('category_id', $request->category);
         }
+        if ($request->filled('gender')) {
+            $query->where('gender', $request->gender);
+        }
+        if ($request->filled('bottle_size')) {
+            $query->where('bottle_size', $request->bottle_size);
+        }
         if ($request->filled('search')) {
-            $query->where('name', 'like', '%' . $request->search . '%');
+            $search = trim((string) $request->search);
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('slug', 'like', "%{$search}%")
+                  ->orWhere('scent_notes', 'like', "%{$search}%")
+                  ->orWhere('fragrance_family', 'like', "%{$search}%")
+                  ->orWhere('gender', 'like', "%{$search}%")
+                  ->orWhere('bottle_size', 'like', "%{$search}%")
+                  ->orWhere('fb_product_id', 'like', "%{$search}%");
+            });
         }
         if ($request->filled('status')) {
             $query->where('is_active', $request->status === 'active');
@@ -58,6 +74,15 @@ class ProductController extends Controller
         return [
             'name' => 'required|string|max:255',
             'category_id' => 'required|exists:categories,id',
+            'gender' => 'nullable|in:male,female,unisex',
+            'bottle_size' => 'nullable|string|max:30',
+            'scent_notes' => 'nullable|string|max:1000',
+            'fragrance_family' => 'nullable|string|max:180',
+            'fragrance_family_list' => 'nullable|array',
+            'fragrance_family_list.*' => 'string|max:60',
+            'occasion' => 'nullable|string|max:180',
+            'occasion_list' => 'nullable|array',
+            'occasion_list.*' => 'string|max:60',
             'fb_product_id' => 'nullable|string|max:50',
             'description' => 'nullable|string',
             'price' => 'required|numeric|min:0',
@@ -183,7 +208,16 @@ class ProductController extends Controller
     {
         $request->validate($this->productValidationRules(false));
 
-        $data = $request->only(['name', 'category_id', 'fb_product_id', 'description', 'price', 'sale_price', 'delivery_charge', 'stock']);
+        $data = $request->only([
+            'name', 'category_id', 'gender', 'bottle_size', 'scent_notes',
+            'fb_product_id', 'description', 'price', 'sale_price', 'delivery_charge', 'stock',
+        ]);
+        $data['fragrance_family'] = $request->has('fragrance_family_list')
+            ? implode(', ', array_filter(array_map('trim', (array) $request->input('fragrance_family_list', []))))
+            : ($request->filled('fragrance_family') ? trim((string) $request->input('fragrance_family')) : null);
+        $data['occasion'] = $request->has('occasion_list')
+            ? implode(', ', array_filter(array_map('trim', (array) $request->input('occasion_list', []))))
+            : ($request->filled('occasion') ? trim((string) $request->input('occasion')) : null);
         $data['slug'] = Str::slug($request->name);
         $data['is_active'] = $request->has('is_active');
         $data['is_featured'] = $request->has('is_featured');
@@ -219,6 +253,7 @@ class ProductController extends Controller
 
         $product = Product::create($data);
         $this->syncComboItems($request, $product);
+        $this->fillMissingFragranceMetadata($product);
         Cache::forget('quick_featured_products');
         Cache::forget('sitemap_xml_v1');
 
@@ -246,7 +281,20 @@ class ProductController extends Controller
     {
         $request->validate($this->productValidationRules(true));
 
-        $data = $request->only(['name', 'category_id', 'fb_product_id', 'description', 'price', 'sale_price', 'delivery_charge', 'stock']);
+        $data = $request->only([
+            'name', 'category_id', 'gender', 'bottle_size', 'scent_notes',
+            'fb_product_id', 'description', 'price', 'sale_price', 'delivery_charge', 'stock',
+        ]);
+        if ($request->has('fragrance_family_list')) {
+            $data['fragrance_family'] = implode(', ', array_filter(array_map('trim', (array) $request->input('fragrance_family_list', [])))) ?: null;
+        } elseif ($request->has('fragrance_family')) {
+            $data['fragrance_family'] = trim((string) $request->input('fragrance_family')) ?: null;
+        }
+        if ($request->has('occasion_list')) {
+            $data['occasion'] = implode(', ', array_filter(array_map('trim', (array) $request->input('occasion_list', [])))) ?: null;
+        } elseif ($request->has('occasion')) {
+            $data['occasion'] = trim((string) $request->input('occasion')) ?: null;
+        }
         $data['is_active'] = $request->has('is_active');
         $data['is_featured'] = $request->has('is_featured');
 
@@ -309,6 +357,7 @@ class ProductController extends Controller
 
         $product->update($data);
         $this->syncComboItems($request, $product);
+        $this->fillMissingFragranceMetadata($product);
         Cache::forget('quick_featured_products');
         Cache::forget('sitemap_xml_v1');
 
@@ -325,6 +374,21 @@ class ProductController extends Controller
         Cache::forget('sitemap_xml_v1');
 
         return redirect()->route('admin.products.index')->with('success', 'Product deleted successfully.');
+    }
+
+    private function fillMissingFragranceMetadata(Product $product): void
+    {
+        $product->refresh();
+        $inferred = app(ProductFilterMetadataService::class)->inferMetadata($product);
+        $fill = [];
+        foreach (['gender', 'bottle_size', 'scent_notes', 'fragrance_family', 'occasion'] as $field) {
+            if (empty($product->{$field}) && !empty($inferred[$field])) {
+                $fill[$field] = $inferred[$field];
+            }
+        }
+        if (!empty($fill)) {
+            $product->update($fill);
+        }
     }
 
     /**

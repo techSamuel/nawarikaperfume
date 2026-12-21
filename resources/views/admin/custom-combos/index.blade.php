@@ -363,16 +363,39 @@
 
     {{-- 3. PERFUME OPTIONS (WITH IMAGES OR FALLBACK DEFAULT IMAGE) --}}
     <div class="admin-card">
-        <div class="admin-card-header" style="padding: 16px 24px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+        <div class="admin-card-header" style="padding: 16px 24px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
             <div>
                 <h3 style="margin: 0; font-size: 1.05rem;">🧴 Perfume Choices for Custom Combos ({{ $perfumes->count() }})</h3>
                 <p style="margin: 4px 0 0; color: var(--text-muted); font-size: 0.83rem;">
-                    Add perfume names with optional custom images. Any perfume without an image automatically shows your Default Perfume Image above.
+                    Add perfume names with bottle stickers, sync any perfume to store products in one click, or download all images as a named ZIP.
                 </p>
             </div>
+            @if($perfumes->count() > 0)
+                <form action="{{ route('admin.custom-combos.download-images') }}" method="GET" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0;">
+                    <select name="variation" class="form-control" style="width: auto; padding: 6px 10px; font-size: 0.8rem;">
+                        <option value="">All Sizes (ZIP)</option>
+                        @foreach($variations as $v)
+                            @if($v->is_active)
+                                <option value="{{ strtolower(trim($v->name)) }}">{{ $v->name }} Only</option>
+                            @endif
+                        @endforeach
+                    </select>
+                    <button type="submit" class="btn btn-outline btn-sm" style="border-color: rgba(59,130,246,0.5); color: #93c5fd; font-weight: 700;">
+                        📥 Download All Images (ZIP)
+                    </button>
+                </form>
+            @endif
         </div>
         <div class="admin-card-body">
             {{-- Sync All Single Perfume Products Form --}}
+            @php
+                $syncPrice5ml = $settings['single_price_5ml'] ?? 149;
+                $syncPrice6ml = $settings['single_price_6ml'] ?? 199;
+                $syncPrice15ml = $settings['single_price_15ml'] ?? 349;
+                $syncPrice30ml = $settings['single_price_30ml'] ?? 499;
+                $syncDelivery = $settings['single_delivery_charge'] ?? 70;
+                $syncStock = $settings['single_default_stock'] ?? 100;
+            @endphp
             <form action="{{ route('admin.custom-combos.sync-single-products') }}" method="POST"
                   style="background: rgba(16, 185, 129, 0.07); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 10px; padding: 14px 16px; margin-bottom: 18px;">
                 @csrf
@@ -387,31 +410,31 @@
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; align-items: end;">
                     <div>
                         <label style="display:block; font-size: 0.74rem; margin-bottom: 3px;">5ml Price (৳)</label>
-                        <input type="number" name="price_5ml" value="149" step="0.01" min="0" class="form-control" style="padding: 6px 8px; font-size: 0.85rem;" required>
+                        <input type="number" name="price_5ml" value="{{ $syncPrice5ml }}" step="0.01" min="0" class="form-control" style="padding: 6px 8px; font-size: 0.85rem;" required>
                     </div>
                     <div>
                         <label style="display:block; font-size: 0.74rem; margin-bottom: 3px;">6ml Price (৳)</label>
-                        <input type="number" name="price_6ml" value="199" step="0.01" min="0" class="form-control" style="padding: 6px 8px; font-size: 0.85rem;" required>
+                        <input type="number" name="price_6ml" value="{{ $syncPrice6ml }}" step="0.01" min="0" class="form-control" style="padding: 6px 8px; font-size: 0.85rem;" required>
                     </div>
                     <div>
                         <label style="display:block; font-size: 0.74rem; margin-bottom: 3px;">15ml Price (৳)</label>
-                        <input type="number" name="price_15ml" value="349" step="0.01" min="0" class="form-control" style="padding: 6px 8px; font-size: 0.85rem;" required>
+                        <input type="number" name="price_15ml" value="{{ $syncPrice15ml }}" step="0.01" min="0" class="form-control" style="padding: 6px 8px; font-size: 0.85rem;" required>
                     </div>
                     <div>
                         <label style="display:block; font-size: 0.74rem; margin-bottom: 3px;">30ml Price (৳)</label>
-                        <input type="number" name="price_30ml" value="499" step="0.01" min="0" class="form-control" style="padding: 6px 8px; font-size: 0.85rem;" required>
+                        <input type="number" name="price_30ml" value="{{ $syncPrice30ml }}" step="0.01" min="0" class="form-control" style="padding: 6px 8px; font-size: 0.85rem;" required>
                     </div>
                     <div>
                         <label style="display:block; font-size: 0.74rem; margin-bottom: 3px;">Delivery Charge (৳)</label>
-                        <input type="number" name="delivery_charge" value="70" step="0.01" min="0" class="form-control" style="padding: 6px 8px; font-size: 0.85rem;" required>
+                        <input type="number" name="delivery_charge" value="{{ $syncDelivery }}" step="0.01" min="0" class="form-control" style="padding: 6px 8px; font-size: 0.85rem;" required>
                     </div>
                     <div>
                         <label style="display:block; font-size: 0.74rem; margin-bottom: 3px;">Default Stock</label>
-                        <input type="number" name="stock" value="100" min="0" class="form-control" style="padding: 6px 8px; font-size: 0.85rem;">
+                        <input type="number" name="stock" value="{{ $syncStock }}" min="0" class="form-control" style="padding: 6px 8px; font-size: 0.85rem;">
                     </div>
                     <div>
                         <button type="submit" class="btn btn-primary btn-sm" style="width: 100%; padding: 8px 12px;">
-                            🔄 Generate / Sync Single Products
+                            🔄 Generate / Sync All Products
                         </button>
                     </div>
                 </div>
@@ -473,7 +496,14 @@
 
             {{-- Existing Perfumes Grid --}}
             @if($perfumes->count() > 0)
-                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px;">
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px;">
+                    <div class="search-bar" style="flex: 1; min-width: 240px; max-width: 420px;">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.35-4.35"></path></svg>
+                        <input type="text" id="adminComboPerfumeFilter" placeholder="Type to filter perfumes by name, gender, or notes..." autocomplete="off">
+                    </div>
+                    <span id="adminComboPerfumeCount" style="font-size: 0.8rem; color: var(--text-muted);">Showing {{ $perfumes->count() }} of {{ $perfumes->count() }}</span>
+                </div>
+                <div id="adminComboPerfumesGrid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px;">
                     @foreach($perfumes as $perfume)
                         @php
                             $genderBg = match($perfume->gender) {
@@ -491,8 +521,18 @@
                             $mainPreviewUrl = $firstGenerated
                                 ? asset('uploads/' . $firstGenerated->generated_image)
                                 : $perfume->getImageUrl($defaultImgPath);
+                            $availableVarNames = $variations->filter(function ($v) use ($stickersByVar) {
+                                if (!$v->is_active) return false;
+                                $st = $stickersByVar->get($v->id);
+                                return $st && ($st->generated_image || $st->sticker_image);
+                            })->pluck('name')->values()->all();
+                            $syncLabelSizes = !empty($availableVarNames)
+                                ? implode(', ', $availableVarNames)
+                                : $variations->where('is_active', true)->pluck('name')->implode(', ');
                         @endphp
-                        <div style="background: var(--bg-tertiary); border: 1px solid {{ $perfume->is_active ? 'var(--border-color)' : 'rgba(239,68,68,0.35)' }}; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; opacity: {{ $perfume->is_active ? '1' : '0.68' }};">
+                        <div class="admin-combo-perfume-card"
+                             data-search-text="{{ strtolower(trim($perfume->name . ' ' . ($perfume->gender ?? 'unisex') . ' ' . ($perfume->notes ?? ''))) }}"
+                             style="background: var(--bg-tertiary); border: 1px solid {{ $perfume->is_active ? 'var(--border-color)' : 'rgba(239,68,68,0.35)' }}; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; opacity: {{ $perfume->is_active ? '1' : '0.68' }};">
                             <div style="position: relative; aspect-ratio: 3 / 4; background: #0b0f17; overflow: hidden;">
                                 <img id="adminPerfumePreview_{{ $perfume->id }}" src="{{ $mainPreviewUrl }}" alt="{{ $perfume->name }}"
                                      style="width: 100%; height: 100%; object-fit: contain; padding: 6px; display: block;">
@@ -588,6 +628,22 @@
                                     <button type="submit" class="btn btn-outline btn-sm" style="width: 100%; font-size: 0.78rem;">💾 Save</button>
                                 </form>
 
+                                <div style="display: flex; gap: 6px; margin-top: 2px;">
+                                    <form action="{{ route('admin.custom-combos.perfumes.sync-products', $perfume) }}" method="POST" style="flex: 1; margin: 0;">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm" title="Create/update single perfume products in: {{ $syncLabelSizes ?: 'all active categories' }}"
+                                                style="width: 100%; font-size: 0.73rem; font-weight: 700; background: rgba(16,185,129,0.16); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.45); padding: 6px 8px;">
+                                            🚀 To Products {{ $syncLabelSizes ? '(' . $syncLabelSizes . ')' : '' }}
+                                        </button>
+                                    </form>
+                                    <a href="{{ route('admin.custom-combos.perfumes.download-images', $perfume) }}"
+                                       class="btn btn-outline btn-sm"
+                                       title="Download all images for {{ $perfume->name }} (ZIP)"
+                                       style="font-size: 0.73rem; padding: 6px 9px; border-color: rgba(59,130,246,0.45); color: #93c5fd; white-space: nowrap;">
+                                        📥 ZIP
+                                    </a>
+                                </div>
+
                                 <form action="{{ route('admin.custom-combos.perfumes.destroy', $perfume) }}" method="POST" onsubmit="return confirm('Delete this perfume option?');" style="margin-top: auto;">
                                     @csrf
                                     @method('DELETE')
@@ -597,6 +653,27 @@
                         </div>
                     @endforeach
                 </div>
+                <script>
+                    (function () {
+                        const input = document.getElementById('adminComboPerfumeFilter');
+                        const countEl = document.getElementById('adminComboPerfumeCount');
+                        const cards = Array.from(document.querySelectorAll('.admin-combo-perfume-card'));
+                        if (!input || cards.length === 0) return;
+                        input.addEventListener('input', function () {
+                            const q = (this.value || '').trim().toLowerCase();
+                            let visible = 0;
+                            cards.forEach(card => {
+                                const text = card.dataset.searchText || '';
+                                const match = !q || text.includes(q);
+                                card.style.display = match ? 'flex' : 'none';
+                                if (match) visible++;
+                            });
+                            if (countEl) {
+                                countEl.textContent = `Showing ${visible} of ${cards.length}`;
+                            }
+                        });
+                    })();
+                </script>
             @else
                 <div class="empty-state">
                     <div class="empty-icon">🧪</div>

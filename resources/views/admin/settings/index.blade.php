@@ -763,6 +763,60 @@
                     </div>
                 </div>
 
+                {{-- DIRECT BUY VIA WHATSAPP / MESSENGER BUTTONS ON PRODUCT & COMBO PAGES --}}
+                @php
+                    $buyWaEnabled = ($settings['buy_via_whatsapp_enabled'] ?? '1') === '1';
+                    $buyWaLabel = $settings['buy_via_whatsapp_label'] ?? 'Buy via WhatsApp';
+                    $buyWaMessage = $settings['buy_via_whatsapp_message'] ?? "Assalamu Alaikum! I want to order:\nProduct: {product_name}\nQty: {qty}\nTotal: ৳{total}\nLink: {product_url}";
+                    $buyMsgEnabled = ($settings['buy_via_messenger_enabled'] ?? '1') === '1';
+                    $buyMsgLabel = $settings['buy_via_messenger_label'] ?? 'Buy via Messenger';
+                @endphp
+                <div style="background: rgba(16, 185, 129, 0.05); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 12px; padding: 20px;">
+                    <div style="margin-bottom: 14px; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;">
+                        <h4 style="margin: 0; color: #6ee7b7;">🛍️ Product & Combo "Buy via WhatsApp / Messenger" Buttons</h4>
+                        <small style="color: var(--text-muted);">Show direct order buttons right below the Buy button on every product page and custom combo page. Uses your WhatsApp Number & Messenger Username above.</small>
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px;">
+                        <div style="background: rgba(37, 211, 102, 0.06); border: 1px solid rgba(37, 211, 102, 0.25); border-radius: 10px; padding: 14px;">
+                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+                                <strong style="color: #4ade80;">🟢 Buy via WhatsApp</strong>
+                                <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; cursor: pointer;">
+                                    <input type="hidden" name="buy_via_whatsapp_enabled" value="0">
+                                    <input type="checkbox" name="buy_via_whatsapp_enabled" value="1" {{ $buyWaEnabled ? 'checked' : '' }} style="width: 16px; height: 16px; accent-color: #25D366;">
+                                    Turn ON
+                                </label>
+                            </div>
+                            <div class="form-group" style="margin-bottom: 10px;">
+                                <label for="buy_via_whatsapp_label" style="display:block; margin-bottom: 5px; font-size: 0.82rem;">Button Text</label>
+                                <input type="text" name="buy_via_whatsapp_label" id="buy_via_whatsapp_label" class="form-control" value="{{ $buyWaLabel }}" placeholder="Buy via WhatsApp" style="width: 100%; padding: 9px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 0;">
+                                <label for="buy_via_whatsapp_message" style="display:block; margin-bottom: 5px; font-size: 0.82rem;">Order Message Template</label>
+                                <textarea name="buy_via_whatsapp_message" id="buy_via_whatsapp_message" rows="3" class="form-control" style="width: 100%; padding: 9px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px; font-size: 0.82rem;">{{ $buyWaMessage }}</textarea>
+                                <small style="color: var(--text-muted); display:block; margin-top: 4px;">Placeholders: <code>{product_name}</code>, <code>{price}</code>, <code>{qty}</code>, <code>{total}</code>, <code>{product_url}</code></small>
+                            </div>
+                        </div>
+
+                        <div style="background: rgba(0, 132, 255, 0.06); border: 1px solid rgba(0, 132, 255, 0.25); border-radius: 10px; padding: 14px;">
+                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+                                <strong style="color: #60a5fa;">🔵 Buy via Messenger</strong>
+                                <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; cursor: pointer;">
+                                    <input type="hidden" name="buy_via_messenger_enabled" value="0">
+                                    <input type="checkbox" name="buy_via_messenger_enabled" value="1" {{ $buyMsgEnabled ? 'checked' : '' }} style="width: 16px; height: 16px; accent-color: #0084FF;">
+                                    Turn ON
+                                </label>
+                            </div>
+                            <div class="form-group" style="margin-bottom: 10px;">
+                                <label for="buy_via_messenger_label" style="display:block; margin-bottom: 5px; font-size: 0.82rem;">Button Text</label>
+                                <input type="text" name="buy_via_messenger_label" id="buy_via_messenger_label" class="form-control" value="{{ $buyMsgLabel }}" placeholder="Buy via Messenger" style="width: 100%; padding: 9px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                            </div>
+                            <small style="color: var(--text-muted); display:block; line-height: 1.5;">
+                                Opens your Facebook Page Messenger (<code>m.me</code>) with the product order summary pre-filled &amp; auto-copied to clipboard for instant paste on mobile.
+                            </small>
+                        </div>
+                    </div>
+                </div>
+
                 <script>
                     function updateChatPreview() {
                         const box = document.getElementById('chatLivePreviewBox');

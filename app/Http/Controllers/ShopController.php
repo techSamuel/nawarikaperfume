@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Product;
 use App\Models\Category;
+use App\Services\ProductFilterMetadataService;
+use App\Services\ProductSimilarityService;
 use Illuminate\Http\Request;
 
 class ShopController extends Controller
@@ -18,38 +20,114 @@ class ShopController extends Controller
 
         $searchEventId = null;
         if ($request->filled('search')) {
-            $search = $request->search;
-            $searchEventId = 'srch_' . bin2hex(random_bytes(6));
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('description', 'like', "%{$search}%");
-            });
-            \App\Jobs\SendFacebookCapiEvent::send('Search', ['search_string' => $search], [], $searchEventId);
+            $search = trim((string) $request->search);
+            if ($search !== '') {
+                $searchEventId = 'srch_' . bin2hex(random_bytes(6));
+                $query->where(function ($q) use ($search) {
+                    $q->where('name', 'like', "%{$search}%")
+                        ->orWhere('name_bn', 'like', "%{$search}%")
+                        ->orWhere('description', 'like', "%{$search}%")
+                        ->orWhere('scent_notes', 'like', "%{$search}%")
+                        ->orWhere('fragrance_family', 'like', "%{$search}%")
+                        ->orWhere('occasion', 'like', "%{$search}%")
+                        ->orWhere('gender', 'like', "%{$search}%")
+                        ->orWhere('bottle_size', 'like', "%{$search}%")
+                        ->orWhereHas('category', fn($c) => $c->where('name', 'like', "%{$search}%"));
+                });
+                if (!$request->ajax() && !$request->boolean('live')) {
+                    \App\Jobs\SendFacebookCapiEvent::send('Search', ['search_string' => $search], [], $searchEventId);
+                }
+            }
         }
 
-        if ($request->filled('min_price')) {
-            $query->where('price', '>=', $request->min_price);
+        if ($request->filled('gender')) {
+            $gender = strtolower(trim((string) $request->gender));
+            if (in_array($gender, ['male', 'female', 'unisex'], true)) {
+                $query->where('gender', $gender);
+            }
         }
 
-        if ($request->filled('max_price')) {
-            $query->where('price', '<=', $request->max_price);
+        if ($request->filled('size')) {
+            $size = strtolower(trim((string) $request->size));
+            $query->where('bottle_size', $size);
+        }
+
+        if ($request->filled('family')) {
+            $families = is_array($request->family) ? $request->family : [$request->family];
+            $families = array_values(array_filter(array_map('trim', $families)));
+            if (!empty($families)) {
+                $query->where(function ($q) use ($families) {
+                    foreach ($families as $fam) {
+                        $q->orWhere('fragrance_family', 'like', "%{$fam}%");
+                    }
+                });
+            }
+        }
+
+        if ($request->filled('note')) {
+            $notes = is_array($request->note) ? $request->note : [$request->note];
+            $notes = array_values(array_filter(array_map('trim', $notes)));
+            if (!empty($notes)) {
+                $query->where(function ($q) use ($notes) {
+                    foreach ($notes as $note) {
+                        $q->orWhere('scent_notes', 'like', "%{$note}%")
+                          ->orWhere('description', 'like', "%{$note}%");
+                    }
+                });
+            }
+        }
+
+        if ($request->filled('occasion')) {
+            $occasions = is_array($request->occasion) ? $request->occasion : [$request->occasion];
+            $occasions = array_values(array_filter(array_map('trim', $occasions)));
+            if (!empty($occasions)) {
+                $query->where(function ($q) use ($occasions) {
+                    foreach ($occasions as $occ) {
+                        $q->orWhere('occasion', 'like', "%{$occ}%");
+                    }
+                });
+            }
+        }
+
+        if ($request->boolean('on_sale')) {
+            $query->whereNotNull('sale_price')->whereColumn('sale_price', '<', 'price');
+        }
+
+        if ($request->filled('min_price') && is_numeric($request->min_price)) {
+            $minPrice = (float) $request->min_price;
+            $query->whereRaw('COALESCE(sale_price, price) >= ?', [$minPrice]);
+        }
+
+        if ($request->filled('max_price') && is_numeric($request->max_price)) {
+            $maxPrice = (float) $request->max_price;
+            $query->whereRaw('COALESCE(sale_price, price) <= ?', [$maxPrice]);
         }
 
         $sort = $request->get('sort', 'latest');
         $query = match ($sort) {
-            'price_low' => $query->orderBy('price', 'asc'),
-            'price_high' => $query->orderBy('price', 'desc'),
+            'price_low' => $query->orderByRaw('COALESCE(sale_price, price) ASC'),
+            'price_high' => $query->orderByRaw('COALESCE(sale_price, price) DESC'),
+            'discount' => $query->orderByRaw('CASE WHEN sale_price IS NOT NULL AND price > 0 THEN (price - sale_price) / price ELSE 0 END DESC'),
+            'newest' => $query->orderBy('created_at', 'desc'),
             'name' => $query->orderBy('name', 'asc'),
             default => $query->orderBy('sort_order', 'asc')->orderBy('id', 'asc'),
         };
 
         $products = $query->paginate(12)->withQueryString();
-        $categories = Category::active()->withCount('products')->get();
+        $categories = Category::active()->withCount(['products' => fn($q) => $q->active()->inStock()])->get();
 
-        return view('shop', compact('products', 'categories', 'searchEventId'));
+        $filterOptions = [
+            'genders' => ProductFilterMetadataService::GENDERS,
+            'families' => ProductFilterMetadataService::FRAGRANCE_FAMILIES,
+            'notes' => ProductFilterMetadataService::POPULAR_NOTES,
+            'occasions' => ProductFilterMetadataService::OCCASIONS,
+            'sizes' => ProductFilterMetadataService::BOTTLE_SIZES,
+        ];
+
+        return view('shop', compact('products', 'categories', 'searchEventId', 'filterOptions'));
     }
 
-    public function show($slug)
+    public function show($slug, ProductSimilarityService $similarityService)
     {
         $product = Product::where('slug', $slug)->active()->with([
             'category',
@@ -58,10 +136,8 @@ class ShopController extends Controller
                 $q->where('is_approved', true)->latest();
             }
         ])->firstOrFail();
-        $relatedProducts = Product::active()->inStock()
-            ->where('category_id', $product->category_id)
-            ->where('id', '!=', $product->id)
-            ->take(4)->get();
+
+        $relatedProducts = $similarityService->getSimilarProducts($product, 8);
 
         $randomScreenshotOrder = \App\Models\Setting::get('screenshot_reviews_random_order', '0') === '1';
         $screenshotQuery = \App\Models\ReviewScreenshot::active();
@@ -109,12 +185,18 @@ class ShopController extends Controller
         if (!empty($q)) {
             $query->where(function ($sub) use ($q) {
                 $sub->where('name', 'like', "%{$q}%")
+                    ->orWhere('name_bn', 'like', "%{$q}%")
                     ->orWhere('description', 'like', "%{$q}%")
+                    ->orWhere('scent_notes', 'like', "%{$q}%")
+                    ->orWhere('fragrance_family', 'like', "%{$q}%")
+                    ->orWhere('occasion', 'like', "%{$q}%")
+                    ->orWhere('gender', 'like', "%{$q}%")
+                    ->orWhere('bottle_size', 'like', "%{$q}%")
                     ->orWhereHas('category', fn($c) => $c->where('name', 'like', "%{$q}%"));
             });
         }
 
-        $products = $query->orderBy('id', 'asc')->take(6)->get();
+        $products = $query->orderBy('sort_order', 'asc')->orderBy('id', 'asc')->take(10)->get();
 
         $results = $products->map(function ($product) {
             return [
@@ -127,6 +209,9 @@ class ShopController extends Controller
                 'discount_percent' => $product->isOnSale() ? $product->discount_percent : null,
                 'image_url' => $product->image ? asset('uploads/' . $product->image) : null,
                 'category_name' => $product->category ? $product->category->translated_name : 'General',
+                'gender_label' => $product->gender_label,
+                'ml_label' => $product->ml_label,
+                'scent_notes' => $product->scent_notes ? \Illuminate\Support\Str::limit($product->scent_notes, 60) : null,
                 'in_stock' => $product->isInStock(),
             ];
         });

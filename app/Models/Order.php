@@ -42,13 +42,57 @@ class Order extends Model
         };
     }
 
-    public function getCourierTrackingUrlAttribute(): ?string
+    /**
+     * Merchant dashboard URL for viewing/managing the parcel inside the courier portal (used in Admin Panel).
+     */
+    public function getCourierMerchantUrlAttribute(): ?string
     {
-        if ($this->courier_provider === 'steadfast' && !empty($this->courier_tracking_code)) {
-            return 'https://steadfast.com.bd/t/' . urlencode($this->courier_tracking_code);
+        if ($this->courier_provider === 'steadfast' && !empty($this->courier_consignment_id)) {
+            return 'https://steadfast.com.bd/user/consignment/' . rawurlencode(trim((string) $this->courier_consignment_id));
         }
         if ($this->courier_provider === 'pathao' && !empty($this->courier_consignment_id)) {
-            return 'https://merchant.pathao.com/tracking?consignment_id=' . urlencode($this->courier_consignment_id);
+            return 'https://merchant.pathao.com/tracking?consignment_id=' . rawurlencode(trim((string) $this->courier_consignment_id));
+        }
+        if ($this->courier_provider === 'redx' && !empty($this->courier_tracking_code)) {
+            return 'https://redx.com.bd/track-global-parcel/?trackingId=' . rawurlencode(trim((string) $this->courier_tracking_code));
+        }
+        return null;
+    }
+
+    /**
+     * Verified public customer tracking URL.
+     * Note: Steadfast v2 (/tl/{token}) only accepts 20-64 char public tracking tokens or full tracking_link URLs;
+     * short Packzy API tracking codes (e.g. 15BA4A649) return 404 on /t/ and /tl/, so return null for those
+     * instead of emitting a broken link.
+     */
+    public function getCourierTrackingUrlAttribute(): ?string
+    {
+        if ($this->courier_provider === 'steadfast') {
+            $resp = is_array($this->courier_response) ? $this->courier_response : [];
+            $explicitLink = $resp['tracking_link']
+                ?? $resp['tracking_url']
+                ?? ($resp['consignment']['tracking_link'] ?? null)
+                ?? ($resp['consignment']['tracking_url'] ?? null);
+            if (is_string($explicitLink) && preg_match('/^https?:\/\//i', trim($explicitLink))) {
+                return trim($explicitLink);
+            }
+
+            $code = trim((string) $this->courier_tracking_code);
+            if ($code !== '') {
+                if (preg_match('/^https?:\/\//i', $code)) {
+                    return $code;
+                }
+                if (preg_match('/^[A-Za-z0-9\-_]{20,64}$/', $code)) {
+                    return 'https://steadfast.com.bd/tl/' . rawurlencode($code);
+                }
+            }
+            return null;
+        }
+        if ($this->courier_provider === 'pathao' && !empty($this->courier_consignment_id)) {
+            return 'https://merchant.pathao.com/tracking?consignment_id=' . rawurlencode(trim((string) $this->courier_consignment_id));
+        }
+        if ($this->courier_provider === 'redx' && !empty($this->courier_tracking_code)) {
+            return 'https://redx.com.bd/track-global-parcel/?trackingId=' . rawurlencode(trim((string) $this->courier_tracking_code));
         }
         return null;
     }

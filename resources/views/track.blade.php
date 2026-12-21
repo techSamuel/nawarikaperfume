@@ -123,6 +123,20 @@ function handlePublicTrack(e) {
                             <span style="color: var(--accent-primary);">${order.total}</span>
                         </div>
                     </div>
+
+                    ${order.courier_provider ? `
+                    <div style="background: rgba(16, 185, 129, 0.06); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: var(--radius-md); padding: 14px 16px; margin-top: 14px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                            <div style="font-size: 0.86rem; font-weight: 700; color: var(--text-primary);">
+                                🚚 Courier: <span style="color: var(--accent-primary);">${order.courier_provider}</span>
+                                ${order.courier_status_label ? `<span style="margin-left: 8px; font-size: 0.76rem; padding: 2px 9px; border-radius: 999px; background: rgba(16,185,129,0.16); color: #10b981;">${order.courier_status_label}</span>` : ''}
+                            </div>
+                            ${order.courier_tracking_url ? `<a href="${order.courier_tracking_url}" target="_blank" rel="noopener" style="font-size: 0.8rem; font-weight: 700; color: var(--accent-primary); text-decoration: underline;">Track on ${order.courier_provider} ↗</a>` : ''}
+                        </div>
+                        ${order.courier_tracking_code ? `<div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 6px; font-family: monospace;">Tracking Code: ${order.courier_tracking_code}</div>` : ''}
+                        ${order.courier_latest_message ? `<div style="font-size: 0.84rem; color: var(--text-secondary); margin-top: 6px;">📍 ${order.courier_latest_message}</div>` : ''}
+                    </div>
+                    ` : ''}
                 </div>
                 `;
             });

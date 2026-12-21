@@ -394,4 +394,78 @@ class MetaPurchaseMaxEmqAndSteadfastSyncTest extends TestCase
             && ($req->data()['data'][0]['event_name'] ?? null) === 'Purchase'
             && ($req->data()['data'][0]['event_id'] ?? null) === 'ORD-SF-BULK');
     }
+
+    public function test_steadfast_tracking_and_merchant_urls_avoid_broken_short_t_links(): void
+    {
+        $this->configureSteadfast();
+        $admin = $this->createAdmin();
+
+        // Short API tracking code (Steadfast v2 rejects /t/{short} and /tl/{short} with 404)
+        $shortOrder = Order::create([
+            'order_number' => 'ORD-SF-URL1',
+            'name' => 'Short Code Buyer',
+            'phone' => '01744001122',
+            'address' => 'Dhaka',
+            'subtotal' => 499,
+            'shipping' => 70,
+            'total' => 569,
+            'status' => 'shipped',
+            'courier_provider' => 'steadfast',
+            'courier_consignment_id' => '991122',
+            'courier_tracking_code' => '15BA4A649',
+            'courier_status' => 'pending',
+            'courier_status_updated_at' => now(),
+        ]);
+
+        $this->assertNull($shortOrder->courier_tracking_url);
+        $this->assertSame('https://steadfast.com.bd/user/consignment/991122', $shortOrder->courier_merchant_url);
+
+        // Admin order views link Consignment ID to Steadfast Merchant Portal and never render broken /t/ link
+        $this->actingAs($admin)->get(route('admin.orders.index'))
+            ->assertOk()
+            ->assertSee('https://steadfast.com.bd/user/consignment/991122', false)
+            ->assertDontSee('steadfast.com.bd/t/15BA4A649', false);
+
+        $this->actingAs($admin)->get(route('admin.orders.show', $shortOrder))
+            ->assertOk()
+            ->assertSee('https://steadfast.com.bd/user/consignment/991122', false)
+            ->assertDontSee('steadfast.com.bd/t/15BA4A649', false);
+
+        // Long Steadfast v2 public token (20-64 chars) resolves to /tl/{token}
+        $tokenOrder = Order::create([
+            'order_number' => 'ORD-SF-URL2',
+            'name' => 'Token Buyer',
+            'phone' => '01744001133',
+            'address' => 'Dhaka',
+            'subtotal' => 499,
+            'shipping' => 70,
+            'total' => 569,
+            'status' => 'shipped',
+            'courier_provider' => 'steadfast',
+            'courier_consignment_id' => '991123',
+            'courier_tracking_code' => 'SFR261221STABCD123456BD',
+            'courier_status' => 'pending',
+            'courier_status_updated_at' => now(),
+        ]);
+        $this->assertSame('https://steadfast.com.bd/tl/SFR261221STABCD123456BD', $tokenOrder->courier_tracking_url);
+
+        // Explicit tracking_link in courier_response is used directly
+        $explicitOrder = Order::create([
+            'order_number' => 'ORD-SF-URL3',
+            'name' => 'Explicit Link Buyer',
+            'phone' => '01744001144',
+            'address' => 'Dhaka',
+            'subtotal' => 499,
+            'shipping' => 70,
+            'total' => 569,
+            'status' => 'shipped',
+            'courier_provider' => 'steadfast',
+            'courier_consignment_id' => '991124',
+            'courier_tracking_code' => '15BA4A650',
+            'courier_response' => ['tracking_link' => 'https://steadfast.com.bd/tl/customSignedToken1234567890'],
+            'courier_status' => 'pending',
+            'courier_status_updated_at' => now(),
+        ]);
+        $this->assertSame('https://steadfast.com.bd/tl/customSignedToken1234567890', $explicitOrder->courier_tracking_url);
+    }
 }

@@ -169,16 +169,26 @@
 
         @if($order->courier_consignment_id)
             <div class="order-info-row"><span>Provider</span><span class="badge badge-success">{{ ucfirst((string) $order->courier_provider) }}</span></div>
-            <div class="order-info-row"><span>Consignment ID</span><span style="font-family:monospace;">{{ $order->courier_consignment_id }}</span></div>
+            <div class="order-info-row">
+                <span>Consignment ID</span>
+                <span style="font-family:monospace;">
+                    @if($order->courier_merchant_url)
+                        <a href="{{ $order->courier_merchant_url }}" target="_blank" rel="noopener" style="color:#6ee7b7; text-decoration:underline;" title="Open in {{ ucfirst((string) $order->courier_provider) }} Merchant Portal">{{ $order->courier_consignment_id }} ↗</a>
+                    @else
+                        {{ $order->courier_consignment_id }}
+                    @endif
+                </span>
+            </div>
             @if($order->courier_tracking_code)
                 <div class="order-info-row">
                     <span>Tracking Code</span>
-                    <span style="font-family:monospace;">
+                    <span style="font-family:monospace; display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
                         @if($order->courier_tracking_url)
                             <a href="{{ $order->courier_tracking_url }}" target="_blank" rel="noopener" style="color:#6ee7b7; text-decoration:underline;">{{ $order->courier_tracking_code }} ↗</a>
                         @else
-                            {{ $order->courier_tracking_code }}
+                            <span>{{ $order->courier_tracking_code }}</span>
                         @endif
+                        <button type="button" onclick="navigator.clipboard.writeText('{{ $order->courier_tracking_code }}'); this.textContent='Copied'; setTimeout(()=>this.textContent='Copy', 1500);" class="btn btn-outline btn-sm" style="padding:1px 7px; font-size:0.68rem;">Copy</button>
                     </span>
                 </div>
             @endif

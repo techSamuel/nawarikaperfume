@@ -214,8 +214,8 @@
                                             {{ ucfirst((string) $order->courier_provider) }}
                                         </span>
                                         <span style="font-size:0.72rem; font-family:monospace; color:var(--text-secondary);">
-                                            @if($order->courier_tracking_url)
-                                                <a href="{{ $order->courier_tracking_url }}" target="_blank" rel="noopener" style="color:#6ee7b7;">{{ $order->courier_consignment_id }}</a>
+                                            @if($order->courier_merchant_url)
+                                                <a href="{{ $order->courier_merchant_url }}" target="_blank" rel="noopener" style="color:#6ee7b7; text-decoration:underline;" title="Open parcel in {{ ucfirst((string) $order->courier_provider) }} Merchant Portal">{{ $order->courier_consignment_id }} ↗</a>
                                             @else
                                                 {{ $order->courier_consignment_id }}
                                             @endif

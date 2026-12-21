@@ -84,6 +84,11 @@ class HomeController extends Controller
         }
 
         $formattedOrders = $orders->map(function ($order) {
+            $resp = is_array($order->courier_response) ? $order->courier_response : [];
+            $courierStatusLabel = $order->courier_provider === 'steadfast' && !empty($order->courier_status)
+                ? \App\Services\SteadfastService::formatStatusLabel($order->courier_status)
+                : $order->courier_status;
+
             return [
                 'order_number' => $order->order_number,
                 'status' => $order->status,
@@ -94,9 +99,13 @@ class HomeController extends Controller
                 'phone' => strlen($order->phone) > 6 ? substr($order->phone, 0, 4) . '***' . substr($order->phone, -3) : $order->phone,
                 'total' => '৳' . number_format($order->total, 2),
                 'payment_method' => 'Cash on Delivery',
-                'courier_provider' => $order->courier_provider,
+                'courier_provider' => $order->courier_provider ? ucfirst((string) $order->courier_provider) : null,
+                'courier_consignment_id' => $order->courier_consignment_id,
                 'courier_tracking_code' => $order->courier_tracking_code,
                 'courier_status' => $order->courier_status,
+                'courier_status_label' => $courierStatusLabel,
+                'courier_latest_message' => $resp['latest_tracking_message'] ?? null,
+                'courier_tracking_updates' => is_array($resp['tracking_updates'] ?? null) ? array_slice($resp['tracking_updates'], 0, 6) : [],
                 'courier_tracking_url' => $order->courier_tracking_url,
                 'items_count' => $order->items->count(),
                 'items' => $order->items->map(function ($item) {
@@ -109,7 +118,7 @@ class HomeController extends Controller
                 }),
                 'step' => match($order->status) {
                     'pending' => 1,
-                    'processing' => 2,
+                    'processing', 'confirm' => 2,
                     'shipped' => 3,
                     'delivered' => 4,
                     'cancelled' => 0,

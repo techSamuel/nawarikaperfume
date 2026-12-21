@@ -102,8 +102,7 @@
         <a href="{{ route('order.track.page', ['query' => $order->order_number]) }}" class="btn btn-outline">📦 Track Order</a>
         @if(strlen($confWaDigits) >= 10)
             <a href="https://wa.me/{{ $confWaDigits }}?text={{ rawurlencode('Assalamu Alaikum! I just placed order #' . $order->order_number . ' (' . $order->phone . ').') }}"
-               target="_blank" rel="noopener" class="btn"
-               style="background:rgba(37,211,102,0.15); border:1px solid rgba(37,211,102,0.45); color:#4ade80; font-weight:700;">
+               target="_blank" rel="noopener" class="btn btn-chat-wa">
                 💬 WhatsApp Support
             </a>
         @endif

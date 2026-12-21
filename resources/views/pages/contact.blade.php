@@ -36,7 +36,7 @@
             <form action="{{ route('contact.submit') }}" method="POST">
                 @csrf
 
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
+                <div class="responsive-two-col" style="margin-bottom: 20px;">
                     <div>
                         <label for="name"
                             style="display: block; margin-bottom: 8px; color: var(--text-primary); font-weight: 500;">Your
@@ -55,12 +55,12 @@
                     </div>
                 </div>
 
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
+                <div class="responsive-two-col" style="margin-bottom: 20px;">
                     <div>
                         <label for="phone"
                             style="display: block; margin-bottom: 8px; color: var(--text-primary); font-weight: 500;">Phone
                             Number</label>
-                        <input type="text" id="phone" name="phone" value="{{ old('phone') }}"
+                        <input type="tel" inputmode="tel" id="phone" name="phone" value="{{ old('phone') }}"
                             style="width: 100%; padding: 12px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); color: var(--text-primary);">
                         @error('phone') <span style="color: #ef4444; font-size: 0.85rem;">{{ $message }}</span> @enderror
                     </div>

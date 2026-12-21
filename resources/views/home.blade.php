@@ -145,49 +145,49 @@
 </div>
 
 {{-- INSTANT TRUST & QUICK-SHOP NAVIGATION STRIP (CRO) --}}
-<section style="background: var(--bg-secondary); border-bottom: 1px solid var(--border-color); padding: 18px 0;">
+<section class="home-trust-strip">
     <div class="container">
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 14px;">
-            <div style="display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:10px; background:var(--bg-card); border:1px solid var(--border-color);">
-                <span style="font-size:1.3rem;">💵</span>
-                <div>
-                    <div style="font-size:0.84rem; font-weight:800; color:var(--text-primary);">Cash on Delivery</div>
-                    <div style="font-size:0.73rem; color:var(--text-muted);">অগ্রিম ছাড়াই হাতে পেয়ে পেমেন্ট</div>
+        <div class="home-trust-grid">
+            <div class="home-trust-item">
+                <span style="font-size:1.25rem; flex-shrink:0;">💵</span>
+                <div style="min-width:0;">
+                    <div style="font-size:0.82rem; font-weight:800; color:var(--text-primary); line-height:1.2;">Cash on Delivery</div>
+                    <div style="font-size:0.71rem; color:var(--text-muted); margin-top:2px;">অগ্রিম ছাড়াই হাতে পেয়ে পেমেন্ট</div>
                 </div>
             </div>
-            <div style="display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:10px; background:var(--bg-card); border:1px solid var(--border-color);">
-                <span style="font-size:1.3rem;">✨</span>
-                <div>
-                    <div style="font-size:0.84rem; font-weight:800; color:var(--text-primary);">Long-Lasting Scents</div>
-                    <div style="font-size:0.73rem; color:var(--text-muted);">দীর্ঘস্থায়ী প্রিমিয়াম ইন্সপায়ার্ড অয়েল</div>
+            <div class="home-trust-item">
+                <span style="font-size:1.25rem; flex-shrink:0;">✨</span>
+                <div style="min-width:0;">
+                    <div style="font-size:0.82rem; font-weight:800; color:var(--text-primary); line-height:1.2;">Long-Lasting Scents</div>
+                    <div style="font-size:0.71rem; color:var(--text-muted); margin-top:2px;">দীর্ঘস্থায়ী প্রিমিয়াম ইন্সপায়ার্ড অয়েল</div>
                 </div>
             </div>
-            <div style="display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:10px; background:var(--bg-card); border:1px solid var(--border-color);">
-                <span style="font-size:1.3rem;">🚚</span>
-                <div>
-                    <div style="font-size:0.84rem; font-weight:800; color:var(--text-primary);">1–3 Days Home Delivery</div>
-                    <div style="font-size:0.73rem; color:var(--text-muted);">সারা বাংলাদেশে দ্রুত হোম ডেলিভারি</div>
+            <div class="home-trust-item">
+                <span style="font-size:1.25rem; flex-shrink:0;">🚚</span>
+                <div style="min-width:0;">
+                    <div style="font-size:0.82rem; font-weight:800; color:var(--text-primary); line-height:1.2;">1–3 Days Home Delivery</div>
+                    <div style="font-size:0.71rem; color:var(--text-muted); margin-top:2px;">সারা বাংলাদেশে দ্রুত হোম ডেলিভারি</div>
                 </div>
             </div>
-            <div style="display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:10px; background:var(--bg-card); border:1px solid var(--border-color);">
-                <span style="font-size:1.3rem;">🛡️</span>
-                <div>
-                    <div style="font-size:0.84rem; font-weight:800; color:var(--text-primary);">Check Before You Pay</div>
-                    <div style="font-size:0.73rem; color:var(--text-muted);">ডেলিভারি ম্যানের সামনে দেখে নিন</div>
+            <div class="home-trust-item">
+                <span style="font-size:1.25rem; flex-shrink:0;">🛡️</span>
+                <div style="min-width:0;">
+                    <div style="font-size:0.82rem; font-weight:800; color:var(--text-primary); line-height:1.2;">Check Before You Pay</div>
+                    <div style="font-size:0.71rem; color:var(--text-muted); margin-top:2px;">ডেলিভারি ম্যানের সামনে দেখে নিন</div>
                 </div>
             </div>
         </div>
 
-        <div style="display:flex; flex-wrap:wrap; gap:8px; justify-content:center; align-items:center;">
-            <a href="{{ route('shop', ['gender' => 'male']) }}" style="font-size:0.8rem; font-weight:700; padding:7px 14px; border-radius:999px; background:rgba(59,130,246,0.14); border:1px solid rgba(59,130,246,0.35); color:#93c5fd; text-decoration:none;">♂ Men's Perfumes</a>
-            <a href="{{ route('shop', ['gender' => 'female']) }}" style="font-size:0.8rem; font-weight:700; padding:7px 14px; border-radius:999px; background:rgba(236,72,153,0.14); border:1px solid rgba(236,72,153,0.35); color:#f9a8d4; text-decoration:none;">♀ Women's Perfumes</a>
-            <a href="{{ route('shop', ['gender' => 'unisex']) }}" style="font-size:0.8rem; font-weight:700; padding:7px 14px; border-radius:999px; background:rgba(168,85,247,0.14); border:1px solid rgba(168,85,247,0.35); color:#d8b4fe; text-decoration:none;">⚧ Unisex</a>
-            <a href="{{ route('shop', ['size' => '5ml']) }}" style="font-size:0.8rem; font-weight:700; padding:7px 14px; border-radius:999px; background:var(--bg-card); border:1px solid var(--border-color); color:var(--text-primary); text-decoration:none;">🧴 5ml (৳149)</a>
-            <a href="{{ route('shop', ['size' => '6ml']) }}" style="font-size:0.8rem; font-weight:700; padding:7px 14px; border-radius:999px; background:var(--bg-card); border:1px solid var(--border-color); color:var(--text-primary); text-decoration:none;">🧴 6ml (৳199)</a>
-            <a href="{{ route('shop', ['size' => '15ml']) }}" style="font-size:0.8rem; font-weight:700; padding:7px 14px; border-radius:999px; background:var(--bg-card); border:1px solid var(--border-color); color:var(--text-primary); text-decoration:none;">🧴 15ml (৳349)</a>
-            <a href="{{ route('shop', ['size' => '30ml']) }}" style="font-size:0.8rem; font-weight:700; padding:7px 14px; border-radius:999px; background:var(--bg-card); border:1px solid var(--border-color); color:var(--text-primary); text-decoration:none;">🧴 30ml (৳499)</a>
+        <div class="home-quick-pills">
+            <a href="{{ route('shop', ['gender' => 'male']) }}" class="pill-badge pill-male">♂ Men's Perfumes</a>
+            <a href="{{ route('shop', ['gender' => 'female']) }}" class="pill-badge pill-female">♀ Women's Perfumes</a>
+            <a href="{{ route('shop', ['gender' => 'unisex']) }}" class="pill-badge pill-unisex">⚧ Unisex</a>
+            <a href="{{ route('shop', ['size' => '5ml']) }}" class="pill-badge pill-neutral">🧴 5ml (৳149)</a>
+            <a href="{{ route('shop', ['size' => '6ml']) }}" class="pill-badge pill-neutral">🧴 6ml (৳199)</a>
+            <a href="{{ route('shop', ['size' => '15ml']) }}" class="pill-badge pill-neutral">🧴 15ml (৳349)</a>
+            <a href="{{ route('shop', ['size' => '30ml']) }}" class="pill-badge pill-neutral">🧴 30ml (৳499)</a>
             @if(($settings['custom_combo_enabled'] ?? '1') === '1')
-                <a href="{{ route('custom-combo.index') }}" style="font-size:0.8rem; font-weight:800; padding:7px 14px; border-radius:999px; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.45); color:#34d399; text-decoration:none;">🧪 Custom Combo</a>
+                <a href="{{ route('custom-combo.index') }}" class="pill-badge pill-combo">🧪 Custom Combo</a>
             @endif
         </div>
     </div>
@@ -221,42 +221,42 @@
                             <span class="product-card-badge badge-out">Sold Out</span>
                         @endif
                     </a>
-                    <div class="product-card-body" style="padding: 20px; display: flex; flex-direction: column; flex: 1;">
+                    <div class="product-card-body product-card-body-pad">
                         @if($product->gender_label || $product->ml_label)
-                            <div style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:8px;">
+                            <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:6px;">
                                 @if($product->gender_label)
-                                    <span style="font-size:0.68rem; font-weight:700; padding:2px 8px; border-radius:999px; background:rgba(59,130,246,0.12); border:1px solid rgba(59,130,246,0.3); color:#93c5fd;">
+                                    <span class="pill-badge {{ $product->gender === 'male' ? 'pill-male' : ($product->gender === 'female' ? 'pill-female' : 'pill-unisex') }}" style="font-size:0.66rem; padding:2px 7px;">
                                         {{ $product->gender === 'male' ? '♂' : ($product->gender === 'female' ? '♀' : '⚧') }} {{ $product->gender_label }}
                                     </span>
                                 @endif
                                 @if($product->ml_label)
-                                    <span style="font-size:0.68rem; font-weight:700; padding:2px 8px; border-radius:999px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#6ee7b7;">
+                                    <span class="pill-badge pill-size" style="font-size:0.66rem; padding:2px 7px;">
                                         🧴 {{ $product->ml_label }}
                                     </span>
                                 @endif
                             </div>
                         @endif
-                        <h3 class="product-card-title" style="margin-bottom: 6px; font-size: 1.05rem; font-weight: 600; letter-spacing: -0.2px;">
+                        <h3 class="product-card-title" style="margin-bottom: 6px; font-size: 1.02rem; font-weight: 600; letter-spacing: -0.2px;">
                             <a href="{{ route('product.show', $product->slug) }}">{{ $product->translated_name }}</a>
                         </h3>
                         @if($product->scent_notes)
-                            <p style="font-size:0.76rem; color:var(--text-muted); margin:0 0 12px; display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden;" title="{{ $product->scent_notes }}">🌿 {{ $product->scent_notes }}</p>
+                            <p style="font-size:0.74rem; color:var(--text-muted); margin:0 0 10px; display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden;" title="{{ $product->scent_notes }}">🌿 {{ $product->scent_notes }}</p>
                         @endif
-                        <div class="product-card-price" style="margin-bottom: 16px; display: flex; gap: 8px; align-items: center;">
-                            <span class="price-current" style="font-weight: 800; font-size: 1.15rem; color: var(--accent-primary);">৳{{ number_format($product->display_price, 2) }}</span>
+                        <div class="product-card-price" style="margin-bottom: 14px; display: flex; gap: 6px; align-items: center;">
+                            <span class="price-current" style="font-weight: 800; font-size: 1.1rem; color: var(--accent-primary);">৳{{ number_format($product->display_price, 2) }}</span>
                             @if($product->isOnSale())
-                                <span class="price-original" style="text-decoration: line-through; color: var(--text-muted); font-size: 0.9rem;">৳{{ number_format($product->price, 2) }}</span>
+                                <span class="price-original" style="text-decoration: line-through; color: var(--text-muted); font-size: 0.84rem;">৳{{ number_format($product->price, 2) }}</span>
                             @endif
                         </div>
-                        <div class="product-card-actions" style="margin-top: auto; display: flex; gap: 8px;">
-                            <form action="{{ route('cart.add', $product->id) }}" method="POST" style="flex: 1;">
+                        <div class="product-card-actions" style="margin-top: auto; display: flex; gap: 6px;">
+                            <form action="{{ route('cart.add', $product->id) }}" method="POST" style="flex: 1; min-width: 0;">
                                 @csrf
                                 <input type="hidden" name="quantity" value="1">
-                                <button type="submit" class="btn btn-primary btn-block" style="border-radius: 0; padding: 14px;" {{ !$product->isInStock() ? 'disabled' : '' }}>
+                                <button type="submit" class="btn btn-primary btn-block product-card-cta-btn" {{ !$product->isInStock() ? 'disabled' : '' }}>
                                     {{ $product->isInStock() ? __('messages.buy') : __('messages.out_of_stock') }}
                                 </button>
                             </form>
-                            <button type="button" onclick="toggleWishlist({{ $product->id }}, this)" class="btn btn-outline" style="padding: 14px 16px; border-radius: 0; display: flex; align-items: center; justify-content: center;" title="Wishlist">
+                            <button type="button" onclick="toggleWishlist({{ $product->id }}, this)" class="btn btn-outline product-card-wish-btn" title="Wishlist" aria-label="Add to Wishlist">
                                 <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
                             </button>
                         </div>
@@ -339,42 +339,42 @@
                         @endif
                         <span class="product-card-badge badge-new">New</span>
                     </a>
-                    <div class="product-card-body" style="padding: 20px; display: flex; flex-direction: column; flex: 1;">
+                    <div class="product-card-body product-card-body-pad">
                         @if($product->gender_label || $product->ml_label)
-                            <div style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:8px;">
+                            <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:6px;">
                                 @if($product->gender_label)
-                                    <span style="font-size:0.68rem; font-weight:700; padding:2px 8px; border-radius:999px; background:rgba(59,130,246,0.12); border:1px solid rgba(59,130,246,0.3); color:#93c5fd;">
+                                    <span class="pill-badge {{ $product->gender === 'male' ? 'pill-male' : ($product->gender === 'female' ? 'pill-female' : 'pill-unisex') }}" style="font-size:0.66rem; padding:2px 7px;">
                                         {{ $product->gender === 'male' ? '♂' : ($product->gender === 'female' ? '♀' : '⚧') }} {{ $product->gender_label }}
                                     </span>
                                 @endif
                                 @if($product->ml_label)
-                                    <span style="font-size:0.68rem; font-weight:700; padding:2px 8px; border-radius:999px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#6ee7b7;">
+                                    <span class="pill-badge pill-size" style="font-size:0.66rem; padding:2px 7px;">
                                         🧴 {{ $product->ml_label }}
                                     </span>
                                 @endif
                             </div>
                         @endif
-                        <h3 class="product-card-title" style="margin-bottom: 6px; font-size: 1.05rem; font-weight: 600; letter-spacing: -0.2px;">
+                        <h3 class="product-card-title" style="margin-bottom: 6px; font-size: 1.02rem; font-weight: 600; letter-spacing: -0.2px;">
                             <a href="{{ route('product.show', $product->slug) }}">{{ $product->translated_name }}</a>
                         </h3>
                         @if($product->scent_notes)
-                            <p style="font-size:0.76rem; color:var(--text-muted); margin:0 0 12px; display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden;" title="{{ $product->scent_notes }}">🌿 {{ $product->scent_notes }}</p>
+                            <p style="font-size:0.74rem; color:var(--text-muted); margin:0 0 10px; display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden;" title="{{ $product->scent_notes }}">🌿 {{ $product->scent_notes }}</p>
                         @endif
-                        <div class="product-card-price" style="margin-bottom: 16px; display: flex; gap: 8px; align-items: center;">
-                            <span class="price-current" style="font-weight: 800; font-size: 1.15rem; color: var(--accent-primary);">৳{{ number_format($product->display_price, 2) }}</span>
+                        <div class="product-card-price" style="margin-bottom: 14px; display: flex; gap: 6px; align-items: center;">
+                            <span class="price-current" style="font-weight: 800; font-size: 1.1rem; color: var(--accent-primary);">৳{{ number_format($product->display_price, 2) }}</span>
                             @if($product->isOnSale())
-                                <span class="price-original" style="text-decoration: line-through; color: var(--text-muted); font-size: 0.9rem;">৳{{ number_format($product->price, 2) }}</span>
+                                <span class="price-original" style="text-decoration: line-through; color: var(--text-muted); font-size: 0.84rem;">৳{{ number_format($product->price, 2) }}</span>
                             @endif
                         </div>
-                        <div class="product-card-actions" style="margin-top: auto; display: flex; gap: 8px;">
-                            <form action="{{ route('cart.add', $product->id) }}" method="POST" style="flex: 1;">
+                        <div class="product-card-actions" style="margin-top: auto; display: flex; gap: 6px;">
+                            <form action="{{ route('cart.add', $product->id) }}" method="POST" style="flex: 1; min-width: 0;">
                                 @csrf
                                 <input type="hidden" name="quantity" value="1">
-                                <button type="submit" class="btn btn-primary btn-block" style="border-radius: 0; padding: 14px;" {{ !$product->isInStock() ? 'disabled' : '' }}>
+                                <button type="submit" class="btn btn-primary btn-block product-card-cta-btn" {{ !$product->isInStock() ? 'disabled' : '' }}>
                                     {{ $product->isInStock() ? __('messages.buy') : __('messages.out_of_stock') }}
                                 </button>
                             </form>
-                            <button type="button" onclick="toggleWishlist({{ $product->id }}, this)" class="btn btn-outline" style="padding: 14px 16px; border-radius: 0; display: flex; align-items: center; justify-content: center;" title="Wishlist">
+                            <button type="button" onclick="toggleWishlist({{ $product->id }}, this)" class="btn btn-outline product-card-wish-btn" title="Wishlist" aria-label="Add to Wishlist">
                                 <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
                             </button>
                         </div>

@@ -441,7 +441,7 @@
     <div class="sidebar-overlay" id="sidebarOverlay"></div>
 
     {{-- ALERTS --}}
-    <div style="position:fixed; top:80px; right:20px; z-index:9999; width:360px;">
+    <div class="site-alerts-container">
         @if(session('success'))
             <div class="alert alert-success">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
@@ -530,10 +530,10 @@
                     <h4 style="font-size: 1.15rem; font-weight: 600; color: var(--text-primary); margin-bottom: 6px;">Subscribe to Our Newsletter</h4>
                     <p style="font-size: 0.875rem; color: var(--text-secondary); margin: 0;">Get exclusive updates, new product arrivals, and discount deals directly to your inbox.</p>
                 </div>
-                <form id="footerSubscribeForm" onsubmit="handleNewsletterSubscribe(event)" style="display: flex; gap: 10px; flex: 1; max-width: 460px; width: 100%;">
+                <form id="footerSubscribeForm" onsubmit="handleNewsletterSubscribe(event)" style="display: flex; flex-wrap: wrap; gap: 10px; flex: 1; max-width: 460px; width: 100%;">
                     @csrf
-                    <input type="email" id="subscribeEmailInput" name="email" required placeholder="Enter your email address..." style="flex: 1; padding: 10px 14px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-card); color: var(--text-primary); font-size: 0.9rem;">
-                    <button type="submit" id="subscribeSubmitBtn" class="btn btn-primary" style="padding: 10px 20px; font-weight: 600; white-space: nowrap; border-radius: var(--radius-sm);">Subscribe</button>
+                    <input type="email" id="subscribeEmailInput" name="email" required placeholder="Enter your email address..." style="flex: 1; min-width: 180px; padding: 11px 14px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-card); color: var(--text-primary); font-size: 0.92rem;">
+                    <button type="submit" id="subscribeSubmitBtn" class="btn btn-primary" style="padding: 11px 20px; font-weight: 600; white-space: nowrap; border-radius: var(--radius-sm);">Subscribe</button>
                 </form>
             </div>
 
@@ -638,25 +638,31 @@
         <button type="button" onclick="openCheckoutSidebar()" class="btn-bottom-order">Order Now</button>
     </div>
 
+    <script>
+        document.body.classList.add('has-bottom-cart-bar');
+    </script>
     <style>
         body {
-            padding-bottom: 70px; /* Make room for bottom bar */
+            padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px)); /* Make room for bottom bar */
         }
         .bottom-cart-bar {
             position: fixed;
             bottom: 0;
             left: 0;
             right: 0;
-            background: var(--bg-card);
+            background: var(--bg-primary);
             border-top: 1px solid var(--border-color);
-            box-shadow: 0 -4px 12px rgba(0,0,0,0.1);
+            box-shadow: 0 -6px 20px rgba(0,0,0,0.18);
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 12px 24px;
-            z-index: 9999;
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
+            gap: 12px;
+            padding: 10px 20px calc(10px + env(safe-area-inset-bottom, 0px));
+            z-index: 9995;
+        }
+        @media (max-width: 480px) {
+            .bottom-cart-bar { padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)); }
+            .btn-bottom-order { padding: 11px 20px !important; font-size: 0.9rem !important; }
         }
         .bottom-cart-left {
             display: flex;
@@ -1106,11 +1112,11 @@
     </script>
 
     {{-- FULL PAGE SEARCH OVERLAY --}}
-    <div id="globalSearchOverlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 10000; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 15vh; opacity: 0; transition: opacity 0.3s ease;">
-        <button type="button" onclick="closeGlobalSearch()" style="position: absolute; top: 30px; right: 40px; background: none; border: none; color: white; font-size: 3rem; cursor: pointer; line-height: 1; z-index: 10001;">&times;</button>
+    <div id="globalSearchOverlay" class="global-search-overlay">
+        <button type="button" onclick="closeGlobalSearch()" class="global-search-close" aria-label="Close search">&times;</button>
         
-        <div style="width: 90%; max-width: 840px; position: relative;">
-            <form action="{{ route('shop') }}" method="GET" id="globalSearchForm" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 10px 14px; box-shadow: 0 12px 40px rgba(0,0,0,0.3);">
+        <div class="global-search-box">
+            <form action="{{ route('shop') }}" method="GET" id="globalSearchForm" class="global-search-form">
                 
                 @php
                     $allCategories = $navCategories ?? collect();
@@ -1128,21 +1134,21 @@
                     <span style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; font-size: 0.75rem; color: var(--text-muted);">▼</span>
                 </div>
 
-                <div style="flex: 1; min-width: 220px; position: relative; display: flex; align-items: center;">
-                    <span style="position: absolute; left: 14px; color: var(--text-muted); font-size: 1.1rem;">🔍</span>
-                    <input type="text" name="search" id="homeSearchInput" placeholder="Search products, brands, or categories..." 
+                <div style="flex: 1; min-width: 180px; position: relative; display: flex; align-items: center;">
+                    <span style="position: absolute; left: 12px; color: var(--text-muted); font-size: 1.05rem;">🔍</span>
+                    <input type="text" name="search" id="homeSearchInput" placeholder="Search perfumes, notes, categories..." 
                            autocomplete="off" 
-                           style="width: 100%; padding: 14px 40px 14px 44px; background: transparent; border: none; color: var(--text-primary); font-size: 1.1rem; outline: none;">
-                    <button type="button" id="clearSearchBtn" onclick="clearHomeSearch()" style="display: none; position: absolute; right: 12px; background: none; border: none; color: var(--text-muted); font-size: 1.1rem; cursor: pointer; padding: 4px;">✕</button>
+                           style="width: 100%; padding: 12px 38px 12px 40px; background: transparent; border: none; color: var(--text-primary); font-size: 1rem; outline: none;">
+                    <button type="button" id="clearSearchBtn" onclick="clearHomeSearch()" style="display: none; position: absolute; right: 10px; background: none; border: none; color: var(--text-muted); font-size: 1.1rem; cursor: pointer; padding: 4px;">✕</button>
                 </div>
 
-                <button type="submit" class="btn btn-primary" style="padding: 14px 28px; border-radius: var(--radius-md); font-weight: 700; flex-shrink: 0; display: flex; align-items: center; gap: 8px;">
+                <button type="submit" class="btn btn-primary" style="padding: 12px 24px; border-radius: var(--radius-md); font-weight: 700; flex-shrink: 0; display: flex; align-items: center; justify-content: center; gap: 8px;">
                     <span>Search</span>
                 </button>
             </form>
 
             {{-- LIVE SEARCH DROPDOWN RESULTS --}}
-            <div id="liveSearchResults" style="display: none; position: absolute; top: calc(100% + 8px); left: 0; right: 0; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-lg); box-shadow: 0 20px 50px rgba(0,0,0,0.3); max-height: 440px; overflow-y: auto; z-index: 100; padding: 12px;"></div>
+            <div id="liveSearchResults" class="global-search-results"></div>
             
             @if($quickProducts->count() > 0)
             <div style="margin: 16px auto 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 0.9rem; color: #fff;">
@@ -1341,7 +1347,7 @@
             if (!container) {
                 container = document.createElement('div');
                 container.id = 'toast-container';
-                container.style.cssText = 'position: fixed; bottom: 85px; right: 24px; z-index: 100000; display: flex; flex-direction: column; gap: 10px; pointer-events: none;';
+                container.style.cssText = 'position: fixed; bottom: 85px; right: 16px; left: 16px; max-width: 360px; margin-left: auto; z-index: 100000; display: flex; flex-direction: column; gap: 10px; pointer-events: none;';
                 document.body.appendChild(container);
             }
             const toast = document.createElement('div');

@@ -17,11 +17,11 @@
         </div>
 
         <div class="track-search-box" style="max-width: 640px; margin: 0 auto;">
-            <form id="publicTrackForm" onsubmit="handlePublicTrack(event)" style="display: flex; gap: 12px; position: relative;">
-                <input type="text" id="trackInput" placeholder="Enter Phone Number (e.g. 017...) or Order # (e.g. ORD-1234)" 
+            <form id="publicTrackForm" onsubmit="handlePublicTrack(event)" class="track-search-form">
+                <input type="text" id="trackInput" value="{{ request('query') }}" placeholder="Enter Phone Number (e.g. 017...) or Order # (e.g. ORD-1234)" 
                        required 
-                       style="flex: 1; padding: 16px 20px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); color: var(--text-primary); font-size: 1rem; outline: none; transition: border-color 0.2s ease;">
-                <button type="submit" id="trackBtn" class="btn btn-primary" style="padding: 16px 32px; font-weight: 700; border-radius: var(--radius-md); flex-shrink: 0;">
+                       style="flex: 1; padding: 15px 18px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); color: var(--text-primary); font-size: 1rem; outline: none; transition: border-color 0.2s ease;">
+                <button type="submit" id="trackBtn" class="btn btn-primary" style="padding: 15px 28px; font-weight: 700; border-radius: var(--radius-md); flex-shrink: 0;">
                     <span>Track Order</span>
                 </button>
             </form>
@@ -138,5 +138,13 @@ function handlePublicTrack(e) {
             btn.innerHTML = 'Track Order';
         });
 }
+
+document.addEventListener('DOMContentLoaded', function () {
+    const input = document.getElementById('trackInput');
+    const form = document.getElementById('publicTrackForm');
+    if (input && form && input.value.trim() !== '') {
+        handlePublicTrack({ preventDefault: function () {} });
+    }
+});
 </script>
 @endpush

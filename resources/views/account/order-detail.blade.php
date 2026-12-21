@@ -3,13 +3,13 @@
 
 @section('content')
 <div class="container account-page">
-    <div style="display:flex; align-items:center; gap:16px; margin-bottom:32px;">
+    <div style="display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:24px;">
         <a href="{{ route('account.orders') }}" class="btn btn-outline btn-sm">← Back to Orders</a>
-        <h1 style="margin:0;">Order {{ $order->order_number }}</h1>
+        <h1 style="margin:0; font-size:clamp(1.35rem, 4vw, 2rem);">Order {{ $order->order_number }}</h1>
         <span class="badge {{ $order->status_badge }}">{{ ucfirst($order->status) }}</span>
     </div>
 
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:24px; margin-bottom:24px;">
+    <div class="responsive-two-col" style="margin-bottom:24px;">
         <div class="form-card">
             <h2>Order Info</h2>
             <div class="product-meta" style="margin:0;">
@@ -39,7 +39,7 @@
 
     <div class="form-card">
         <h2>Items</h2>
-        <div class="table-wrapper" style="border:none;">
+        <div class="table-wrapper table-responsive-scroll" style="border:none;">
             <table>
                 <thead>
                     <tr><th>Product</th><th>Price</th><th>Quantity</th><th>Total</th></tr>

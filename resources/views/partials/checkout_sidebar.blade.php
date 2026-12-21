@@ -1,5 +1,7 @@
 <div class="sidebar-checkout-header">
-    <h2>Quick Checkout <span style="font-size: 0.85rem; color: var(--accent-primary); background: var(--bg-primary); border: 1px solid var(--border-color); padding: 2px 10px; border-radius: var(--radius-full); font-weight: 700; margin-left: 8px; vertical-align: middle;">({{ array_sum(array_column($cartItems, 'quantity')) }} {{ Str::plural('item', array_sum(array_column($cartItems, 'quantity'))) }})</span></h2>
+    <h2>Quick Checkout <span
+            style="font-size: 0.85rem; color: var(--accent-primary); background: var(--bg-primary); border: 1px solid var(--border-color); padding: 2px 10px; border-radius: var(--radius-full); font-weight: 700; margin-left: 8px; vertical-align: middle;">({{ array_sum(array_column($cartItems, 'quantity')) }}
+            {{ Str::plural('item', array_sum(array_column($cartItems, 'quantity'))) }})</span></h2>
     <button type="button" class="close-sidebar-btn" onclick="closeCheckoutSidebar()">&times;</button>
 </div>
 
@@ -11,151 +13,193 @@
             <button type="button" class="btn btn-outline" onclick="closeCheckoutSidebar()">Continue Shopping</button>
         </div>
     @else
-        <form action="{{ route('checkout.store') }}" method="POST" id="quickCheckoutForm" style="height: 100%; width: 100%;" onsubmit="const b=this.querySelector('button[type=submit]'); if(b){b.disabled=true; b.textContent='Placing Order...';}">
+        <form action="{{ route('checkout.store') }}" method="POST" id="quickCheckoutForm" style="height: 100%; width: 100%;"
+            onsubmit="const b=this.querySelector('button[type=submit]'); if(b){b.disabled=true; b.textContent='Placing Order...';}">
             @csrf
 
             <div style="height: 100%; overflow-y: auto; padding-bottom: 110px; -webkit-overflow-scrolling: touch;">
 
-            {{-- FREE DELIVERY PROGRESS BAR --}}
-            @if(!empty($freeDeliveryThreshold) && $freeDeliveryThreshold > 0)
-                @php
-                    $remainingForFree = max(0, (float) $freeDeliveryThreshold - (float) $subtotal);
-                    $freePct = min(100, round(((float) $subtotal / (float) $freeDeliveryThreshold) * 100));
-                @endphp
-                <div style="margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.3);">
-                    <div style="font-size: 0.78rem; font-weight: 700; color: {{ $remainingForFree <= 0 ? '#34d399' : '#e2e8f0' }}; margin-bottom: 6px;">
-                        @if($remainingForFree <= 0)
-                            🎉 Congrats! You unlocked <strong>FREE Delivery</strong>!
-                        @else
-                            🚚 Add <strong>৳{{ number_format($remainingForFree, 0) }}</strong> more to unlock <strong>FREE Delivery</strong>!
-                        @endif
-                    </div>
-                    <div style="height: 6px; border-radius: 999px; background: rgba(255,255,255,0.1); overflow: hidden;">
-                        <div style="width: {{ $freePct }}%; height: 100%; background: linear-gradient(90deg, #10b981, #34d399); transition: width 0.25s ease;"></div>
-                    </div>
-                </div>
-            @endif
-
-            {{-- CART ITEMS SUMMARY --}}
-            <div class="sidebar-cart-items">
-                @foreach($cartItems as $item)
-                    <div class="sidebar-cart-item">
-                        <div class="sidebar-cart-item-img">
-                            @if(!empty($item['image_url']))
-                                <img src="{{ $item['image_url'] }}" alt="">
+                {{-- FREE DELIVERY PROGRESS BAR --}}
+                @if(!empty($freeDeliveryThreshold) && $freeDeliveryThreshold > 0)
+                    @php
+                        $remainingForFree = max(0, (float) $freeDeliveryThreshold - (float) $subtotal);
+                        $freePct = min(100, round(((float) $subtotal / (float) $freeDeliveryThreshold) * 100));
+                    @endphp
+                    <div class="cro-free-delivery-box">
+                        <div class="cro-free-delivery-text {{ $remainingForFree <= 0 ? 'is-unlocked' : '' }}">
+                            @if($remainingForFree <= 0)
+                                🎉 Congrats! You unlocked <strong>FREE Delivery</strong>!
                             @else
-                                🛍️
+                                🚚 Add <strong>৳{{ number_format($remainingForFree, 0) }}</strong> more to unlock <strong>FREE Delivery</strong>!
                             @endif
                         </div>
-                        <div class="sidebar-cart-item-info">
-                            <div class="sidebar-cart-item-title">{{ $item['name'] }}</div>
-                            @if(!empty($item['subtitle']))
-                                <div style="font-size: 0.72rem; color: var(--text-secondary); margin-top: 2px; line-height: 1.35;">{{ $item['subtitle'] }}</div>
-                            @endif
-                            <div class="sidebar-cart-item-controls" style="display: flex; align-items: center; gap: 8px; margin-top: 6px;">
-                                <div style="display: flex; align-items: center; border: 1px solid var(--border-color); border-radius: 4px; overflow: hidden; background: var(--bg-card);">
-                                    <button type="button" onclick="updateCartItem('{{ $item['key'] }}', {{ $item['quantity'] - 1 }})" style="padding: 2px 10px; background: none; border: none; cursor: pointer; font-weight: bold; color: var(--text-primary);">-</button>
-                                    <span style="padding: 2px 8px; font-size: 0.85rem; font-weight: 600; min-width: 20px; text-align: center;">{{ $item['quantity'] }}</span>
-                                    <button type="button" onclick="updateCartItem('{{ $item['key'] }}', {{ $item['quantity'] + 1 }})" style="padding: 2px 10px; background: none; border: none; cursor: pointer; font-weight: bold; color: var(--text-primary);">+</button>
-                                </div>
-                                <button type="button" onclick="removeCartItem('{{ $item['key'] }}')" style="color: #ef4444; background: none; border: none; cursor: pointer; padding: 4px; display: flex; align-items: center;" title="Remove Item">
-                                    <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                                </button>
-                            </div>
+                        <div class="cro-free-delivery-track">
+                            <div class="cro-free-delivery-fill" style="width: {{ $freePct }}%;"></div>
                         </div>
-                        <div class="sidebar-cart-item-price">
-                            ৳{{ number_format($item['total'], 2) }}
-                        </div>
-                    </div>
-                @endforeach
-            </div>
-
-            <div class="sidebar-cart-totals">
-                <div class="sidebar-cart-row">
-                    <span>Subtotal</span>
-                    <span>৳{{ number_format($subtotal, 2) }}</span>
-                </div>
-                <div class="sidebar-cart-row">
-                    <span>Shipping</span>
-                    <span style="{{ $shipping == 0 ? 'color:#34d399; font-weight:700;' : '' }}">{{ $shipping == 0 ? 'FREE' : '৳' . number_format($shipping, 2) }}</span>
-                </div>
-                <div class="sidebar-cart-row total">
-                    <span>Total (Cash on Delivery)</span>
-                    <span>৳{{ number_format($total, 2) }}</span>
-                </div>
-            </div>
-
-            {{-- ONE-CLICK MINI UPSELL STRIP --}}
-            @if(isset($upsellProducts) && $upsellProducts->count() > 0)
-                <div style="margin: 12px 0; padding: 10px 12px; border-radius: 8px; background: rgba(168, 85, 247, 0.06); border: 1px solid rgba(168, 85, 247, 0.25);">
-                    <div style="font-size: 0.74rem; font-weight: 800; color: #c4b5fd; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 8px;">
-                        ✨ Add a Pocket Scent &amp; Save on Delivery
-                    </div>
-                    <div style="display: flex; flex-direction: column; gap: 8px;">
-                        @foreach($upsellProducts as $up)
-                            <div style="display: flex; align-items: center; gap: 10px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 6px 8px;">
-                                <div style="width: 36px; height: 36px; border-radius: 6px; overflow: hidden; background: var(--bg-secondary); flex-shrink: 0; display: flex; align-items: center; justify-content: center;">
-                                    @if($up->image)
-                                        <img src="{{ asset('uploads/' . $up->image) }}" alt="{{ $up->name }}" style="width: 100%; height: 100%; object-fit: cover;">
-                                    @else
-                                        🧴
-                                    @endif
-                                </div>
-                                <div style="flex: 1; min-width: 0;">
-                                    <div style="font-size: 0.78rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ $up->translated_name }}</div>
-                                    <div style="font-size: 0.72rem; color: var(--accent-primary); font-weight: 700;">৳{{ number_format($up->display_price, 0) }}</div>
-                                </div>
-                                <button type="button" onclick="quickUpsellAdd({{ $up->id }}, this)"
-                                        style="padding: 5px 10px; border-radius: 6px; border: 1px solid rgba(16,185,129,0.5); background: rgba(16,185,129,0.14); color: #6ee7b7; font-size: 0.74rem; font-weight: 700; cursor: pointer; white-space: nowrap;">
-                                    + Add
-                                </button>
-                            </div>
-                        @endforeach
-                    </div>
-                </div>
-            @endif
-
-            {{-- ZERO-RISK COD TRUST BADGE --}}
-            <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin: 12px 0; border-radius: 8px; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.28); font-size: 0.78rem; color: #d1fae5;">
-                <span style="font-size: 1.2rem;">💵</span>
-                <div>
-                    <strong>Cash on Delivery (Pay ৳0 Now)</strong><br>
-                    <span style="color: var(--text-secondary); font-size: 0.72rem;">হাতে পেয়ে প্রোডাক্ট দেখে টাকা পরিশোধ করুন • ১–৩ দিনে হোম ডেলিভারি</span>
-                </div>
-            </div>
-
-            {{-- SHIPPING FORM --}}
-            <div class="sidebar-shipping-form">
-                <h3 style="margin-bottom: 14px; font-size: 1.05rem; border-bottom: 1px solid var(--border-color); padding-bottom: 8px;">Delivery Details / ডেলিভারি তথ্য</h3>
-
-                @if(isset($settings['checkout_warning_text']) && !empty($settings['checkout_warning_text']))
-                    <div class="alert alert-warning" style="margin-bottom: 14px; font-size: 0.8rem; padding: 10px;">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
-                        <div>{{ $settings['checkout_warning_text'] }}</div>
                     </div>
                 @endif
 
-                <div class="form-group">
-                    <label for="sidebar_name">Full Name / আপনার নাম *</label>
-                    <input type="text" id="sidebar_name" name="name" class="form-control" value="{{ auth()->user()?->name }}" placeholder="আপনার সম্পূর্ণ নাম লিখুন" autocomplete="name" required>
+                {{-- CART ITEMS SUMMARY --}}
+                <div class="sidebar-cart-items">
+                    @foreach($cartItems as $item)
+                        <div class="sidebar-cart-item">
+                            <div class="sidebar-cart-item-img">
+                                @if(!empty($item['image_url']))
+                                    <img src="{{ $item['image_url'] }}" alt="">
+                                @else
+                                    🛍️
+                                @endif
+                            </div>
+                            <div class="sidebar-cart-item-info">
+                                <div class="sidebar-cart-item-title">{{ $item['name'] }}</div>
+                                @if(!empty($item['subtitle']))
+                                    <div
+                                        style="font-size: 0.72rem; color: var(--text-secondary); margin-top: 2px; line-height: 1.35;">
+                                        {{ $item['subtitle'] }}</div>
+                                @endif
+                                <div class="sidebar-cart-item-controls"
+                                    style="display: flex; align-items: center; gap: 8px; margin-top: 6px;">
+                                    <div
+                                        style="display: flex; align-items: center; border: 1px solid var(--border-color); border-radius: 4px; overflow: hidden; background: var(--bg-card);">
+                                        <button type="button"
+                                            onclick="updateCartItem('{{ $item['key'] }}', {{ $item['quantity'] - 1 }})"
+                                            style="padding: 2px 10px; background: none; border: none; cursor: pointer; font-weight: bold; color: var(--text-primary);">-</button>
+                                        <span
+                                            style="padding: 2px 8px; font-size: 0.85rem; font-weight: 600; min-width: 20px; text-align: center;">{{ $item['quantity'] }}</span>
+                                        <button type="button"
+                                            onclick="updateCartItem('{{ $item['key'] }}', {{ $item['quantity'] + 1 }})"
+                                            style="padding: 2px 10px; background: none; border: none; cursor: pointer; font-weight: bold; color: var(--text-primary);">+</button>
+                                    </div>
+                                    <button type="button" onclick="removeCartItem('{{ $item['key'] }}')"
+                                        style="color: #ef4444; background: none; border: none; cursor: pointer; padding: 4px; display: flex; align-items: center;"
+                                        title="Remove Item">
+                                        <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2"
+                                            fill="none">
+                                            <polyline points="3 6 5 6 21 6"></polyline>
+                                            <path
+                                                d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2">
+                                            </path>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="sidebar-cart-item-price">
+                                ৳{{ number_format($item['total'], 2) }}
+                            </div>
+                        </div>
+                    @endforeach
                 </div>
-                <div class="form-group">
-                    <label for="sidebar_phone">Phone Number / মোবাইল নম্বর *</label>
-                    <input type="tel" inputmode="tel" id="sidebar_phone" name="phone" class="form-control" value="{{ auth()->user()?->phone }}" placeholder="01XXXXXXXXX" autocomplete="tel" required>
+
+                <div class="sidebar-cart-totals">
+                    <div class="sidebar-cart-row">
+                        <span>Subtotal</span>
+                        <span>৳{{ number_format($subtotal, 2) }}</span>
+                    </div>
+                    <div class="sidebar-cart-row">
+                        <span>Shipping</span>
+                        <span
+                            style="{{ $shipping == 0 ? 'color:#34d399; font-weight:700;' : '' }}">{{ $shipping == 0 ? 'FREE' : '৳' . number_format($shipping, 2) }}</span>
+                    </div>
+                    <div class="sidebar-cart-row total">
+                        <span>Total (Cash on Delivery)</span>
+                        <span>৳{{ number_format($total, 2) }}</span>
+                    </div>
                 </div>
-                <div class="form-group">
-                    <label for="sidebar_address">Full Address / সম্পূর্ণ ঠিকানা *</label>
-                    <textarea id="sidebar_address" name="address" class="form-control" rows="2" placeholder="বাসা/ফ্ল্যাট, রোড, এলাকা, থানা, জেলা..." autocomplete="street-address" required>{{ auth()->user()?->address }}</textarea>
+
+                {{-- ONE-CLICK MINI UPSELL STRIP --}}
+                @if(isset($upsellProducts) && $upsellProducts->count() > 0)
+                    <div class="cro-upsell-box">
+                        <div class="cro-upsell-title">
+                            ✨ Add a Pocket Scent &amp; Save on Delivery
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 8px;">
+                            @foreach($upsellProducts as $up)
+                                <div
+                                    style="display: flex; align-items: center; gap: 10px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 6px 8px;">
+                                    <div
+                                        style="width: 36px; height: 36px; border-radius: 6px; overflow: hidden; background: var(--bg-secondary); flex-shrink: 0; display: flex; align-items: center; justify-content: center;">
+                                        @if($up->image)
+                                            <img src="{{ asset('uploads/' . $up->image) }}" alt="{{ $up->name }}"
+                                                style="width: 100%; height: 100%; object-fit: cover;">
+                                        @else
+                                            🧴
+                                        @endif
+                                    </div>
+                                    <div style="flex: 1; min-width: 0;">
+                                        <div
+                                            style="font-size: 0.78rem; font-weight: 700; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                            {{ $up->translated_name }}</div>
+                                        <div style="font-size: 0.72rem; color: var(--accent-primary); font-weight: 700;">
+                                            ৳{{ number_format($up->display_price, 0) }}</div>
+                                    </div>
+                                    <button type="button" onclick="quickUpsellAdd({{ $up->id }}, this)" class="cro-upsell-btn">
+                                        + Add
+                                    </button>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+
+                {{-- ZERO-RISK COD TRUST BADGE --}}
+                <div class="cro-cod-banner">
+                    <span style="font-size: 1.2rem; flex-shrink: 0;">💵</span>
+                    <div>
+                        <strong>Cash on Delivery (Pay ৳0 Now)</strong><br>
+                        <span style="color: var(--text-secondary); font-size: 0.72rem;">হাতে পেয়ে প্রোডাক্ট দেখে টাকা পরিশোধ
+                            করুন • ১–৩ দিনে হোম ডেলিভারি</span>
+                    </div>
                 </div>
-                <div class="form-group">
-                    <label for="sidebar_notes">Order Notes (Optional)</label>
-                    <textarea id="sidebar_notes" name="notes" class="form-control" rows="2" placeholder="যেকোনো নির্দেশনা (ঐচ্ছিক)..."></textarea>
+
+                {{-- SHIPPING FORM --}}
+                <div class="sidebar-shipping-form">
+                    <h3
+                        style="margin-bottom: 14px; font-size: 1.05rem; border-bottom: 1px solid var(--border-color); padding-bottom: 8px;">
+                        Delivery Details / ডেলিভারি তথ্য</h3>
+
+                    @if(isset($settings['checkout_warning_text']) && !empty($settings['checkout_warning_text']))
+                        <div class="alert alert-warning" style="margin-bottom: 14px; font-size: 0.8rem; padding: 10px;">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                style="flex-shrink:0;">
+                                <path
+                                    d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z">
+                                </path>
+                                <line x1="12" y1="9" x2="12" y2="13"></line>
+                                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                            </svg>
+                            <div>{{ $settings['checkout_warning_text'] }}</div>
+                        </div>
+                    @endif
+
+                    <div class="form-group">
+                        <label for="sidebar_name">Full Name / আপনার নাম *</label>
+                        <input type="text" id="sidebar_name" name="name" class="form-control"
+                            value="{{ auth()->user()?->name }}" placeholder="আপনার সম্পূর্ণ নাম লিখুন" autocomplete="name"
+                            required>
+                    </div>
+                    <div class="form-group">
+                        <label for="sidebar_phone">Phone Number / মোবাইল নম্বর *</label>
+                        <input type="tel" inputmode="tel" id="sidebar_phone" name="phone" class="form-control"
+                            value="{{ auth()->user()?->phone }}" placeholder="01XXXXXXXXX" autocomplete="tel" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="sidebar_address">Full Address / সম্পূর্ণ ঠিকানা *</label>
+                        <textarea id="sidebar_address" name="address" class="form-control" rows="2"
+                            placeholder="বাসা/ফ্ল্যাট, রোড, এলাকা, থানা, জেলা..." autocomplete="street-address"
+                            required>{{ auth()->user()?->address }}</textarea>
+                    </div>
+                    <div class="form-group">
+                        <label for="sidebar_notes">Order Notes (Optional)</label>
+                        <textarea id="sidebar_notes" name="notes" class="form-control" rows="2"
+                            placeholder="যেকোনো নির্দেশনা (ঐচ্ছিক)..."></textarea>
+                    </div>
                 </div>
-            </div>
             </div>
 
-            <div class="sidebar-checkout-footer" style="position: absolute; bottom: 0; left: 0; right: 0; background: var(--bg-secondary); z-index: 10; box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.25);">
-                <button type="submit" class="btn btn-primary btn-block btn-lg" style="border-radius: 0; margin: 0; padding: 17px; box-shadow: none; font-weight: 800;">
+            <div class="sidebar-checkout-footer"
+                style="position: absolute; bottom: 0; left: 0; right: 0; background: var(--bg-secondary); z-index: 10; box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.25);">
+                <button type="submit" class="btn btn-primary btn-block btn-lg"
+                    style="border-radius: 0; margin: 0; padding: 17px; box-shadow: none; font-weight: 800;">
                     ✅ Confirm Order (COD) — ৳{{ number_format($total, 2) }}
                 </button>
             </div>
@@ -171,11 +215,8 @@
             'item_price' => (float) $item['price'],
         ], $cartItems));
     @endphp
-    <div id="sidebar-capi-meta"
-         data-event-id="{{ $eventId }}"
-         data-total="{{ (float) $total }}"
-         data-content-ids='{!! json_encode(array_values(array_map(fn($item) => (string) $item["capi_id"], $cartItems))) !!}'
-         data-contents='{!! json_encode($sidebarContents) !!}'
-         data-num-items="{{ (int) array_sum(array_column($cartItems, 'quantity')) }}"
-         style="display:none;"></div>
+    <div id="sidebar-capi-meta" data-event-id="{{ $eventId }}" data-total="{{ (float) $total }}"
+        data-content-ids='{!! json_encode(array_values(array_map(fn($item) => (string) $item["capi_id"], $cartItems))) !!}'
+        data-contents='{!! json_encode($sidebarContents) !!}'
+        data-num-items="{{ (int) array_sum(array_column($cartItems, 'quantity')) }}" style="display:none;"></div>
 @endif

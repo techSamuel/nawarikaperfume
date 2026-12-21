@@ -6,7 +6,7 @@
     <h1>My Orders</h1>
 
     @if($orders->count() > 0)
-        <div class="table-wrapper">
+        <div class="table-wrapper table-responsive-scroll">
             <table>
                 <thead>
                     <tr>

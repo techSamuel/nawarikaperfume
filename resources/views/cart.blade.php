@@ -69,16 +69,16 @@
                         $cartRemaining = max(0, $freeDeliveryThreshold - $subtotal);
                         $cartProgress = min(100, round(($subtotal / $freeDeliveryThreshold) * 100));
                     @endphp
-                    <div style="margin: 12px 0; padding: 10px 12px; border-radius: 8px; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.3);">
-                        <div style="font-size: 0.8rem; font-weight: 700; color: {{ $cartRemaining <= 0 ? '#34d399' : 'var(--text-primary)' }}; margin-bottom: 6px;">
+                    <div class="cro-free-delivery-box" style="margin: 12px 0;">
+                        <div class="cro-free-delivery-text {{ $cartRemaining <= 0 ? 'is-unlocked' : '' }}">
                             @if($cartRemaining <= 0)
                                 🎉 FREE Delivery Unlocked!
                             @else
                                 🚚 Add <strong>৳{{ number_format($cartRemaining, 0) }}</strong> more for <strong>FREE Delivery</strong>!
                             @endif
                         </div>
-                        <div style="height: 6px; border-radius: 999px; background: rgba(255,255,255,0.1); overflow: hidden;">
-                            <div style="width: {{ $cartProgress }}%; height: 100%; background: linear-gradient(90deg, #10b981, #34d399);"></div>
+                        <div class="cro-free-delivery-track">
+                            <div class="cro-free-delivery-fill" style="width: {{ $cartProgress }}%;"></div>
                         </div>
                     </div>
                 @endif

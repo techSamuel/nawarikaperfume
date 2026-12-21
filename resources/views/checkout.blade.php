@@ -13,8 +13,8 @@
             <div>
                 <div class="form-card">
                     <h2>Delivery Details / ডেলিভারি তথ্য</h2>
-                    <div style="display:flex; align-items:center; gap:10px; padding:10px 14px; margin-bottom:18px; border-radius:8px; background:rgba(16, 185, 129, 0.08); border:1px solid rgba(16, 185, 129, 0.28); font-size:0.82rem; color:#d1fae5;">
-                        <span style="font-size:1.25rem;">💵</span>
+                    <div class="cro-cod-banner" style="margin-top: 0; margin-bottom: 18px; font-size: 0.82rem;">
+                        <span style="font-size:1.25rem; flex-shrink:0;">💵</span>
                         <div>
                             <strong>Cash on Delivery (Pay ৳0 Now)</strong><br>
                             <span style="color:var(--text-secondary); font-size:0.76rem;">অগ্রিম পেমেন্ট লাগবে না • পণ্য হাতে পেয়ে চেক করে টাকা পরিশোধ করুন</span>
@@ -59,16 +59,16 @@
                             $chkRemaining = max(0, $freeDeliveryThreshold - $subtotal);
                             $chkProgress = min(100, round(($subtotal / $freeDeliveryThreshold) * 100));
                         @endphp
-                        <div style="margin-bottom: 14px; padding: 10px 12px; border-radius: 8px; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.3);">
-                            <div style="font-size: 0.79rem; font-weight: 700; color: {{ $chkRemaining <= 0 ? '#34d399' : 'var(--text-primary)' }}; margin-bottom: 6px;">
+                        <div class="cro-free-delivery-box" style="margin-bottom: 14px;">
+                            <div class="cro-free-delivery-text {{ $chkRemaining <= 0 ? 'is-unlocked' : '' }}">
                                 @if($chkRemaining <= 0)
                                     🎉 FREE Delivery Unlocked!
                                 @else
                                     🚚 Add <strong>৳{{ number_format($chkRemaining, 0) }}</strong> more to unlock <strong>FREE Delivery</strong>!
                                 @endif
                             </div>
-                            <div style="height: 6px; border-radius: 999px; background: rgba(255,255,255,0.1); overflow: hidden;">
-                                <div style="width: {{ $chkProgress }}%; height: 100%; background: linear-gradient(90deg, #10b981, #34d399);"></div>
+                            <div class="cro-free-delivery-track">
+                                <div class="cro-free-delivery-fill" style="width: {{ $chkProgress }}%;"></div>
                             </div>
                         </div>
                     @endif

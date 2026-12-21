@@ -166,7 +166,7 @@
 
 .admin-header {
     height: 64px;
-    background: rgba(10, 10, 15, 0.8);
+    background: rgba(10, 10, 15, 0.85);
     backdrop-filter: blur(20px);
     border-bottom: 1px solid var(--border-color);
     display: flex;
@@ -176,6 +176,75 @@
     position: sticky;
     top: 0;
     z-index: 50;
+}
+
+.admin-bd-clock {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.admin-theme-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all var(--transition-fast);
+}
+
+.admin-theme-btn:hover {
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
+}
+
+/* Light Mode Support for Admin Panel */
+[data-theme="light"] .admin-header {
+    background: rgba(255, 255, 255, 0.92);
+}
+
+[data-theme="light"] .admin-sidebar {
+    background: #f8fafc;
+    box-shadow: 1px 0 12px rgba(15, 23, 42, 0.05);
+}
+
+[data-theme="light"] .admin-card,
+[data-theme="light"] .stat-card {
+    background: #ffffff;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+}
+
+[data-theme="light"] .admin-content input.form-control,
+[data-theme="light"] .admin-content select.form-control,
+[data-theme="light"] .admin-content textarea.form-control {
+    color: var(--text-primary) !important;
+    background: #f8fafc !important;
+    border-color: rgba(15, 23, 42, 0.16) !important;
+}
+
+[data-theme="light"] .admin-content select option {
+    background: #ffffff;
+    color: #09090b;
+}
+
+@media (max-width: 640px) {
+    .admin-bd-clock { display: none; }
+    .admin-theme-btn { padding: 6px 9px; font-size: 0.74rem; }
 }
 
 .admin-header h1 {

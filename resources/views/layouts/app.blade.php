@@ -1,5 +1,8 @@
+@php
+    $tc = $themeConfig ?? \App\Support\ThemeHelper::fromSettings($settings ?? []);
+@endphp
 <!DOCTYPE html>
-<html lang="{{ app()->getLocale() }}" data-theme="{{ $settings['theme_mode'] ?? 'dark' }}">
+<html lang="{{ app()->getLocale() }}" data-theme="{{ $tc['resolved_site'] }}" data-theme-mode="{{ $tc['mode'] }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -100,11 +103,28 @@
     @stack('styles')
     
     <script>
-        // Check local storage for theme preference, fallback to server setting
-        const storedTheme = localStorage.getItem('luxe_theme');
-        if (storedTheme) {
-            document.documentElement.setAttribute('data-theme', storedTheme);
-        }
+        // Resolve storefront theme immediately (zero flash): user choice -> server default, with BD Time (GMT+6) Auto mode
+        (function() {
+            const LIGHT_START = {{ (int) $tc['light_start'] }};
+            const DARK_START = {{ (int) $tc['dark_start'] }};
+            const SERVER_SITE_MODE = @json($tc['mode']);
+            window.__resolveBdTheme = function(mode) {
+                if (mode === 'light' || mode === 'dark') return mode;
+                const bdHour = new Date(Date.now() + 6 * 3600 * 1000).getUTCHours();
+                if (LIGHT_START === DARK_START) return 'light';
+                if (LIGHT_START < DARK_START) {
+                    return (bdHour >= LIGHT_START && bdHour < DARK_START) ? 'light' : 'dark';
+                }
+                return (bdHour >= LIGHT_START || bdHour < DARK_START) ? 'light' : 'dark';
+            };
+            let pref = null;
+            try {
+                pref = localStorage.getItem('luxe_theme_mode') || localStorage.getItem('luxe_theme');
+            } catch (e) {}
+            const activeMode = (pref === 'auto' || pref === 'light' || pref === 'dark') ? pref : SERVER_SITE_MODE;
+            document.documentElement.setAttribute('data-theme-mode', activeMode);
+            document.documentElement.setAttribute('data-theme', window.__resolveBdTheme(activeMode));
+        })();
     </script>
     <script>
         try {
@@ -393,10 +413,16 @@
             </ul>
 
             <div class="navbar-actions">
-                <button id="themeToggle" class="btn btn-sm btn-outline" style="padding: 6px 10px; border-radius: 50%;" aria-label="Toggle Theme">
-                    <span class="light-icon" style="display:none;">🌙</span>
-                    <span class="dark-icon">☀️</span>
+                <button id="themeToggle" type="button" class="btn btn-sm btn-outline" style="padding: 6px 10px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px; font-size: 0.78rem; font-weight: 700; white-space: nowrap;" aria-label="Toggle Theme (Auto BD Time / Light / Dark)" title="Theme Mode">
+                    <span id="themeToggleIcon">🌗</span>
+                    <span id="themeToggleLabel" class="theme-toggle-text">Auto</span>
                 </button>
+                <style>
+                    @media (max-width: 480px) {
+                        #themeToggle .theme-toggle-text { display: none; }
+                        #themeToggle { padding: 6px 8px !important; }
+                    }
+                </style>
                     <a href="javascript:void(0)" onclick="openGlobalSearch()" class="nav-icon-link" title="Search">
                         <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="2" fill="none"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                     </a>
@@ -586,34 +612,62 @@
             }
         });
 
-        // Theme Toggle
-        const themeToggle = document.getElementById('themeToggle');
-        const lightIcon = document.querySelector('.light-icon');
-        const darkIcon = document.querySelector('.dark-icon');
-        
-        function updateThemeIcon(theme) {
-            if (theme === 'light') {
-                lightIcon.style.display = 'inline';
-                darkIcon.style.display = 'none';
-            } else {
-                lightIcon.style.display = 'none';
-                darkIcon.style.display = 'inline';
+        // Theme Toggle (3-mode: Auto BD Time GMT+6 -> Light -> Dark -> Auto)
+        (function() {
+            const themeToggle = document.getElementById('themeToggle');
+            const iconEl = document.getElementById('themeToggleIcon');
+            const labelEl = document.getElementById('themeToggleLabel');
+            const ORDER = ['auto', 'light', 'dark'];
+
+            function applySiteTheme(mode) {
+                const resolved = window.__resolveBdTheme ? window.__resolveBdTheme(mode) : (mode === 'light' ? 'light' : 'dark');
+                document.documentElement.setAttribute('data-theme-mode', mode);
+                document.documentElement.setAttribute('data-theme', resolved);
+                if (iconEl && labelEl) {
+                    if (mode === 'auto') {
+                        iconEl.textContent = resolved === 'light' ? '🌤️' : '🌗';
+                        labelEl.textContent = 'Auto';
+                    } else if (mode === 'light') {
+                        iconEl.textContent = '☀️';
+                        labelEl.textContent = 'Light';
+                    } else {
+                        iconEl.textContent = '🌙';
+                        labelEl.textContent = 'Dark';
+                    }
+                }
+                if (themeToggle) {
+                    themeToggle.title = mode === 'auto'
+                        ? `Auto Theme (BD Time GMT+6 — currently ${resolved}). Click to switch.`
+                        : `${mode.charAt(0).toUpperCase() + mode.slice(1)} Mode — click to switch.`;
+                }
+                window.dispatchEvent(new Event('scroll'));
             }
-            // Trigger scroll event to update navbar bg if needed
-            window.dispatchEvent(new Event('scroll'));
-        }
 
-        // Initialize icon
-        updateThemeIcon(document.documentElement.getAttribute('data-theme'));
+            applySiteTheme(document.documentElement.getAttribute('data-theme-mode') || 'dark');
 
-        themeToggle?.addEventListener('click', () => {
-            const currentTheme = document.documentElement.getAttribute('data-theme');
-            const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-            
-            document.documentElement.setAttribute('data-theme', newTheme);
-            localStorage.setItem('luxe_theme', newTheme);
-            updateThemeIcon(newTheme);
-        });
+            themeToggle?.addEventListener('click', () => {
+                const curr = document.documentElement.getAttribute('data-theme-mode') || 'dark';
+                const next = ORDER[(ORDER.indexOf(curr) + 1) % ORDER.length];
+                try {
+                    localStorage.setItem('luxe_theme_mode', next);
+                    localStorage.removeItem('luxe_theme');
+                } catch (e) {}
+                applySiteTheme(next);
+                if (typeof showToast === 'function') {
+                    const msg = next === 'auto'
+                        ? 'Theme: Auto (BD Time GMT+6)'
+                        : (next === 'light' ? 'Theme: Light Mode' : 'Theme: Dark Mode');
+                    showToast(msg, 'info');
+                }
+            });
+
+            // Re-evaluate BD time every 60s when in Auto mode so open pages switch seamlessly at dawn/dusk
+            setInterval(() => {
+                if (document.documentElement.getAttribute('data-theme-mode') === 'auto') {
+                    applySiteTheme('auto');
+                }
+            }, 60000);
+        })();
     </script>
     {{-- STICKY BOTTOM CART BAR --}}
     @php

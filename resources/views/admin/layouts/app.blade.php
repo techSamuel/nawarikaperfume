@@ -1,5 +1,8 @@
+@php
+    $tc = $themeConfig ?? \App\Support\ThemeHelper::fromSettings($settings ?? []);
+@endphp
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="{{ $tc['resolved_admin'] }}" data-theme-mode="{{ $tc['admin_mode'] }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -9,6 +12,27 @@
     @endif
     <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ file_exists(public_path('css/app.css')) ? filemtime(public_path('css/app.css')) : time() }}">
     <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v={{ file_exists(public_path('css/admin.css')) ? filemtime(public_path('css/admin.css')) : time() }}">
+    <script>
+        (function() {
+            const LIGHT_START = {{ (int) $tc['light_start'] }};
+            const DARK_START = {{ (int) $tc['dark_start'] }};
+            const SERVER_ADMIN_MODE = @json($tc['admin_mode']);
+            window.__resolveBdTheme = function(mode) {
+                if (mode === 'light' || mode === 'dark') return mode;
+                const bdHour = new Date(Date.now() + 6 * 3600 * 1000).getUTCHours();
+                if (LIGHT_START === DARK_START) return 'light';
+                if (LIGHT_START < DARK_START) {
+                    return (bdHour >= LIGHT_START && bdHour < DARK_START) ? 'light' : 'dark';
+                }
+                return (bdHour >= LIGHT_START || bdHour < DARK_START) ? 'light' : 'dark';
+            };
+            let pref = null;
+            try { pref = localStorage.getItem('luxe_admin_theme_mode'); } catch (e) {}
+            const activeMode = (pref === 'auto' || pref === 'light' || pref === 'dark') ? pref : SERVER_ADMIN_MODE;
+            document.documentElement.setAttribute('data-theme-mode', activeMode);
+            document.documentElement.setAttribute('data-theme', window.__resolveBdTheme(activeMode));
+        })();
+    </script>
 </head>
 <body>
     <div class="admin-wrapper">
@@ -18,9 +42,11 @@
                 <div class="sidebar-brand">
                     @if(isset($settings['site_logo_dark']) || isset($settings['site_logo_light']))
                         @php 
-                            $adminLogo = isset($settings['site_logo_dark']) && $settings['site_logo_dark'] ? $settings['site_logo_dark'] : $settings['site_logo_light'];
+                            $adminDarkLogo = isset($settings['site_logo_dark']) && $settings['site_logo_dark'] ? $settings['site_logo_dark'] : $settings['site_logo_light'];
+                            $adminLightLogo = isset($settings['site_logo_light']) && $settings['site_logo_light'] ? $settings['site_logo_light'] : $settings['site_logo_dark'];
                         @endphp
-                        <img src="{{ asset('uploads/' . $adminLogo) }}" alt="{{ $settings['site_name'] ?? 'LUXE' }}" style="height: 32px;">
+                        <img src="{{ asset('uploads/' . $adminDarkLogo) }}" class="logo-dark" alt="{{ $settings['site_name'] ?? 'LUXE' }}" style="height: 32px;">
+                        <img src="{{ asset('uploads/' . $adminLightLogo) }}" class="logo-light" alt="{{ $settings['site_name'] ?? 'LUXE' }}" style="height: 32px;">
                     @else
                         {{ $settings['site_name'] ?? 'LUXE' }}
                     @endif
@@ -152,6 +178,13 @@
                     <h1>@yield('page_title', 'Dashboard')</h1>
                 </div>
                 <div class="admin-header-actions">
+                    <span class="admin-bd-clock" id="adminBdClock" title="Bangladesh Standard Time (GMT+6)">
+                        🇧🇩 {{ now('Asia/Dhaka')->format('h:i A') }} BD
+                    </span>
+                    <button type="button" id="adminThemeToggle" class="admin-theme-btn" title="Switch Admin Theme (Auto BD Time / Light / Dark)">
+                        <span id="adminThemeIcon">🌗</span>
+                        <span id="adminThemeLabel">Auto</span>
+                    </button>
                     @yield('header_actions')
                 </div>
             </header>
@@ -174,6 +207,69 @@
         document.getElementById('sidebarToggle')?.addEventListener('click', function() {
             document.getElementById('adminSidebar').classList.toggle('active');
         });
+
+        // Admin Panel BD-Time Auto / Light / Dark Theme Toggle + Live BD Clock (GMT+6)
+        (function() {
+            const btn = document.getElementById('adminThemeToggle');
+            const iconEl = document.getElementById('adminThemeIcon');
+            const labelEl = document.getElementById('adminThemeLabel');
+            const clockEl = document.getElementById('adminBdClock');
+            const ORDER = ['auto', 'light', 'dark'];
+
+            function formatBdTime() {
+                const bd = new Date(Date.now() + 6 * 3600 * 1000);
+                let h = bd.getUTCHours();
+                const m = String(bd.getUTCMinutes()).padStart(2, '0');
+                const ampm = h >= 12 ? 'PM' : 'AM';
+                h = h % 12 || 12;
+                return `${h}:${m} ${ampm}`;
+            }
+
+            function syncAdminClock() {
+                if (clockEl) clockEl.textContent = `🇧🇩 ${formatBdTime()} BD`;
+            }
+
+            function applyAdminTheme(mode) {
+                const resolved = window.__resolveBdTheme ? window.__resolveBdTheme(mode) : (mode === 'light' ? 'light' : 'dark');
+                document.documentElement.setAttribute('data-theme-mode', mode);
+                document.documentElement.setAttribute('data-theme', resolved);
+                if (iconEl && labelEl) {
+                    if (mode === 'auto') {
+                        iconEl.textContent = resolved === 'light' ? '🌤️' : '🌗';
+                        labelEl.textContent = 'Auto BD';
+                    } else if (mode === 'light') {
+                        iconEl.textContent = '☀️';
+                        labelEl.textContent = 'Light';
+                    } else {
+                        iconEl.textContent = '🌙';
+                        labelEl.textContent = 'Dark';
+                    }
+                }
+                if (btn) {
+                    btn.title = mode === 'auto'
+                        ? `Auto Theme by BD Time (GMT+6) — currently ${resolved}. Click to switch.`
+                        : `${mode.charAt(0).toUpperCase() + mode.slice(1)} Mode — click to switch.`;
+                }
+            }
+
+            applyAdminTheme(document.documentElement.getAttribute('data-theme-mode') || 'dark');
+            syncAdminClock();
+
+            btn?.addEventListener('click', function() {
+                const curr = document.documentElement.getAttribute('data-theme-mode') || 'dark';
+                const next = ORDER[(ORDER.indexOf(curr) + 1) % ORDER.length];
+                try { localStorage.setItem('luxe_admin_theme_mode', next); } catch (e) {}
+                applyAdminTheme(next);
+            });
+
+            // Re-evaluate BD time & auto theme every 30s
+            setInterval(function() {
+                syncAdminClock();
+                if (document.documentElement.getAttribute('data-theme-mode') === 'auto') {
+                    applyAdminTheme('auto');
+                }
+            }, 30000);
+        })();
         document.querySelectorAll('.alert').forEach(alert => {
             setTimeout(() => { alert.style.opacity = '0'; setTimeout(() => alert.remove(), 300); }, 4000);
         });

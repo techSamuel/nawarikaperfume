@@ -95,12 +95,65 @@
             <div>
                 <h3 style="margin-bottom: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 8px;">Appearance</h3>
                 
-                <div class="form-group" style="margin-bottom: 20px;">
-                    <label for="theme_mode" style="display:block; margin-bottom: 8px;">Default Theme Mode</label>
-                    <select name="theme_mode" id="theme_mode" class="form-control" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
-                        <option value="dark" {{ ($settings['theme_mode'] ?? 'dark') == 'dark' ? 'selected' : '' }}>Dark Mode</option>
-                        <option value="light" {{ ($settings['theme_mode'] ?? 'dark') == 'light' ? 'selected' : '' }}>Light Mode</option>
+                @php
+                    $curThemeMode = $settings['theme_mode'] ?? 'dark';
+                    $curAdminThemeMode = $settings['admin_theme_mode'] ?? $curThemeMode;
+                    $curLightStart = (int) ($settings['theme_light_start_hour'] ?? \App\Support\ThemeHelper::DEFAULT_LIGHT_START_HOUR);
+                    $curDarkStart = (int) ($settings['theme_dark_start_hour'] ?? \App\Support\ThemeHelper::DEFAULT_DARK_START_HOUR);
+                    $bdNowPreview = now('Asia/Dhaka');
+                    $autoNowResolved = \App\Support\ThemeHelper::resolve('auto', $curLightStart, $curDarkStart, $bdNowPreview);
+                @endphp
+
+                <div class="form-group" style="margin-bottom: 16px;">
+                    <label for="theme_mode" style="display:block; margin-bottom: 8px;">Storefront Default Theme Mode</label>
+                    <select name="theme_mode" id="theme_mode" class="form-control" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 8px;">
+                        <option value="auto" {{ $curThemeMode == 'auto' ? 'selected' : '' }}>🌗 Auto — Based on BD Time (GMT+6: Day Light / Night Dark)</option>
+                        <option value="dark" {{ $curThemeMode == 'dark' ? 'selected' : '' }}>🌙 Dark Mode</option>
+                        <option value="light" {{ $curThemeMode == 'light' ? 'selected' : '' }}>☀️ Light Mode</option>
                     </select>
+                    <small style="display:block; margin-top:6px; color:var(--text-muted);">
+                        Users can also switch between Auto (BD Time), Light, and Dark anytime from the navbar button.
+                    </small>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 16px;">
+                    <label for="admin_theme_mode" style="display:block; margin-bottom: 8px;">Admin Panel Default Theme Mode</label>
+                    <select name="admin_theme_mode" id="admin_theme_mode" class="form-control" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 8px;">
+                        <option value="auto" {{ $curAdminThemeMode == 'auto' ? 'selected' : '' }}>🌗 Auto — Based on BD Time (GMT+6)</option>
+                        <option value="dark" {{ $curAdminThemeMode == 'dark' ? 'selected' : '' }}>🌙 Dark Mode</option>
+                        <option value="light" {{ $curAdminThemeMode == 'light' ? 'selected' : '' }}>☀️ Light Mode</option>
+                    </select>
+                </div>
+
+                <div style="padding: 14px; border-radius: 10px; background: var(--bg-secondary); border: 1px solid var(--border-color); margin-bottom: 20px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                        <strong style="font-size:0.86rem; color:var(--text-primary);">🇧🇩 Auto Theme Schedule (Bangladesh Time, GMT+6)</strong>
+                        <span style="font-size:0.76rem; padding:3px 9px; border-radius:999px; background:rgba(16,185,129,0.14); color:#10b981; font-weight:700;">
+                            Now: {{ $bdNowPreview->format('h:i A') }} BD → {{ ucfirst($autoNowResolved) }}
+                        </span>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+                        <div>
+                            <label for="theme_light_start_hour" style="display:block; font-size:0.78rem; color:var(--text-secondary); margin-bottom:5px;">☀️ Light Mode Starts (BD)</label>
+                            <select name="theme_light_start_hour" id="theme_light_start_hour" class="form-control" style="width: 100%; padding: 8px 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 8px;">
+                                @for($h = 0; $h < 24; $h++)
+                                    <option value="{{ $h }}" {{ $curLightStart === $h ? 'selected' : '' }}>
+                                        {{ \Carbon\Carbon::createFromTime($h, 0)->format('g:00 A') }} ({{ str_pad((string)$h, 2, '0', STR_PAD_LEFT) }}:00)
+                                    </option>
+                                @endfor
+                            </select>
+                        </div>
+                        <div>
+                            <label for="theme_dark_start_hour" style="display:block; font-size:0.78rem; color:var(--text-secondary); margin-bottom:5px;">🌙 Dark Mode Starts (BD)</label>
+                            <select name="theme_dark_start_hour" id="theme_dark_start_hour" class="form-control" style="width: 100%; padding: 8px 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 8px;">
+                                @for($h = 0; $h < 24; $h++)
+                                    <option value="{{ $h }}" {{ $curDarkStart === $h ? 'selected' : '' }}>
+                                        {{ \Carbon\Carbon::createFromTime($h, 0)->format('g:00 A') }} ({{ str_pad((string)$h, 2, '0', STR_PAD_LEFT) }}:00)
+                                    </option>
+                                @endfor
+                            </select>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="form-group" style="margin-bottom: 20px;">

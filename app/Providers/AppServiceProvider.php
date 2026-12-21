@@ -25,6 +25,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        date_default_timezone_set(config('app.timezone', 'Asia/Dhaka'));
         Paginator::useBootstrapFive();
 
         View::composer('*', function ($view) {
@@ -37,6 +38,7 @@ class AppServiceProvider extends ServiceProvider
             }
 
             $view->with('settings', $settings);
+            $view->with('themeConfig', \App\Support\ThemeHelper::fromSettings($settings));
         });
 
         View::composer('layouts.app', function ($view) {

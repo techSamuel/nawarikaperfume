@@ -26,7 +26,7 @@ class ProductSimilarityService
             return collect();
         }
 
-        $targetBase = $this->extractBasePerfumeName($product->name);
+        $targetBase = $this->extractBasePerfumeName($product);
         $targetGender = strtolower(trim((string) ($product->gender ?? '')));
         $targetNotes = $this->tokenizeCsv($product->scent_notes);
         $targetFamilies = $this->tokenizeCsv($product->fragrance_family);
@@ -47,7 +47,7 @@ class ProductSimilarityService
             $score = 0.0;
             $reasons = [];
 
-            $candBase = $this->extractBasePerfumeName($candidate->name);
+            $candBase = $this->extractBasePerfumeName($candidate);
             $candGender = strtolower(trim((string) ($candidate->gender ?? '')));
             $candNotes = $this->tokenizeCsv($candidate->scent_notes);
             $candFamilies = $this->tokenizeCsv($candidate->fragrance_family);
@@ -167,11 +167,18 @@ class ProductSimilarityService
         return $selected->values();
     }
 
-    private function extractBasePerfumeName(string $name): string
+    private function extractBasePerfumeName(Product $product): string
     {
-        $clean = preg_replace('/\b\d+\s*ml\b/i', '', $name);
+        // Stable base perfume name saved on single perfumes (survives SEO title changes)
+        $stored = trim((string) ($product->perfume_name ?? ''));
+        if ($stored !== '') {
+            return mb_strtolower($stored);
+        }
+
+        $clean = preg_replace('/\b\d+\s*ml\b/i', '', (string) $product->name);
+        $clean = preg_replace('/\s*[-–—]?\s*\binspired(?:\s+unisex)?\s+perfume(?:\s+for\s+(?:men|women))?\s*$/iu', '', (string) $clean);
         $clean = preg_replace('/\((male|female|unisex)\)/i', '', (string) $clean);
-        $clean = trim(preg_replace('/\s+/', ' ', (string) $clean));
+        $clean = trim(preg_replace('/\s+/', ' ', (string) $clean), " \t\n\r\0\x0B-–—");
         return mb_strtolower($clean);
     }
 

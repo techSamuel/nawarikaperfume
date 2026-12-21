@@ -470,17 +470,18 @@ class CustomComboTest extends TestCase
         $this->assertEquals(30, Product::whereHas('category', fn ($q) => $q->where('slug', '15ml'))->count());
         $this->assertEquals(30, Product::whereHas('category', fn ($q) => $q->where('slug', '30ml'))->count());
 
-        // Verify detailed English and Bangla descriptions are populated
-        $this->assertStringContainsString('Fragrance Notes:', $bleu5->description);
-        $this->assertStringContainsString('65–80 sprays', $bleu5->description);
-        $this->assertStringContainsString('৳149', $bleu5->description);
-        $this->assertStringContainsString('ফ্র্যাগ্রান্স নোটস:', $bleu5->description_bn);
-        $this->assertStringContainsString('Fragrance Notes:', $bleu6->description);
-        $this->assertStringContainsString('Key Highlights:', $bleu6->description);
-        $this->assertStringContainsString('Product Specifications:', $bleu6->description);
-        $this->assertStringContainsString('How to Use:', $bleu6->description);
+        // Verify SEO titles and detailed Bangla descriptions are populated
+        $this->assertStringContainsString('Bleu de Chanel Inspired Perfume for Men', $bleu5->name);
+        $this->assertStringContainsString('5ml', $bleu5->name);
+        $this->assertStringContainsString('ঘ্রাণের নোটস (Fragrance Notes):', $bleu5->description);
+        $this->assertStringContainsString('৫০–৭০ স্প্রে', $bleu5->description);
+        $this->assertStringContainsString('ক্যাশ অন ডেলিভারি', $bleu5->description);
+        $this->assertStringContainsString('ঘ্রাণের নোটস (Fragrance Notes):', $bleu5->description_bn);
+        $this->assertStringContainsString('কেন কিনবেন:', $bleu6->description);
+        $this->assertStringContainsString('ব্যবহারবিধি:', $bleu6->description);
+        $this->assertNotEmpty($bleu6->name_bn);
         $this->assertNotEmpty($bleu6->description_bn);
-        $this->assertStringContainsString('ফ্র্যাগ্রান্স নোটস:', $bleu6->description_bn);
+        $this->assertStringContainsString('এক নজরে:', $bleu6->description_bn);
     }
 
     public function test_sync_single_products_and_sticker_updates_use_bottle_sticker_images(): void

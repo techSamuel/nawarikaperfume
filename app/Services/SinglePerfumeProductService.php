@@ -17,9 +17,11 @@ class SinglePerfumeProductService
 {
     public function __construct(
         private BottleMockupService $mockupService,
-        private ?ProductFilterMetadataService $filterMetadata = null
+        private ?ProductFilterMetadataService $filterMetadata = null,
+        private ?ProductSeoContentService $seoContent = null
     ) {
         $this->filterMetadata ??= app(ProductFilterMetadataService::class);
+        $this->seoContent ??= app(ProductSeoContentService::class);
     }
 
     /**
@@ -92,8 +94,15 @@ class SinglePerfumeProductService
             $productName = $baseTitle . ' ' . $displaySize;
             $targetSlug = Str::slug($productName);
 
+            $hasFilterCols = Schema::hasColumn('products', 'gender');
+            $hasPerfumeNameCol = Schema::hasColumn('products', 'perfume_name');
+
             $existing = Product::where('slug', $targetSlug)->first()
-                ?? Product::where('name', $productName)->first();
+                ?? Product::where('name', $productName)->first()
+                ?? ($hasPerfumeNameCol ? Product::where('perfume_name', trim($perfume->name))
+                    ->where('bottle_size', $sizeKey)
+                    ->when(!empty($perfume->gender), fn($q) => $q->where('gender', $perfume->gender))
+                    ->first() : null);
 
             $newImagePath = $this->resolveAndStoreProductImage(
                 $perfume,
@@ -106,22 +115,34 @@ class SinglePerfumeProductService
                 $withImages++;
             }
 
-            $description = $this->buildDetailedDescription($perfume, $displaySize, $price, $deliveryCharge);
-            $descriptionBn = $this->buildDetailedDescriptionBn($perfume, $displaySize, $price, $deliveryCharge);
-            $hasFilterCols = Schema::hasColumn('products', 'gender');
             $meta = $hasFilterCols
                 ? $this->filterMetadata->inferMetadataForComboPerfume($perfume, $displaySize)
                 : [];
 
+            // SEO-friendly English title + Bangla title/description (slug stays stable)
+            $seo = $this->seoContent->singleContent(
+                trim($perfume->name),
+                $perfume->gender,
+                $displaySize,
+                $perfume->notes,
+                $meta['fragrance_family'] ?? null,
+                $meta['occasion'] ?? null
+            );
+
             if ($existing) {
                 $updateData = [
+                    'name' => $seo['name'],
+                    'name_bn' => $seo['name_bn'],
                     'category_id' => $sizeCategory->id,
                     'price' => $price,
                     'delivery_charge' => $deliveryCharge,
-                    'description' => $description,
-                    'description_bn' => $descriptionBn,
+                    'description' => $seo['description'],
+                    'description_bn' => $seo['description_bn'],
                     'is_active' => (bool) $perfume->is_active,
                 ];
+                if ($hasPerfumeNameCol) {
+                    $updateData['perfume_name'] = $seo['perfume_name'];
+                }
                 if ($hasFilterCols) {
                     $updateData['gender'] = $meta['gender'];
                     $updateData['bottle_size'] = $meta['bottle_size'];
@@ -144,10 +165,11 @@ class SinglePerfumeProductService
             } else {
                 $createData = [
                     'category_id' => $sizeCategory->id,
-                    'name' => $productName,
+                    'name' => $seo['name'],
+                    'name_bn' => $seo['name_bn'],
                     'slug' => $this->ensureUniqueSlug($targetSlug),
-                    'description' => $description,
-                    'description_bn' => $descriptionBn,
+                    'description' => $seo['description'],
+                    'description_bn' => $seo['description_bn'],
                     'price' => $price,
                     'delivery_charge' => $deliveryCharge,
                     'image' => $newImagePath,
@@ -156,6 +178,9 @@ class SinglePerfumeProductService
                     'is_featured' => false,
                     'sort_order' => $nextOrder++,
                 ];
+                if ($hasPerfumeNameCol) {
+                    $createData['perfume_name'] = $seo['perfume_name'];
+                }
                 if ($hasFilterCols) {
                     $createData['gender'] = $meta['gender'];
                     $createData['bottle_size'] = $meta['bottle_size'];
@@ -306,7 +331,11 @@ class SinglePerfumeProductService
         $productName = $baseTitle . ' ' . trim($variation->name);
         $targetSlug = Str::slug($productName);
         $existingProduct = Product::where('slug', $targetSlug)->first()
-            ?? Product::where('name', $productName)->first();
+            ?? Product::where('name', $productName)->first()
+            ?? (Schema::hasColumn('products', 'perfume_name') ? Product::where('perfume_name', trim($perfume->name))
+                ->where('bottle_size', strtolower(trim($variation->name)))
+                ->when(!empty($perfume->gender), fn($q) => $q->where('gender', $perfume->gender))
+                ->first() : null);
         if ($existingProduct && !empty($existingProduct->image) && $disk->exists($existingProduct->image)) {
             return $existingProduct->image;
         }
@@ -326,138 +355,6 @@ class SinglePerfumeProductService
         }
 
         return null;
-    }
-
-    private function buildDetailedDescription(
-        ComboPerfume $perfume,
-        string $displaySize,
-        float $price,
-        float $deliveryCharge
-    ): string {
-        $name = trim($perfume->name);
-        $genderKey = strtolower(trim($perfume->gender ?: 'unisex'));
-        $genderLabel = match ($genderKey) {
-            'male' => 'Men (Male)',
-            'female' => 'Women (Female)',
-            default => 'Unisex (Men & Women)',
-        };
-
-        $sizeKey = strtolower(preg_replace('/\s+/', '', $displaySize));
-        $bottleInfo = match ($sizeKey) {
-            '5ml' => 'ultra-compact 5ml mini pocket spray bottle — perfect for trying new scents, everyday pocket carry, or travel',
-            '6ml' => 'compact 6ml pocket spray bottle — ideal for testing your favourite scent, daily pocket carry, or travel',
-            '15ml' => 'handy 15ml everyday spray bottle — balanced size for office, university, and regular outings',
-            '30ml' => 'generous 30ml signature spray bottle — designed for long-term daily wear and gifting',
-            default => "{$displaySize} premium spray bottle — easy to carry and spray evenly",
-        };
-
-        $approxSprays = match ($sizeKey) {
-            '5ml' => 'Approx. 65–80 sprays',
-            '6ml' => 'Approx. 80–100 sprays',
-            '15ml' => 'Approx. 200–250 sprays',
-            '30ml' => 'Approx. 400–500 sprays',
-            default => 'Fine mist atomizer',
-        };
-
-        $occasion = match ($genderKey) {
-            'male' => 'Office, casual outings, evening hangouts, dates, and special occasions.',
-            'female' => 'Daily wear, university, brunch, parties, weddings, and evening events.',
-            default => 'Anytime signature wear — office, travel, gatherings, and gifting for everyone.',
-        };
-
-        $notesText = !empty($perfume->notes)
-            ? trim($perfume->notes)
-            : 'Balanced top, heart, and base accords crafted for lasting freshness.';
-
-        $priceText = number_format($price, 0);
-        $deliveryText = $deliveryCharge == 0.0
-            ? 'Free Delivery'
-            : '৳' . number_format($deliveryCharge, 0) . ' Nationwide Delivery';
-
-        return implode("\n", [
-            "Experience {$name} ({$displaySize}) by Nawarika — a refined, long-lasting inspired fragrance bottled in a {$bottleInfo}.",
-            "",
-            "🌿 Fragrance Notes:",
-            "• {$notesText}",
-            "",
-            "✨ Key Highlights:",
-            "• Rich, long-lasting aroma crafted for Bangladesh weather",
-            "• Smooth fine-mist spray atomizer ({$approxSprays})",
-            "• Leak-resistant, travel-friendly glass bottle with Nawarika label",
-            "• Suitable for {$genderLabel}",
-            "• Affordable way to enjoy luxury-inspired scents without paying full designer prices",
-            "",
-            "🎯 Best Occasions:",
-            "• {$occasion}",
-            "",
-            "📦 Product Specifications:",
-            "• Brand: Nawarika",
-            "• Fragrance: {$name}",
-            "• Bottle Size: {$displaySize} Spray Bottle",
-            "• Category: {$genderLabel}",
-            "• Concentration: Long-Lasting Eau de Parfum (Inspired)",
-            "• Price: ৳{$priceText}",
-            "• Delivery: {$deliveryText} (Cash on Delivery Available)",
-            "",
-            "💡 How to Use:",
-            "Spray gently on pulse points — wrists, neck, and behind the ears (or lightly on clothes from 6–8 inches away) for best projection and longevity.",
-            "",
-            "🎁 Want Multiple Scents?",
-            "Check out our Customise Perfume Combo page to mix and match your favourite 5ml, 6ml, 15ml, or 30ml perfumes at a special combo price!",
-        ]);
-    }
-
-    private function buildDetailedDescriptionBn(
-        ComboPerfume $perfume,
-        string $displaySize,
-        float $price,
-        float $deliveryCharge
-    ): string {
-        $name = trim($perfume->name);
-        $genderKey = strtolower(trim($perfume->gender ?: 'unisex'));
-        $genderBn = match ($genderKey) {
-            'male' => 'পুরুষদের জন্য (Male)',
-            'female' => 'নারীদের জন্য (Female)',
-            default => 'ইউনিসেক্স (ছেলে ও মেয়ে সবার জন্য)',
-        };
-
-        $sizeKey = strtolower(preg_replace('/\s+/', '', $displaySize));
-        $bottleInfoBn = match ($sizeKey) {
-            '5ml' => 'আল্ট্রা-কমপ্যাক্ট 5ml মিনি পকেট স্প্রে বোতল — নতুন ঘ্রাণ ট্রাই করা, পকেটে রাখা ও ট্রাভেলের জন্য দারুণ',
-            '6ml' => 'কমপ্যাক্ট 6ml পকেট স্প্রে বোতল — পকেটে রাখা, ট্রাভেল ও পছন্দের ঘ্রাণ ট্রাই করার জন্য আদর্শ',
-            '15ml' => 'সহজে বহনযোগ্য 15ml স্প্রে বোতল — অফিস, ইউনিভার্সিটি ও প্রতিদিনের ব্যবহারের জন্য দারুণ',
-            '30ml' => 'প্রিমিয়াম 30ml সিগনেচার স্প্রে বোতল — দীর্ঘদিনের ব্যবহার ও উপহারের জন্য সেরা',
-            default => "{$displaySize} প্রিমিয়াম স্প্রে বোতল",
-        };
-
-        $notesText = !empty($perfume->notes) ? trim($perfume->notes) : 'সতেজ ও দীর্ঘস্থায়ী সুগন্ধি নোটস।';
-        $priceText = number_format($price, 0);
-        $deliveryText = $deliveryCharge == 0.0
-            ? 'ফ্রি ডেলিভারি'
-            : '৳' . number_format($deliveryCharge, 0) . ' সারা বাংলাদেশে ডেলিভারি';
-
-        return implode("\n", [
-            "Nawarika-এর {$name} ({$displaySize}) — {$bottleInfoBn}।",
-            "",
-            "🌿 ফ্র্যাগ্রান্স নোটস:",
-            "• {$notesText}",
-            "",
-            "✨ মূল বৈশিষ্ট্য:",
-            "• বাংলাদেশের আবহাওয়ায় উপযোগী দীর্ঘস্থায়ী ঘ্রাণ",
-            "• ফাইন-মিস্ট স্প্রে অ্যাটোমাইজার ও লিক-প্রুফ গ্লাস বোতল",
-            "• {$genderBn}",
-            "• সাশ্রয়ী দামে লাক্সারি ইন্সপায়ার্ড পারফিউমের অভিজ্ঞতা",
-            "",
-            "📦 পণ্যের তথ্য:",
-            "• ব্র্যান্ড: Nawarika",
-            "• পারফিউম: {$name}",
-            "• সাইজ: {$displaySize} স্প্রে বোতল",
-            "• মূল্য: ৳{$priceText}",
-            "• ডেলিভারি: {$deliveryText} (ক্যাশ অন ডেলিভারি সুবিধা)",
-            "",
-            "💡 ব্যবহারবিধি:",
-            "কবজি, গলা ও কানের পেছনে অথবা ৬–৮ ইঞ্চি দূর থেকে কাপড়ে হালকা স্প্রে করুন।",
-        ]);
     }
 
     private function resolveCategoryForSize(string $displaySize): Category
@@ -610,7 +507,11 @@ class SinglePerfumeProductService
         $targetSlug = Str::slug($productName);
 
         $product = Product::where('slug', $targetSlug)->first()
-            ?? Product::where('name', $productName)->first();
+            ?? Product::where('name', $productName)->first()
+            ?? (Schema::hasColumn('products', 'perfume_name') ? Product::where('perfume_name', trim($perfume->name))
+                ->where('bottle_size', strtolower(trim($variation->name)))
+                ->when(!empty($perfume->gender), fn($q) => $q->where('gender', $perfume->gender))
+                ->first() : null);
 
         if (!$product) {
             return;

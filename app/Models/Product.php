@@ -8,7 +8,7 @@ use Illuminate\Support\Str;
 class Product extends Model
 {
     protected $fillable = [
-        'category_id', 'gender', 'bottle_size', 'fb_product_id', 'name', 'name_bn', 'slug',
+        'category_id', 'gender', 'bottle_size', 'perfume_name', 'fb_product_id', 'name', 'name_bn', 'slug',
         'description', 'description_bn', 'scent_notes', 'fragrance_family', 'occasion',
         'price', 'sale_price', 'delivery_charge', 'image', 'gallery', 'videos', 'stock',
         'is_active', 'is_featured', 'sort_order', 'featured_order',
@@ -157,6 +157,45 @@ class Product extends Model
             return $this->description_bn;
         }
         return $this->description;
+    }
+
+    /**
+     * Clean, emoji-free plain-text summary for meta description / schema / social previews.
+     */
+    public function seoDescription(int $limit = 160): string
+    {
+        $source = trim(strip_tags((string) $this->translated_description));
+        if ($source === '') {
+            return '';
+        }
+
+        $summary = '';
+        foreach (preg_split('/\R{2,}/u', $source) as $paragraph) {
+            $paragraph = preg_replace('/[\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}\x{FE0F}\x{2139}]/u', '', $paragraph);
+            $paragraph = trim(preg_replace('/\s+/u', ' ', (string) $paragraph));
+            if ($paragraph === '' || preg_match('/^[•\-\*]/u', $paragraph)) {
+                continue;
+            }
+            // Skip heading-only lines such as "এক নজরে:"
+            if (mb_strlen($paragraph) < 25 && str_ends_with($paragraph, ':')) {
+                continue;
+            }
+            $summary = trim($summary . ' ' . $paragraph);
+            if (mb_strlen($summary) >= 90) {
+                break;
+            }
+        }
+
+        if ($summary === '') {
+            $summary = trim(preg_replace('/\s+/u', ' ', $source));
+        }
+
+        return Str::limit($summary, $limit);
+    }
+
+    public function getSeoDescriptionAttribute(): string
+    {
+        return $this->seoDescription(160);
     }
 
     public function isInStock()

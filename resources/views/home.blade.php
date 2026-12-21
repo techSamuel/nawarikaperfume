@@ -144,6 +144,55 @@
     @endif
 </div>
 
+{{-- INSTANT TRUST & QUICK-SHOP NAVIGATION STRIP (CRO) --}}
+<section style="background: var(--bg-secondary); border-bottom: 1px solid var(--border-color); padding: 18px 0;">
+    <div class="container">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 14px;">
+            <div style="display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:10px; background:var(--bg-card); border:1px solid var(--border-color);">
+                <span style="font-size:1.3rem;">💵</span>
+                <div>
+                    <div style="font-size:0.84rem; font-weight:800; color:var(--text-primary);">Cash on Delivery</div>
+                    <div style="font-size:0.73rem; color:var(--text-muted);">অগ্রিম ছাড়াই হাতে পেয়ে পেমেন্ট</div>
+                </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:10px; background:var(--bg-card); border:1px solid var(--border-color);">
+                <span style="font-size:1.3rem;">✨</span>
+                <div>
+                    <div style="font-size:0.84rem; font-weight:800; color:var(--text-primary);">Long-Lasting Scents</div>
+                    <div style="font-size:0.73rem; color:var(--text-muted);">দীর্ঘস্থায়ী প্রিমিয়াম ইন্সপায়ার্ড অয়েল</div>
+                </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:10px; background:var(--bg-card); border:1px solid var(--border-color);">
+                <span style="font-size:1.3rem;">🚚</span>
+                <div>
+                    <div style="font-size:0.84rem; font-weight:800; color:var(--text-primary);">1–3 Days Home Delivery</div>
+                    <div style="font-size:0.73rem; color:var(--text-muted);">সারা বাংলাদেশে দ্রুত হোম ডেলিভারি</div>
+                </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:10px; background:var(--bg-card); border:1px solid var(--border-color);">
+                <span style="font-size:1.3rem;">🛡️</span>
+                <div>
+                    <div style="font-size:0.84rem; font-weight:800; color:var(--text-primary);">Check Before You Pay</div>
+                    <div style="font-size:0.73rem; color:var(--text-muted);">ডেলিভারি ম্যানের সামনে দেখে নিন</div>
+                </div>
+            </div>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; gap:8px; justify-content:center; align-items:center;">
+            <a href="{{ route('shop', ['gender' => 'male']) }}" style="font-size:0.8rem; font-weight:700; padding:7px 14px; border-radius:999px; background:rgba(59,130,246,0.14); border:1px solid rgba(59,130,246,0.35); color:#93c5fd; text-decoration:none;">♂ Men's Perfumes</a>
+            <a href="{{ route('shop', ['gender' => 'female']) }}" style="font-size:0.8rem; font-weight:700; padding:7px 14px; border-radius:999px; background:rgba(236,72,153,0.14); border:1px solid rgba(236,72,153,0.35); color:#f9a8d4; text-decoration:none;">♀ Women's Perfumes</a>
+            <a href="{{ route('shop', ['gender' => 'unisex']) }}" style="font-size:0.8rem; font-weight:700; padding:7px 14px; border-radius:999px; background:rgba(168,85,247,0.14); border:1px solid rgba(168,85,247,0.35); color:#d8b4fe; text-decoration:none;">⚧ Unisex</a>
+            <a href="{{ route('shop', ['size' => '5ml']) }}" style="font-size:0.8rem; font-weight:700; padding:7px 14px; border-radius:999px; background:var(--bg-card); border:1px solid var(--border-color); color:var(--text-primary); text-decoration:none;">🧴 5ml (৳149)</a>
+            <a href="{{ route('shop', ['size' => '6ml']) }}" style="font-size:0.8rem; font-weight:700; padding:7px 14px; border-radius:999px; background:var(--bg-card); border:1px solid var(--border-color); color:var(--text-primary); text-decoration:none;">🧴 6ml (৳199)</a>
+            <a href="{{ route('shop', ['size' => '15ml']) }}" style="font-size:0.8rem; font-weight:700; padding:7px 14px; border-radius:999px; background:var(--bg-card); border:1px solid var(--border-color); color:var(--text-primary); text-decoration:none;">🧴 15ml (৳349)</a>
+            <a href="{{ route('shop', ['size' => '30ml']) }}" style="font-size:0.8rem; font-weight:700; padding:7px 14px; border-radius:999px; background:var(--bg-card); border:1px solid var(--border-color); color:var(--text-primary); text-decoration:none;">🧴 30ml (৳499)</a>
+            @if(($settings['custom_combo_enabled'] ?? '1') === '1')
+                <a href="{{ route('custom-combo.index') }}" style="font-size:0.8rem; font-weight:800; padding:7px 14px; border-radius:999px; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.45); color:#34d399; text-decoration:none;">🧪 Custom Combo</a>
+            @endif
+        </div>
+    </div>
+</section>
+
 
 {{-- FEATURED PRODUCTS --}}
 @if($featuredProducts->count() > 0)
@@ -172,11 +221,28 @@
                             <span class="product-card-badge badge-out">Sold Out</span>
                         @endif
                     </a>
-                    <div class="product-card-body" style="padding: 24px; display: flex; flex-direction: column; flex: 1;">
-                        <h3 class="product-card-title" style="margin-bottom: 12px; font-size: 1.15rem; font-weight: 600; letter-spacing: -0.2px;">
+                    <div class="product-card-body" style="padding: 20px; display: flex; flex-direction: column; flex: 1;">
+                        @if($product->gender_label || $product->ml_label)
+                            <div style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:8px;">
+                                @if($product->gender_label)
+                                    <span style="font-size:0.68rem; font-weight:700; padding:2px 8px; border-radius:999px; background:rgba(59,130,246,0.12); border:1px solid rgba(59,130,246,0.3); color:#93c5fd;">
+                                        {{ $product->gender === 'male' ? '♂' : ($product->gender === 'female' ? '♀' : '⚧') }} {{ $product->gender_label }}
+                                    </span>
+                                @endif
+                                @if($product->ml_label)
+                                    <span style="font-size:0.68rem; font-weight:700; padding:2px 8px; border-radius:999px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#6ee7b7;">
+                                        🧴 {{ $product->ml_label }}
+                                    </span>
+                                @endif
+                            </div>
+                        @endif
+                        <h3 class="product-card-title" style="margin-bottom: 6px; font-size: 1.05rem; font-weight: 600; letter-spacing: -0.2px;">
                             <a href="{{ route('product.show', $product->slug) }}">{{ $product->translated_name }}</a>
                         </h3>
-                        <div class="product-card-price" style="margin-bottom: 20px; display: flex; gap: 8px; align-items: center;">
+                        @if($product->scent_notes)
+                            <p style="font-size:0.76rem; color:var(--text-muted); margin:0 0 12px; display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden;" title="{{ $product->scent_notes }}">🌿 {{ $product->scent_notes }}</p>
+                        @endif
+                        <div class="product-card-price" style="margin-bottom: 16px; display: flex; gap: 8px; align-items: center;">
                             <span class="price-current" style="font-weight: 800; font-size: 1.15rem; color: var(--accent-primary);">৳{{ number_format($product->display_price, 2) }}</span>
                             @if($product->isOnSale())
                                 <span class="price-original" style="text-decoration: line-through; color: var(--text-muted); font-size: 0.9rem;">৳{{ number_format($product->price, 2) }}</span>
@@ -273,11 +339,28 @@
                         @endif
                         <span class="product-card-badge badge-new">New</span>
                     </a>
-                    <div class="product-card-body" style="padding: 24px; display: flex; flex-direction: column; flex: 1;">
-                        <h3 class="product-card-title" style="margin-bottom: 12px; font-size: 1.15rem; font-weight: 600; letter-spacing: -0.2px;">
+                    <div class="product-card-body" style="padding: 20px; display: flex; flex-direction: column; flex: 1;">
+                        @if($product->gender_label || $product->ml_label)
+                            <div style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:8px;">
+                                @if($product->gender_label)
+                                    <span style="font-size:0.68rem; font-weight:700; padding:2px 8px; border-radius:999px; background:rgba(59,130,246,0.12); border:1px solid rgba(59,130,246,0.3); color:#93c5fd;">
+                                        {{ $product->gender === 'male' ? '♂' : ($product->gender === 'female' ? '♀' : '⚧') }} {{ $product->gender_label }}
+                                    </span>
+                                @endif
+                                @if($product->ml_label)
+                                    <span style="font-size:0.68rem; font-weight:700; padding:2px 8px; border-radius:999px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#6ee7b7;">
+                                        🧴 {{ $product->ml_label }}
+                                    </span>
+                                @endif
+                            </div>
+                        @endif
+                        <h3 class="product-card-title" style="margin-bottom: 6px; font-size: 1.05rem; font-weight: 600; letter-spacing: -0.2px;">
                             <a href="{{ route('product.show', $product->slug) }}">{{ $product->translated_name }}</a>
                         </h3>
-                        <div class="product-card-price" style="margin-bottom: 20px; display: flex; gap: 8px; align-items: center;">
+                        @if($product->scent_notes)
+                            <p style="font-size:0.76rem; color:var(--text-muted); margin:0 0 12px; display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden;" title="{{ $product->scent_notes }}">🌿 {{ $product->scent_notes }}</p>
+                        @endif
+                        <div class="product-card-price" style="margin-bottom: 16px; display: flex; gap: 8px; align-items: center;">
                             <span class="price-current" style="font-weight: 800; font-size: 1.15rem; color: var(--accent-primary);">৳{{ number_format($product->display_price, 2) }}</span>
                             @if($product->isOnSale())
                                 <span class="price-original" style="text-decoration: line-through; color: var(--text-muted); font-size: 0.9rem;">৳{{ number_format($product->price, 2) }}</span>
@@ -365,16 +448,13 @@
                     </div>
                 </details>
                 <details class="faq-item">
-                    <summary class="faq-question">৮. রিপ্লেসমেন্ট পলিসি কী?</summary>
+                    <summary class="faq-question">৮. ভাঙা, লিক বা ভুল পারফিউম পেলে রিপ্লেসমেন্ট পলিসি কী?</summary>
                     <div class="faq-answer">
-                        পণ্য রিসিভের ৩ / ৫ / ৭ দিনের মধ্যে (পণ্যভেদে প্রযোজ্য) রিপ্লেসমেন্ট সুবিধা রয়েছে।<br><br>
+                        ডেলিভারির সময় বোতল ভেঙে গেলে, লিক হয়ে গেলে বা ভুল পারফিউম গেলে আমরা সম্পূর্ণ <strong>ফ্রি রিপ্লেসমেন্ট / এক্সচেঞ্জ</strong> দিয়ে থাকি।<br><br>
                         <strong>শর্তসমূহ:</strong><br>
-                        ১. শুধুমাত্র ইলেক্ট্রনিক পণ্যের ক্ষেত্রে এটি প্রযোজ্য। নন-ইলেক্ট্রনিক পণ্যের জন্য কোনো রিপ্লেসমেন্ট নেই।<br>
-                        ২. 'পছন্দ হয়নি' (Change of mind) এই কারণে রিপ্লেসমেন্ট প্রযোজ্য নয়।<br>
-                        ৩. পণ্য সম্পূর্ণ অব্যবহৃত থাকতে হবে।<br>
-                        ৪. ব্যবহারজনিত কারণে বা গ্রাহকের অসাবধানতাবশত নষ্ট বা ভাঙলে তা রিপ্লেসমেন্টের আওতাভুক্ত হবে না।<br>
-                        ৫. অরিজিনাল প্যাকেজিং থাকতে হবে।<br>
-                        ৬. ভুল, ত্রুটিপূর্ণ বা ক্ষতিগ্রস্ত পণ্য পেলে এটি প্রযোজ্য।
+                        ১. ডেলিভারি ম্যানের সামনেই পার্সেল খুলে চেক করে নিন অথবা আনবক্সিং ভিডিও/ছবি রাখুন।<br>
+                        ২. ভুল, লিক বা ক্ষতিগ্রস্ত বোতল পেলে ২৪ ঘণ্টার মধ্যে আমাদের WhatsApp বা ফেসবুক পেইজে ছবি/ভিডিও পাঠান।<br>
+                        ৩. ব্যবহার শুরু করার পর বা 'ঘ্রাণ পছন্দ হয়নি' (Change of mind) এই কারণে রিপ্লেসমেন্ট প্রযোজ্য নয়।
                     </div>
                 </details>
                 <details class="faq-item">

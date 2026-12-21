@@ -1,7 +1,7 @@
 @extends('layouts.app')
-@section('title', $product->name)
-@if($product->description)
-@section('meta_description', Str::limit($product->description, 160))
+@section('title', $product->translated_name)
+@if($product->seo_description)
+@section('meta_description', $product->seo_description)
 @endif
 @section('og_type', 'product')
 @if($product->image)
@@ -67,7 +67,7 @@
         'name' => $product->name,
         'url' => route('product.show', $product->slug),
         'image' => $schemaImages,
-        'description' => Str::limit(strip_tags((string) $product->description), 300),
+        'description' => $product->seoDescription(300),
         'sku' => (string) $product->id,
         'productID' => (string) $product->id,
         'category' => $product->category?->name,
@@ -526,7 +526,7 @@
                                 <span class="combo-cta-icon">🧪</span>
                                 <span class="combo-cta-text">
                                     <strong>{{ !empty($settings['custom_combo_section_title']) ? $settings['custom_combo_section_title'] : 'Customise Perfume Combo' }}</strong>
-                                    <small>Pick 6ml, 15ml or 30ml bottles with your favourite scents</small>
+                                    <small>Pick 5ml, 6ml, 15ml or 30ml bottles with your favourite scents</small>
                                 </span>
                                 <span class="combo-cta-arrow">→</span>
                             </a>
@@ -552,7 +552,7 @@
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
                             </svg>
-                            <span>100% Authentic</span>
+                            <span>Long-Lasting Inspired</span>
                         </div>
                     </div>
 
@@ -628,7 +628,7 @@
                 {{-- TAB 1: DESCRIPTION --}}
                 <div class="cyber-tab-content active" id="tab-desc">
                     @if($product->translated_description)
-                        <div class="product-description-content">
+                        <div class="product-description-content" style="line-height: 1.85; font-size: 0.98rem;">
                             {!! nl2br(e($product->translated_description)) !!}
                         </div>
                     @else
@@ -733,8 +733,13 @@
                             <span class="cyber-spec-val" style="color: var(--success);">Cash on Delivery</span>
                         </div>
                         <div class="cyber-spec-card">
-                            <span class="cyber-spec-label">Shipping Warranty</span>
-                            <span class="cyber-spec-val">Free shipping on orders over ৳500</span>
+                            <span class="cyber-spec-label">Delivery Info</span>
+                            <span class="cyber-spec-val">
+                                {{ $deliveryFee <= 0 ? 'Free Delivery' : '৳' . number_format($deliveryFee, 0) . ' Nationwide' }}
+                                @if(($freeDeliveryThreshold ?? 0) > 0 && $deliveryFee > 0)
+                                    (Free over ৳{{ number_format($freeDeliveryThreshold, 0) }})
+                                @endif
+                            </span>
                         </div>
                         <div class="cyber-spec-card">
                             <span class="cyber-spec-label">Product ID</span>

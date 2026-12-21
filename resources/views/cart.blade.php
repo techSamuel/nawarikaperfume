@@ -64,20 +64,36 @@
                     <span>Shipping</span>
                     <span>{{ $shipping == 0 ? 'Free' : '৳' . number_format($shipping, 2) }}</span>
                 </div>
-                @if($subtotal < 500 && $subtotal > 0)
-                    <div class="free-shipping-note" style="color:var(--warning); text-align:left; margin-bottom:8px;">
-                        Add ৳{{ number_format(500 - $subtotal, 2) }} more for free shipping!
+                @if(!empty($freeDeliveryThreshold) && $freeDeliveryThreshold > 0 && $subtotal > 0)
+                    @php
+                        $cartRemaining = max(0, $freeDeliveryThreshold - $subtotal);
+                        $cartProgress = min(100, round(($subtotal / $freeDeliveryThreshold) * 100));
+                    @endphp
+                    <div style="margin: 12px 0; padding: 10px 12px; border-radius: 8px; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.3);">
+                        <div style="font-size: 0.8rem; font-weight: 700; color: {{ $cartRemaining <= 0 ? '#34d399' : 'var(--text-primary)' }}; margin-bottom: 6px;">
+                            @if($cartRemaining <= 0)
+                                🎉 FREE Delivery Unlocked!
+                            @else
+                                🚚 Add <strong>৳{{ number_format($cartRemaining, 0) }}</strong> more for <strong>FREE Delivery</strong>!
+                            @endif
+                        </div>
+                        <div style="height: 6px; border-radius: 999px; background: rgba(255,255,255,0.1); overflow: hidden;">
+                            <div style="width: {{ $cartProgress }}%; height: 100%; background: linear-gradient(90deg, #10b981, #34d399);"></div>
+                        </div>
                     </div>
                 @endif
                 <div class="cart-summary-row total">
-                    <span>Total</span>
+                    <span>Total (COD)</span>
                     <span>৳{{ number_format($total, 2) }}</span>
                 </div>
-                <div class="cod-badge" style="margin-top:16px; margin-bottom:16px;">
+                <div class="cod-badge" style="margin-top:14px; margin-bottom:16px;">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg>
-                    Cash on Delivery
+                    Cash on Delivery — Pay ৳0 Now (হাতে পেয়ে টাকা দিন)
                 </div>
-                <a href="{{ route('checkout.index') }}" class="btn btn-primary btn-block btn-lg">Proceed to Checkout →</a>
+                <button type="button" onclick="if(typeof openCheckoutSidebar==='function'){openCheckoutSidebar();}else{window.location.href='{{ route('checkout.index') }}';}" class="btn btn-primary btn-block btn-lg" style="margin-bottom: 10px; font-weight: 800;">
+                    ⚡ Quick Checkout (1 Step) — ৳{{ number_format($total, 2) }}
+                </button>
+                <a href="{{ route('checkout.index') }}" class="btn btn-outline btn-block">Full Checkout Page →</a>
             </div>
         </div>
     @else

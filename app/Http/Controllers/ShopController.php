@@ -144,7 +144,29 @@ class ShopController extends Controller
         $isComboLike = ($product->comboItems && $product->comboItems->count() > 0)
             || preg_match('/\b(combo|pack|collection|pcs|pis|set)\b/i', (string) $product->name);
 
-        if (!$isComboLike && preg_match('/^(.*?)\s*[-–—(]?\s*(\d+)\s*ml\s*\)?$/iu', trim((string) $product->name), $m)) {
+        // Preferred: stable perfume_name + gender grouping (works with SEO titles)
+        if (!$isComboLike && !empty($product->perfume_name)) {
+            $siblings = Product::active()
+                ->where('perfume_name', $product->perfume_name)
+                ->when(!empty($product->gender), fn ($q) => $q->where('gender', $product->gender))
+                ->get();
+
+            $byMl = [];
+            foreach ($siblings as $sib) {
+                $mlNum = (int) preg_replace('/\D+/', '', (string) ($sib->bottle_size ?: $sib->ml_label));
+                if ($mlNum <= 0) {
+                    continue;
+                }
+                if (!isset($byMl[$mlNum]) || $sib->id === $product->id) {
+                    $sib->setAttribute('parsed_ml', $mlNum);
+                    $byMl[$mlNum] = $sib;
+                }
+            }
+            ksort($byMl, SORT_NUMERIC);
+            if (count($byMl) > 1) {
+                $sizeVariants = collect(array_values($byMl));
+            }
+        } elseif (!$isComboLike && preg_match('/^(.*?)\s*[-–—(]?\s*(\d+)\s*ml\s*\)?$/iu', trim((string) $product->name), $m)) {
             $baseName = trim($m[1], " \t\n\r\0\x0B-–—");
             if ($baseName !== '' && mb_strlen($baseName) >= 2) {
                 $candidates = Product::active()
@@ -324,14 +346,14 @@ class ShopController extends Controller
 
             // Standard Product ID (matches Content ID in Facebook Commerce & Pixel content_ids)
             $item->addChild('g:id', (string) $product->id, 'http://base.google.com/ns/1.0');
-            $item->addChild('g:title', htmlspecialchars($product->name), 'http://base.google.com/ns/1.0');
-            $desc = strip_tags($product->description ?? $product->name);
-            $item->addChild('g:description', htmlspecialchars(substr($desc, 0, 5000)), 'http://base.google.com/ns/1.0');
-            $item->addChild('g:link', htmlspecialchars(route('product.show', $product->slug)), 'http://base.google.com/ns/1.0');
+            $item->addChild('g:title', htmlspecialchars((string) $product->name, ENT_XML1 | ENT_QUOTES, 'UTF-8'), 'http://base.google.com/ns/1.0');
+            $desc = strip_tags((string) ($product->description ?? $product->name));
+            $item->addChild('g:description', htmlspecialchars(mb_substr($desc, 0, 5000, 'UTF-8'), ENT_XML1 | ENT_QUOTES, 'UTF-8'), 'http://base.google.com/ns/1.0');
+            $item->addChild('g:link', htmlspecialchars(route('product.show', $product->slug), ENT_XML1 | ENT_QUOTES, 'UTF-8'), 'http://base.google.com/ns/1.0');
 
             $imgUrl = $product->image ? asset('uploads/' . $product->image) : asset('images/placeholder.jpg');
-            $item->addChild('g:image_link', htmlspecialchars($imgUrl), 'http://base.google.com/ns/1.0');
-            $item->addChild('g:brand', htmlspecialchars($siteName), 'http://base.google.com/ns/1.0');
+            $item->addChild('g:image_link', htmlspecialchars($imgUrl, ENT_XML1 | ENT_QUOTES, 'UTF-8'), 'http://base.google.com/ns/1.0');
+            $item->addChild('g:brand', htmlspecialchars($siteName, ENT_XML1 | ENT_QUOTES, 'UTF-8'), 'http://base.google.com/ns/1.0');
             $item->addChild('g:condition', 'new', 'http://base.google.com/ns/1.0');
             $item->addChild('g:availability', $product->isInStock() ? 'in stock' : 'out of stock', 'http://base.google.com/ns/1.0');
             $item->addChild('g:price', number_format((float) $product->price, 2, '.', '') . ' BDT', 'http://base.google.com/ns/1.0');
@@ -341,7 +363,7 @@ class ShopController extends Controller
             }
 
             if ($product->category) {
-                $item->addChild('g:product_type', htmlspecialchars($product->category->name), 'http://base.google.com/ns/1.0');
+                $item->addChild('g:product_type', htmlspecialchars((string) $product->category->name, ENT_XML1 | ENT_QUOTES, 'UTF-8'), 'http://base.google.com/ns/1.0');
             }
         }
 

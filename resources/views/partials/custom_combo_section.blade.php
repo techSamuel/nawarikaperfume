@@ -227,8 +227,8 @@
                 @endforeach
             </div>
 
-            {{-- Footer Submit Bar --}}
-            <form id="customComboAddForm" action="{{ route('cart.add-combo') }}" method="POST" class="combo-workbench-footer">
+            {{-- Footer Submit Bar (Sticky so Order CTA stays visible while picking perfumes) --}}
+            <form id="customComboAddForm" action="{{ route('cart.add-combo') }}" method="POST" class="combo-workbench-footer" style="position: sticky; bottom: 0; z-index: 30; backdrop-filter: blur(10px);">
                 @csrf
                 <input type="hidden" name="combo_pack_id" id="comboPackIdInput" value="{{ $firstPack->id }}">
                 <input type="hidden" name="quantity" value="1">
@@ -258,6 +258,7 @@
                         : '';
                 @endphp
                 <div class="combo-footer-actions" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+                    <button type="button" class="btn btn-outline btn-sm" onclick="autoFillPopularCombo()" style="border-color: rgba(168,85,247,0.5); color: #d8b4fe; font-weight: 700;">✨ Auto-Fill Top Picks</button>
                     <button type="button" class="btn btn-outline btn-sm" onclick="clearComboSelections()">Reset</button>
                     @if($showComboWa)
                         <button type="button" onclick="orderComboViaChat('whatsapp')" class="btn btn-sm" style="background: rgba(37, 211, 102, 0.15); border: 1px solid rgba(37, 211, 102, 0.5); color: #4ade80; font-weight: 700; padding: 11px 14px;">
@@ -435,6 +436,44 @@
 
         window.clearComboSelections = function () {
             Object.keys(selectedPerfumes).forEach(k => delete selectedPerfumes[k]);
+            syncComboUI();
+        };
+
+        window.autoFillPopularCombo = function () {
+            let remaining = Math.max(0, activePackTarget - getTotalSelected());
+            if (remaining <= 0) {
+                if (typeof showToast === 'function') {
+                    showToast('Your combo box is already full! Click Order Combo Now.', 'info');
+                }
+                return;
+            }
+            const visibleCards = Array.from(document.querySelectorAll('.combo-perfume-card'))
+                .filter(c => c.style.display !== 'none');
+            const pool = visibleCards.length > 0
+                ? visibleCards
+                : Array.from(document.querySelectorAll('.combo-perfume-card'));
+
+            // First pass: pick distinct scents not yet selected
+            for (const card of pool) {
+                if (remaining <= 0) break;
+                const pid = card.dataset.perfumeId;
+                const name = card.dataset.perfumeName || 'Perfume';
+                if (!selectedPerfumes[pid]) {
+                    selectedPerfumes[pid] = { name, qty: 1 };
+                    remaining--;
+                }
+            }
+            // Second pass: top up if pack size exceeds visible unique pool
+            let idx = 0;
+            while (remaining > 0 && pool.length > 0) {
+                const card = pool[idx % pool.length];
+                const pid = card.dataset.perfumeId;
+                const name = card.dataset.perfumeName || 'Perfume';
+                const curr = selectedPerfumes[pid]?.qty || 0;
+                selectedPerfumes[pid] = { name, qty: curr + 1 };
+                remaining--;
+                idx++;
+            }
             syncComboUI();
         };
 

@@ -110,13 +110,14 @@ class ShopFiltersComboAndChatBuyTest extends TestCase
             ->assertSessionHas('success', fn ($msg) => str_contains($msg, '5ml') && str_contains($msg, '15ml'));
 
         // Created ONLY for 5ml and 15ml (not 6ml or 30ml since stickers were only uploaded for 5ml & 15ml)
-        $p5 = Product::where('name', 'Aventus Test Elixir 5ml')->first();
-        $p15 = Product::where('name', 'Aventus Test Elixir 15ml')->first();
-        $p30 = Product::where('name', 'Aventus Test Elixir 30ml')->first();
+        $p5 = Product::where('slug', 'aventus-test-elixir-5ml')->first();
+        $p15 = Product::where('slug', 'aventus-test-elixir-15ml')->first();
+        $p30 = Product::where('slug', 'aventus-test-elixir-30ml')->first();
 
         $this->assertNotNull($p5);
         $this->assertNotNull($p15);
         $this->assertNull($p30);
+        $this->assertSame('Aventus Test Elixir Inspired Perfume for Men – 5ml', $p5->name);
         $this->assertEquals('male', $p5->gender);
         $this->assertEquals('5ml', $p5->bottle_size);
         $this->assertStringContainsString('Pineapple', (string) $p5->scent_notes);

@@ -37,6 +37,10 @@ class CheckoutController extends Controller
         $shipping = $subtotal > 0 ? CartService::calculateShipping($cart, $subtotal) : 0;
         $total = $subtotal + $shipping;
         $user = auth()->user();
+        $rawThreshold = Setting::get('free_delivery_threshold');
+        $freeDeliveryThreshold = ($rawThreshold !== null && $rawThreshold !== '' && (float) $rawThreshold > 0)
+            ? (float) $rawThreshold
+            : null;
 
         // Unique event ID for 1-to-1 Pixel & CAPI deduplication
         $eventId = 'ic_' . uniqid() . '_' . bin2hex(random_bytes(4));
@@ -61,7 +65,7 @@ class CheckoutController extends Controller
             'num_items' => (int) array_sum(array_column($cartItems, 'quantity')),
         ], [], $eventId);
 
-        return view('checkout', compact('cartItems', 'subtotal', 'shipping', 'total', 'user', 'eventId'));
+        return view('checkout', compact('cartItems', 'subtotal', 'shipping', 'total', 'user', 'eventId', 'freeDeliveryThreshold'));
     }
 
     public function sidebar(Request $request)
@@ -123,6 +127,10 @@ class CheckoutController extends Controller
 
         $inCartBaseNames = collect($cartItems)
             ->map(function ($ci) {
+                $stored = trim((string) ($ci['product']?->perfume_name ?? ''));
+                if ($stored !== '') {
+                    return mb_strtolower($stored);
+                }
                 $n = trim((string) ($ci['name'] ?? ''));
                 return mb_strtolower(trim(preg_replace('/\s*[-–—(]?\s*\d+\s*ml\s*\)?$/iu', '', $n)));
             })
@@ -143,7 +151,9 @@ class CheckoutController extends Controller
 
             $seenBases = $inCartBaseNames;
             foreach ($candidates as $cand) {
-                $candBase = mb_strtolower(trim(preg_replace('/\s*[-–—(]?\s*\d+\s*ml\s*\)?$/iu', '', trim((string) $cand->name))));
+                $candBase = trim((string) ($cand->perfume_name ?? '')) !== ''
+                    ? mb_strtolower(trim((string) $cand->perfume_name))
+                    : mb_strtolower(trim(preg_replace('/\s*[-–—(]?\s*\d+\s*ml\s*\)?$/iu', '', trim((string) $cand->name))));
                 if ($candBase !== '' && in_array($candBase, $seenBases, true)) {
                     continue;
                 }

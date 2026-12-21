@@ -242,6 +242,14 @@ class ProductFilterMetadataService
         return false;
     }
 
+    /**
+     * Public wrapper: detect catalogue perfumes mentioned in a text (longest names first, no double matches).
+     */
+    public function detectComboPerfumes(string $name, string $text, Collection $comboPerfumes): Collection
+    {
+        return $this->matchComboPerfumes($name, mb_strtolower($text), $comboPerfumes);
+    }
+
     private function matchComboPerfumes(string $name, string $combinedText, Collection $comboPerfumes): Collection
     {
         if ($comboPerfumes->isEmpty()) {

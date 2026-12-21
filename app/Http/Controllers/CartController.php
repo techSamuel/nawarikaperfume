@@ -19,8 +19,12 @@ class CartController extends Controller
 
         $shipping = $subtotal > 0 ? CartService::calculateShipping($cart, $subtotal) : 0;
         $total = $subtotal + $shipping;
+        $rawThreshold = \App\Models\Setting::get('free_delivery_threshold');
+        $freeDeliveryThreshold = ($rawThreshold !== null && $rawThreshold !== '' && (float) $rawThreshold > 0)
+            ? (float) $rawThreshold
+            : null;
 
-        return view('cart', compact('cartItems', 'subtotal', 'shipping', 'total'));
+        return view('cart', compact('cartItems', 'subtotal', 'shipping', 'total', 'freeDeliveryThreshold'));
     }
 
     public function add(Request $request, $id)

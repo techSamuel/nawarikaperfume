@@ -1,7 +1,8 @@
+@php $sidebarItemCount = array_sum(array_column($cartItems, 'quantity')); @endphp
 <div class="sidebar-checkout-header">
-    <h2>Quick Checkout <span
-            style="font-size: 0.85rem; color: var(--accent-primary); background: var(--bg-primary); border: 1px solid var(--border-color); padding: 2px 10px; border-radius: var(--radius-full); font-weight: 700; margin-left: 8px; vertical-align: middle;">({{ array_sum(array_column($cartItems, 'quantity')) }}
-            {{ Str::plural('item', array_sum(array_column($cartItems, 'quantity'))) }})</span></h2>
+    <h2>{{ __('messages.quick_checkout') }} <span
+            style="font-size: 0.85rem; color: var(--accent-primary); background: var(--bg-primary); border: 1px solid var(--border-color); padding: 2px 10px; border-radius: var(--radius-full); font-weight: 700; margin-left: 8px; vertical-align: middle;">({{ $sidebarItemCount }}
+            {{ $sidebarItemCount === 1 ? __('messages.item_singular') : __('messages.item_plural') }})</span></h2>
     <button type="button" class="close-sidebar-btn" onclick="closeCheckoutSidebar()">&times;</button>
 </div>
 
@@ -9,12 +10,12 @@
     @if(empty($cartItems))
         <div style="text-align:center; padding: 40px 20px;">
             <div style="font-size:3rem; margin-bottom:16px;">🛒</div>
-            <p style="color:var(--text-secondary); margin-bottom: 24px;">Your cart is empty.</p>
-            <button type="button" class="btn btn-outline" onclick="closeCheckoutSidebar()">Continue Shopping</button>
+            <p style="color:var(--text-secondary); margin-bottom: 24px;">{{ __('messages.cart_empty') }}</p>
+            <button type="button" class="btn btn-outline" onclick="closeCheckoutSidebar()">{{ __('messages.continue_shopping') }}</button>
         </div>
     @else
         <form action="{{ route('checkout.store') }}" method="POST" id="quickCheckoutForm" style="height: 100%; width: 100%;"
-            onsubmit="const b=this.querySelector('button[type=submit]'); if(b){b.disabled=true; b.textContent='Placing Order...';}">
+            onsubmit="const b=this.querySelector('button[type=submit]'); if(b){b.disabled=true; b.textContent={{ json_encode(__('messages.placing_order')) }};}">
             @csrf
 
             <div style="height: 100%; overflow-y: auto; padding-bottom: 110px; -webkit-overflow-scrolling: touch;">
@@ -28,9 +29,9 @@
                     <div class="cro-free-delivery-box">
                         <div class="cro-free-delivery-text {{ $remainingForFree <= 0 ? 'is-unlocked' : '' }}">
                             @if($remainingForFree <= 0)
-                                🎉 Congrats! You unlocked <strong>FREE Delivery</strong>!
+                                {!! __('messages.free_delivery_unlocked_congrats') !!}
                             @else
-                                🚚 Add <strong>৳{{ number_format($remainingForFree, 0) }}</strong> more to unlock <strong>FREE Delivery</strong>!
+                                {!! __('messages.free_delivery_add_more', ['amount' => number_format($remainingForFree, 0)]) !!}
                             @endif
                         </div>
                         <div class="cro-free-delivery-track">
@@ -92,16 +93,16 @@
 
                 <div class="sidebar-cart-totals">
                     <div class="sidebar-cart-row">
-                        <span>Subtotal</span>
+                        <span>{{ __('messages.subtotal') }}</span>
                         <span>৳{{ number_format($subtotal, 2) }}</span>
                     </div>
                     <div class="sidebar-cart-row">
-                        <span>Shipping</span>
+                        <span>{{ __('messages.shipping') }}</span>
                         <span
-                            style="{{ $shipping == 0 ? 'color:#34d399; font-weight:700;' : '' }}">{{ $shipping == 0 ? 'FREE' : '৳' . number_format($shipping, 2) }}</span>
+                            style="{{ $shipping == 0 ? 'color:#34d399; font-weight:700;' : '' }}">{{ $shipping == 0 ? __('messages.free_upper') : '৳' . number_format($shipping, 2) }}</span>
                     </div>
                     <div class="sidebar-cart-row total">
-                        <span>Total (Cash on Delivery)</span>
+                        <span>{{ __('messages.total_cash_on_delivery') }}</span>
                         <span>৳{{ number_format($total, 2) }}</span>
                     </div>
                 </div>
@@ -110,7 +111,7 @@
                 @if(isset($upsellProducts) && $upsellProducts->count() > 0)
                     <div class="cro-upsell-box">
                         <div class="cro-upsell-title">
-                            ✨ Add a Pocket Scent &amp; Save on Delivery
+                            {{ __('messages.upsell_title') }}
                         </div>
                         <div style="display: flex; flex-direction: column; gap: 8px;">
                             @foreach($upsellProducts as $up)
@@ -133,7 +134,7 @@
                                             ৳{{ number_format($up->display_price, 0) }}</div>
                                     </div>
                                     <button type="button" onclick="quickUpsellAdd({{ $up->id }}, this)" class="cro-upsell-btn">
-                                        + Add
+                                        {{ __('messages.upsell_add') }}
                                     </button>
                                 </div>
                             @endforeach
@@ -145,9 +146,8 @@
                 <div class="cro-cod-banner">
                     <span style="font-size: 1.2rem; flex-shrink: 0;">💵</span>
                     <div>
-                        <strong>Cash on Delivery (Pay ৳0 Now)</strong><br>
-                        <span style="color: var(--text-secondary); font-size: 0.72rem;">হাতে পেয়ে প্রোডাক্ট দেখে টাকা পরিশোধ
-                            করুন • ১–৩ দিনে হোম ডেলিভারি</span>
+                        <strong>{{ __('messages.cod_pay_zero_banner') }}</strong><br>
+                        <span style="color: var(--text-secondary); font-size: 0.72rem;">{{ __('messages.cod_pay_zero_sub') }}</span>
                     </div>
                 </div>
 
@@ -155,7 +155,7 @@
                 <div class="sidebar-shipping-form">
                     <h3
                         style="margin-bottom: 14px; font-size: 1.05rem; border-bottom: 1px solid var(--border-color); padding-bottom: 8px;">
-                        Delivery Details / ডেলিভারি তথ্য</h3>
+                        {{ __('messages.delivery_details') }}</h3>
 
                     @if(isset($settings['checkout_warning_text']) && !empty($settings['checkout_warning_text']))
                         <div class="alert alert-warning" style="margin-bottom: 14px; font-size: 0.8rem; padding: 10px;">
@@ -172,26 +172,26 @@
                     @endif
 
                     <div class="form-group">
-                        <label for="sidebar_name">Full Name / আপনার নাম *</label>
+                        <label for="sidebar_name">{{ __('messages.full_name') }} *</label>
                         <input type="text" id="sidebar_name" name="name" class="form-control"
-                            value="{{ auth()->user()?->name }}" placeholder="আপনার সম্পূর্ণ নাম লিখুন" autocomplete="name"
+                            value="{{ auth()->user()?->name }}" placeholder="{{ __('messages.full_name_placeholder') }}" autocomplete="name"
                             required>
                     </div>
                     <div class="form-group">
-                        <label for="sidebar_phone">Phone Number / মোবাইল নম্বর *</label>
+                        <label for="sidebar_phone">{{ __('messages.phone_number') }} *</label>
                         <input type="tel" inputmode="tel" id="sidebar_phone" name="phone" class="form-control"
                             value="{{ auth()->user()?->phone }}" placeholder="01XXXXXXXXX" autocomplete="tel" required>
                     </div>
                     <div class="form-group">
-                        <label for="sidebar_address">Full Address / সম্পূর্ণ ঠিকানা *</label>
+                        <label for="sidebar_address">{{ __('messages.full_address') }} *</label>
                         <textarea id="sidebar_address" name="address" class="form-control" rows="2"
-                            placeholder="বাসা/ফ্ল্যাট, রোড, এলাকা, থানা, জেলা..." autocomplete="street-address"
+                            placeholder="{{ __('messages.full_address_placeholder') }}" autocomplete="street-address"
                             required>{{ auth()->user()?->address }}</textarea>
                     </div>
                     <div class="form-group">
-                        <label for="sidebar_notes">Order Notes (Optional)</label>
+                        <label for="sidebar_notes">{{ __('messages.order_notes') }}</label>
                         <textarea id="sidebar_notes" name="notes" class="form-control" rows="2"
-                            placeholder="যেকোনো নির্দেশনা (ঐচ্ছিক)..."></textarea>
+                            placeholder="{{ __('messages.order_notes_placeholder') }}"></textarea>
                     </div>
                 </div>
             </div>
@@ -200,7 +200,7 @@
                 style="position: absolute; bottom: 0; left: 0; right: 0; background: var(--bg-secondary); z-index: 10; box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.25);">
                 <button type="submit" class="btn btn-primary btn-block btn-lg"
                     style="border-radius: 0; margin: 0; padding: 17px; box-shadow: none; font-weight: 800;">
-                    ✅ Confirm Order (COD) — ৳{{ number_format($total, 2) }}
+                    {{ __('messages.confirm_order_cod') }} — ৳{{ number_format($total, 2) }}
                 </button>
             </div>
         </form>

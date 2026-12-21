@@ -90,8 +90,50 @@
 
     <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ file_exists(public_path('css/app.css')) ? filemtime(public_path('css/app.css')) : time() }}">
     <!-- Non-blocking Google Fonts -->
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Orbitron:wght@400;700&family=Space+Grotesk:wght@300;400;700&display=swap" media="print" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Orbitron:wght@400;700&family=Space+Grotesk:wght@300;400;700&display=swap"></noscript>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Orbitron:wght@400;700&family=Space+Grotesk:wght@300;400;700&display=swap" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Orbitron:wght@400;700&family=Space+Grotesk:wght@300;400;700&display=swap"></noscript>
+    <style>
+        html[lang="bn"] body {
+            font-family: 'Hind Siliguri', 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+        .nav-lang-switcher {
+            display: inline-flex;
+            align-items: center;
+            border: 1px solid var(--border-color);
+            border-radius: 999px;
+            padding: 2px;
+            background: var(--bg-secondary);
+            gap: 2px;
+            flex-shrink: 0;
+        }
+        .nav-lang-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 4px 8px;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-decoration: none;
+            color: var(--text-secondary);
+            line-height: 1.1;
+            transition: all 0.18s ease;
+            white-space: nowrap;
+        }
+        .nav-lang-btn:hover {
+            color: var(--text-primary);
+        }
+        .nav-lang-btn.is-active {
+            background: var(--accent-primary);
+            color: #fff;
+        }
+        @media (max-width: 480px) {
+            .nav-lang-btn {
+                padding: 4px 6px;
+                font-size: 0.68rem;
+            }
+        }
+    </style>
 
     <!-- Global Organization & WebSite Structured Data -->
     <script type="application/ld+json">{!! json_encode($globalSchema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}</script>
@@ -400,7 +442,7 @@
                 <li><a href="{{ route('home') }}" class="{{ request()->routeIs('home') ? 'active' : '' }}">{{ __('messages.home') }}</a></li>
                 <li><a href="{{ route('shop') }}" class="{{ request()->routeIs('shop') ? 'active' : '' }}">{{ __('messages.shop') }}</a></li>
                 @if(($settings['custom_combo_enabled'] ?? '1') === '1')
-                    <li><a href="{{ route('custom-combo.index') }}" class="{{ request()->routeIs('custom-combo.*') ? 'active' : '' }}">Customise Combo</a></li>
+                    <li><a href="{{ route('custom-combo.index') }}" class="{{ request()->routeIs('custom-combo.*') ? 'active' : '' }}">{{ __('messages.customise_combo') }}</a></li>
                 @endif
                 <li><a href="{{ route('order.track.page') }}">{{ __('messages.track_order') }}</a></li>
                 @auth
@@ -411,6 +453,13 @@
                 @endauth
                 
                 <div class="mobile-auth-links" style="display: none; padding-top: 20px; margin-top: auto; border-top: 1px solid var(--border-color); flex-direction: column; gap: 10px;">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 2px;">
+                        <span style="font-size:0.84rem; font-weight:600; color:var(--text-secondary);">🌐 {{ __('messages.language') }}</span>
+                        <div class="nav-lang-switcher" aria-label="{{ __('messages.language') }}">
+                            <a href="{{ route('language.switch', 'en') }}" class="nav-lang-btn {{ app()->getLocale() === 'en' ? 'is-active' : '' }}">EN</a>
+                            <a href="{{ route('language.switch', 'bn') }}" class="nav-lang-btn {{ app()->getLocale() === 'bn' ? 'is-active' : '' }}">বাংলা</a>
+                        </div>
+                    </div>
                     @guest
                         <a href="{{ route('login') }}" class="btn btn-outline btn-block">{{ __('messages.login') }}</a>
                         <a href="{{ route('register') }}" class="btn btn-primary btn-block">{{ __('messages.register') }}</a>
@@ -424,9 +473,13 @@
             </ul>
 
             <div class="navbar-actions">
+                <div class="nav-lang-switcher" id="navbarLangSwitcher" role="group" aria-label="{{ __('messages.language') }}" title="{{ __('messages.language') }}">
+                    <a href="{{ route('language.switch', 'en') }}" class="nav-lang-btn {{ app()->getLocale() === 'en' ? 'is-active' : '' }}" hreflang="en">EN</a>
+                    <a href="{{ route('language.switch', 'bn') }}" class="nav-lang-btn {{ app()->getLocale() === 'bn' ? 'is-active' : '' }}" hreflang="bn">বাং</a>
+                </div>
                 <button id="themeToggle" type="button" class="btn btn-sm btn-outline" style="padding: 6px 10px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px; font-size: 0.78rem; font-weight: 700; white-space: nowrap;" aria-label="Toggle Theme (Auto BD Time / Light / Dark)" title="Theme Mode">
                     <span id="themeToggleIcon">🌗</span>
-                    <span id="themeToggleLabel" class="theme-toggle-text">Auto</span>
+                    <span id="themeToggleLabel" class="theme-toggle-text">{{ __('messages.theme_auto') }}</span>
                 </button>
                 <style>
                     @media (max-width: 480px) {
@@ -434,17 +487,17 @@
                         #themeToggle { padding: 6px 8px !important; }
                     }
                 </style>
-                    <a href="javascript:void(0)" onclick="openGlobalSearch()" class="nav-icon-link" title="Search">
+                    <a href="javascript:void(0)" onclick="openGlobalSearch()" class="nav-icon-link" title="{{ __('messages.search') }}">
                         <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="2" fill="none"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                     </a>
-                    <a href="{{ route('wishlist.index') }}" class="nav-icon-link" title="Wishlist">
+                    <a href="{{ route('wishlist.index') }}" class="nav-icon-link" title="{{ __('messages.wishlist') }}">
                         <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="2" fill="none"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
                         @php
                             $wishlistCount = \App\Models\Wishlist::where(auth()->check() ? ['user_id' => auth()->id()] : ['session_id' => session()->getId()])->count();
                         @endphp
                         <span class="cart-badge" id="navWishlistBadge" style="{{ $wishlistCount > 0 ? 'display:inline-flex;' : 'display:none;' }}">{{ $wishlistCount }}</span>
                     </a>
-                    <a href="javascript:void(0)" onclick="openCheckoutSidebar()" class="nav-icon-link" title="View Cart">
+                    <a href="javascript:void(0)" onclick="openCheckoutSidebar()" class="nav-icon-link" title="{{ __('messages.view_cart') }}">
                         <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" fill="none"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
                         @php
                             $cartCount = 0;
@@ -459,12 +512,12 @@
 
                 <div class="desktop-auth">
                     @guest
-                        <a href="{{ route('login') }}" class="btn btn-sm btn-outline">Login</a>
-                        <a href="{{ route('register') }}" class="btn btn-sm btn-primary">Sign Up</a>
+                        <a href="{{ route('login') }}" class="btn btn-sm btn-outline">{{ __('messages.login') }}</a>
+                        <a href="{{ route('register') }}" class="btn btn-sm btn-primary">{{ __('messages.register') }}</a>
                     @else
                         <form method="POST" action="{{ route('logout') }}" style="display:inline;">
                             @csrf
-                            <button type="submit" class="btn btn-sm btn-outline">Logout</button>
+                            <button type="submit" class="btn btn-sm btn-outline">{{ __('messages.logout') }}</button>
                         </form>
                     @endguest
                 </div>
@@ -515,7 +568,7 @@
                             {{ $settings['site_name'] ?? 'LUXE' }}
                         @endif
                     </div>
-                    <p class="footer-desc">Your premium destination for curated collections and exclusive products. Experience luxury shopping redefined.</p>
+                    <p class="footer-desc">{{ __('messages.footer_desc') }}</p>
                     <div style="margin-top: 16px; color: var(--text-secondary); font-size: 0.9rem;">
                         @if(isset($settings['contact_email']) && $settings['contact_email'])
                             <p style="margin-bottom: 4px;">✉️ {{ $settings['contact_email'] }}</p>
@@ -526,35 +579,35 @@
                     </div>
                 </div>
                 <div>
-                    <h4>Shop</h4>
+                    <h4>{{ __('messages.shop') }}</h4>
                     <ul class="footer-links">
-                        <li><a href="{{ route('shop') }}">All Products</a></li>
+                        <li><a href="{{ route('shop') }}">{{ __('messages.all_products') }}</a></li>
                         @if(($settings['custom_combo_enabled'] ?? '1') === '1')
-                            <li><a href="{{ route('custom-combo.index') }}">Customise Combo</a></li>
+                            <li><a href="{{ route('custom-combo.index') }}">{{ __('messages.customise_combo') }}</a></li>
                         @endif
-                        <li><a href="{{ route('shop', ['sort' => 'latest']) }}">New Arrivals</a></li>
-                        <li><a href="{{ route('shop', ['sort' => 'price_low']) }}">Best Deals</a></li>
+                        <li><a href="{{ route('shop', ['sort' => 'latest']) }}">{{ __('messages.new_arrivals') }}</a></li>
+                        <li><a href="{{ route('shop', ['sort' => 'price_low']) }}">{{ __('messages.best_deals') }}</a></li>
                     </ul>
                 </div>
                 <div>
-                    <h4>Account</h4>
+                    <h4>{{ __('messages.account') }}</h4>
                     <ul class="footer-links">
                         @guest
-                            <li><a href="{{ route('login') }}">Login</a></li>
-                            <li><a href="{{ route('register') }}">Register</a></li>
+                            <li><a href="{{ route('login') }}">{{ __('messages.login') }}</a></li>
+                            <li><a href="{{ route('register') }}">{{ __('messages.register') }}</a></li>
                         @else
-                            <li><a href="{{ route('account.orders') }}">My Orders</a></li>
-                            <li><a href="{{ route('profile.edit') }}">Profile</a></li>
+                            <li><a href="{{ route('account.orders') }}">{{ __('messages.my_orders') }}</a></li>
+                            <li><a href="{{ route('profile.edit') }}">{{ __('messages.profile') }}</a></li>
                         @endguest
-                        <li><a href="{{ route('wishlist.index') }}">My Wishlist</a></li>
-                        <li><a href="{{ route('cart.index') }}">Cart</a></li>
+                        <li><a href="{{ route('wishlist.index') }}">{{ __('messages.my_wishlist') }}</a></li>
+                        <li><a href="{{ route('cart.index') }}">{{ __('messages.cart') }}</a></li>
                     </ul>
                 </div>
                 <div>
-                    <h4>Support</h4>
+                    <h4>{{ __('messages.support') }}</h4>
                     <ul class="footer-links">
-                        <li><a href="{{ route('contact') }}">Contact Us</a></li>
-                        <li><a href="{{ route('faq') }}">FAQs</a></li>
+                        <li><a href="{{ route('contact') }}">{{ __('messages.contact_us') }}</a></li>
+                        <li><a href="{{ route('faq') }}">{{ __('messages.faqs') }}</a></li>
                         <li><a href="{{ route('shipping.policy') }}">{{ __('messages.shipping_policy') }}</a></li>
                         <li><a href="{{ route('return.policy') }}">{{ __('messages.return_policy') }}</a></li>
                         <li><a href="{{ route('privacy.policy') }}">{{ __('messages.privacy_policy') }}</a></li>
@@ -564,18 +617,18 @@
 
             <div class="footer-newsletter-banner" style="margin-top: 36px; padding: 24px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-md); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px;">
                 <div style="max-width: 440px;">
-                    <h4 style="font-size: 1.15rem; font-weight: 600; color: var(--text-primary); margin-bottom: 6px;">Subscribe to Our Newsletter</h4>
-                    <p style="font-size: 0.875rem; color: var(--text-secondary); margin: 0;">Get exclusive updates, new product arrivals, and discount deals directly to your inbox.</p>
+                    <h4 style="font-size: 1.15rem; font-weight: 600; color: var(--text-primary); margin-bottom: 6px;">{{ __('messages.subscribe_title') }}</h4>
+                    <p style="font-size: 0.875rem; color: var(--text-secondary); margin: 0;">{{ __('messages.subscribe_desc') }}</p>
                 </div>
                 <form id="footerSubscribeForm" onsubmit="handleNewsletterSubscribe(event)" style="display: flex; flex-wrap: wrap; gap: 10px; flex: 1; max-width: 460px; width: 100%;">
                     @csrf
-                    <input type="email" id="subscribeEmailInput" name="email" required placeholder="Enter your email address..." style="flex: 1; min-width: 180px; padding: 11px 14px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-card); color: var(--text-primary); font-size: 0.92rem;">
-                    <button type="submit" id="subscribeSubmitBtn" class="btn btn-primary" style="padding: 11px 20px; font-weight: 600; white-space: nowrap; border-radius: var(--radius-sm);">Subscribe</button>
+                    <input type="email" id="subscribeEmailInput" name="email" required placeholder="{{ __('messages.subscribe_placeholder') }}" style="flex: 1; min-width: 180px; padding: 11px 14px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-card); color: var(--text-primary); font-size: 0.92rem;">
+                    <button type="submit" id="subscribeSubmitBtn" class="btn btn-primary" style="padding: 11px 20px; font-weight: 600; white-space: nowrap; border-radius: var(--radius-sm);">{{ __('messages.subscribe_btn') }}</button>
                 </form>
             </div>
 
             <div class="footer-bottom">
-                <p>&copy; {{ date('Y') }} {{ $settings['site_name'] ?? 'LUXE' }} Store. All rights reserved. | Cash on Delivery Only</p>
+                <p>&copy; {{ date('Y') }} {{ $settings['site_name'] ?? 'LUXE' }} {{ __('messages.footer_copyright') }}</p>
             </div>
         </div>
     </footer>
@@ -637,13 +690,13 @@
                 if (iconEl && labelEl) {
                     if (mode === 'auto') {
                         iconEl.textContent = resolved === 'light' ? '🌤️' : '🌗';
-                        labelEl.textContent = 'Auto';
+                        labelEl.textContent = @json(__('messages.theme_auto'));
                     } else if (mode === 'light') {
                         iconEl.textContent = '☀️';
-                        labelEl.textContent = 'Light';
+                        labelEl.textContent = @json(__('messages.theme_light'));
                     } else {
                         iconEl.textContent = '🌙';
-                        labelEl.textContent = 'Dark';
+                        labelEl.textContent = @json(__('messages.theme_dark'));
                     }
                 }
                 if (themeToggle) {
@@ -666,8 +719,8 @@
                 applySiteTheme(next);
                 if (typeof showToast === 'function') {
                     const msg = next === 'auto'
-                        ? 'Theme: Auto (BD Time GMT+6)'
-                        : (next === 'light' ? 'Theme: Light Mode' : 'Theme: Dark Mode');
+                        ? @json(__('messages.theme_toast_auto'))
+                        : (next === 'light' ? @json(__('messages.theme_toast_light')) : @json(__('messages.theme_toast_dark')));
                     showToast(msg, 'info');
                 }
             });
@@ -697,10 +750,10 @@
             </div>
             <div class="bottom-cart-info">
                 <span class="bottom-cart-total">৳{{ number_format($cartTotal, 2) }}</span>
-                <span class="bottom-cart-text">Total Price</span>
+                <span class="bottom-cart-text">{{ __('messages.total_price') }}</span>
             </div>
         </div>
-        <button type="button" onclick="openCheckoutSidebar()" class="btn-bottom-order">Order Now</button>
+        <button type="button" onclick="openCheckoutSidebar()" class="btn-bottom-order">{{ __('messages.buy') }}</button>
     </div>
 
     <script>
@@ -801,7 +854,7 @@
     {{-- QUICK CHECKOUT SIDEBAR --}}
     <div id="quick-checkout-overlay" class="sidebar-checkout-overlay" onclick="closeCheckoutSidebar()"></div>
     <div id="quick-checkout-sidebar" class="sidebar-checkout-wrapper">
-        <div style="padding: 40px 20px; text-align: center;">Loading...</div>
+        <div style="padding: 40px 20px; text-align: center;">{{ __('messages.loading') }}</div>
     </div>
 
     <script>
@@ -815,7 +868,7 @@
                 const originalText = submitBtn.innerHTML;
                 
                 submitBtn.disabled = true;
-                submitBtn.innerHTML = 'Adding...';
+                submitBtn.innerHTML = @json(__('messages.adding'));
 
                 // Attach Meta Click ID (fbc), Browser ID (fbp), and fbclid for 100% CAPI match
                 try {
@@ -950,7 +1003,7 @@
         function quickUpsellAdd(productId, btn) {
             if (btn) {
                 btn.disabled = true;
-                btn.textContent = 'Adding...';
+                btn.textContent = @json(__('messages.adding'));
             }
             const formData = new FormData();
             formData.append('_token', '{{ csrf_token() }}');
@@ -983,13 +1036,13 @@
                     }
                     refreshNavCartCount();
                     openCheckoutSidebar(true);
-                    if (typeof showToast === 'function') showToast('Added to your order!', 'success');
+                    if (typeof showToast === 'function') showToast(@json(__('messages.added_to_order')), 'success');
                 }
             })
             .catch(() => {
                 if (btn) {
                     btn.disabled = false;
-                    btn.textContent = '+ Add';
+                    btn.textContent = @json(__('messages.upsell_add'));
                 }
             });
         }
@@ -1106,7 +1159,7 @@
         }
 
         function removeCartItem(id) {
-            if(!confirm('Remove this item?')) return;
+            if(!confirm(@json(__('messages.remove_item_confirm')))) return;
             
             const formData = new FormData();
             formData.append('_token', '{{ csrf_token() }}');
@@ -1222,9 +1275,9 @@
                 <div class="cyber-category-select" style="position: relative; flex-shrink: 0;">
                     <select name="category" id="searchCategorySelect" onchange="triggerLiveSearch()" 
                             style="padding: 12px 36px 12px 14px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-md); color: var(--text-primary); font-size: 0.9rem; font-weight: 600; cursor: pointer; outline: none; appearance: none; -webkit-appearance: none;">
-                        <option value="">All Categories</option>
+                        <option value="">{{ __('messages.all_categories') }}</option>
                         @foreach($allCategories as $cat)
-                            <option value="{{ $cat->slug }}">{{ $cat->name }}</option>
+                            <option value="{{ $cat->slug }}">{{ $cat->translated_name }}</option>
                         @endforeach
                     </select>
                     <span style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; font-size: 0.75rem; color: var(--text-muted);">▼</span>
@@ -1232,14 +1285,14 @@
 
                 <div style="flex: 1; min-width: 180px; position: relative; display: flex; align-items: center;">
                     <span style="position: absolute; left: 12px; color: var(--text-muted); font-size: 1.05rem;">🔍</span>
-                    <input type="text" name="search" id="homeSearchInput" placeholder="Search perfumes, notes, categories..." 
+                    <input type="text" name="search" id="homeSearchInput" placeholder="{{ __('messages.search_placeholder') }}" 
                            autocomplete="off" 
                            style="width: 100%; padding: 12px 38px 12px 40px; background: transparent; border: none; color: var(--text-primary); font-size: 1rem; outline: none;">
                     <button type="button" id="clearSearchBtn" onclick="clearHomeSearch()" style="display: none; position: absolute; right: 10px; background: none; border: none; color: var(--text-muted); font-size: 1.1rem; cursor: pointer; padding: 4px;">✕</button>
                 </div>
 
                 <button type="submit" class="btn btn-primary" style="padding: 12px 24px; border-radius: var(--radius-md); font-weight: 700; flex-shrink: 0; display: flex; align-items: center; justify-content: center; gap: 8px;">
-                    <span>Search</span>
+                    <span>{{ __('messages.search') }}</span>
                 </button>
             </form>
 
@@ -1248,7 +1301,7 @@
             
             @if($quickProducts->count() > 0)
             <div style="margin: 16px auto 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 0.9rem; color: #fff;">
-                <span style="font-weight: 600; text-shadow: 0 2px 4px rgba(0,0,0,0.5);">Popular:</span>
+                <span style="font-weight: 600; text-shadow: 0 2px 4px rgba(0,0,0,0.5);">{{ __('messages.popular_searches') }}</span>
                 @foreach($quickProducts as $fp)
                     <button type="button" onclick="setQuickSearch('{{ addslashes($fp->name) }}')" 
                             style="background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: var(--radius-full); padding: 6px 14px; color: #fff; font-size: 0.85rem; cursor: pointer; transition: all 0.2s ease; backdrop-filter: blur(4px);">
@@ -1382,18 +1435,20 @@
             searchDebounceTimer = setTimeout(() => {
                 if (!resultsBox) return;
                 resultsBox.style.display = 'block';
-                resultsBox.innerHTML = '<div style="text-align: center; padding: 20px; color: var(--text-muted); font-size: 0.9rem;">Searching products...</div>';
+                resultsBox.innerHTML = '<div style="text-align: center; padding: 20px; color: var(--text-muted); font-size: 0.9rem;">' + @json(__('messages.searching_products')) + '</div>';
 
                 fetch(`{{ route('api.products.search') }}?q=${encodeURIComponent(query)}&category=${encodeURIComponent(category)}`)
                     .then(res => res.json())
                     .then(data => {
                         currentFocusIndex = -1;
                         if (!data.results || data.results.length === 0) {
-                            resultsBox.innerHTML = '<div style="text-align: center; padding: 24px; color: var(--text-muted);"><div style="font-size: 2rem; margin-bottom: 6px;">🔍</div>No matching products found.</div>';
+                            resultsBox.innerHTML = '<div style="text-align: center; padding: 24px; color: var(--text-muted);"><div style="font-size: 2rem; margin-bottom: 6px;">🔍</div>' + @json(__('messages.no_matching_products')) + '</div>';
                             return;
                         }
 
-                        let html = '<div style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); font-weight: 700; margin-bottom: 10px; padding: 0 6px;">Search Results (' + data.results.length + ')</div>';
+                        const i18nInStock = @json(__('messages.in_stock'));
+                        const i18nOutStock = @json(__('messages.out_of_stock'));
+                        let html = '<div style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); font-weight: 700; margin-bottom: 10px; padding: 0 6px;">' + @json(__('messages.search_results')) + ' (' + data.results.length + ')</div>';
                         
                         data.results.forEach(product => {
                             html += `
@@ -1407,7 +1462,7 @@
                                         <span style="font-size: 0.72rem; color: var(--accent-primary); background: rgba(0, 128, 96, 0.1); padding: 2px 7px; border-radius: 4px; font-weight: 600;">${product.category_name}</span>
                                         ${product.gender_label ? `<span style="font-size: 0.7rem; color: var(--text-secondary); background: rgba(255,255,255,0.06); padding: 2px 6px; border-radius: 4px;">${product.gender_label}</span>` : ''}
                                         ${product.ml_label ? `<span style="font-size: 0.7rem; color: #93c5fd; background: rgba(59,130,246,0.12); padding: 2px 6px; border-radius: 4px; font-weight: 600;">${product.ml_label}</span>` : ''}
-                                        ${product.in_stock ? '<span style="font-size: 0.72rem; color: #10b981; font-weight: 600;">In Stock</span>' : '<span style="font-size: 0.72rem; color: #ef4444; font-weight: 600;">Out of Stock</span>'}
+                                        ${product.in_stock ? `<span style="font-size: 0.72rem; color: #10b981; font-weight: 600;">${i18nInStock}</span>` : `<span style="font-size: 0.72rem; color: #ef4444; font-weight: 600;">${i18nOutStock}</span>`}
                                     </div>
                                     ${product.scent_notes ? `<div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">🌿 ${product.scent_notes}</div>` : ''}
                                 </div>
@@ -1423,7 +1478,7 @@
                             html += `
                             <a href="{{ route('shop') }}?search=${encodeURIComponent(query)}&category=${encodeURIComponent(category)}" 
                                style="display: block; text-align: center; padding: 12px; margin-top: 8px; border-top: 1px solid var(--border-color); color: var(--accent-primary); font-weight: 700; font-size: 0.9rem; text-decoration: none;">
-                                View All Results for "${query}" →
+                                ${@json(__('messages.view_all_results_for'))} "${query}" →
                             </a>
                             `;
                         }
@@ -1432,7 +1487,7 @@
                     })
                     .catch(err => {
                         console.error(err);
-                        resultsBox.innerHTML = '<div style="text-align: center; padding: 16px; color: #ef4444;">Failed to load search results.</div>';
+                        resultsBox.innerHTML = '<div style="text-align: center; padding: 16px; color: #ef4444;">' + @json(__('messages.failed_load_search')) + '</div>';
                     });
             }, 250);
         }
@@ -1468,7 +1523,7 @@
             if (!email) return;
 
             btn.disabled = true;
-            btn.innerText = 'Subscribing...';
+            btn.innerText = @json(__('messages.subscribing'));
 
             fetch('{{ route("subscribe") }}', {
                 method: 'POST',
@@ -1482,7 +1537,7 @@
             .then(r => r.json())
             .then(data => {
                 btn.disabled = false;
-                btn.innerText = 'Subscribe';
+                btn.innerText = @json(__('messages.subscribe_btn'));
                 if (data.success) {
                     input.value = '';
                     if (typeof fbq === 'function') {
@@ -1499,7 +1554,7 @@
             })
             .catch(() => {
                 btn.disabled = false;
-                btn.innerText = 'Subscribe';
+                btn.innerText = @json(__('messages.subscribe_btn'));
                 showToast('Something went wrong. Please try again.', 'error');
             });
         }

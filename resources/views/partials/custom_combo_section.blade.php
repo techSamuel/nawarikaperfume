@@ -7,12 +7,16 @@
     $defaultImgUrl = $defaultPerfumeImg
         ? asset('uploads/' . $defaultPerfumeImg)
         : \App\Models\ComboPerfume::fallbackPlaceholderDataUri();
-    $sectionTitle = !empty($settings['custom_combo_section_title'])
-        ? $settings['custom_combo_section_title']
-        : 'Customise Your Perfume Combo';
-    $sectionSubtitle = !empty($settings['custom_combo_section_subtitle'])
-        ? $settings['custom_combo_section_subtitle']
-        : 'Pick your bottle pack (12 pcs 5ml, 8 pcs 6ml, 4 pcs 15ml, 2 pcs 30ml) and choose your favourite fragrances.';
+    $sectionTitle = app()->getLocale() === 'bn'
+        ? __('messages.customise_combo_title')
+        : (!empty($settings['custom_combo_section_title'])
+            ? $settings['custom_combo_section_title']
+            : __('messages.customise_combo_title'));
+    $sectionSubtitle = app()->getLocale() === 'bn'
+        ? __('messages.customise_combo_subtitle')
+        : (!empty($settings['custom_combo_section_subtitle'])
+            ? $settings['custom_combo_section_subtitle']
+            : __('messages.customise_combo_subtitle'));
     $globalDelivery = (float) ($settings['global_delivery_charge'] ?? 50);
 
     $variationMap = $comboVariations->keyBy(fn($v) => strtolower(trim($v->name)));
@@ -129,7 +133,7 @@
                         <button type="button"
                                 class="btn {{ $index === 0 ? 'btn-primary' : 'btn-outline' }} btn-block combo-select-pack-btn"
                                 style="margin-top: auto; border-radius: 0; padding: 12px;">
-                            {{ $index === 0 ? '✓ Selected Pack' : 'Select This Pack' }}
+                            {{ $index === 0 ? __('messages.selected_pack') : __('messages.select_this_pack') }}
                         </button>
                     </div>
                 </div>
@@ -141,15 +145,15 @@
             <div class="combo-workbench-header">
                 <div>
                     <h3 id="comboSelectedPackTitle" style="margin: 0; font-size: 1.15rem; font-weight: 800; color: var(--text-primary);">
-                        {{ $firstPack->name }} — Choose {{ $firstPack->item_count }} Perfumes ({{ $firstPack->bottle_size }})
+                        {{ $firstPack->name }} — {{ __('messages.choose_perfumes') }} {{ $firstPack->item_count }} {{ __('messages.perfumes_word') }} ({{ $firstPack->bottle_size }})
                     </h3>
                     <p id="comboSelectionSummaryText" style="margin: 4px 0 0; font-size: 0.85rem; color: var(--text-secondary);">
-                        Tap + or click any perfume card to add it to your box. Filter by Male or Female below.
+                        {{ __('messages.combo_picker_hint') }}
                     </p>
                 </div>
 
                 <div class="combo-progress-pill" id="comboProgressPill">
-                    <span id="comboProgressCount">0</span> / <span id="comboProgressTarget">{{ $firstPack->item_count }}</span> Selected
+                    <span id="comboProgressCount">0</span> / <span id="comboProgressTarget">{{ $firstPack->item_count }}</span> {{ __('messages.selected') }}
                 </div>
             </div>
 
@@ -157,27 +161,27 @@
             <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
                 <div class="combo-gender-filters" role="tablist" aria-label="Filter perfumes by gender" style="margin-bottom: 0;">
                     <button type="button" class="combo-gender-tab active" data-gender="all" onclick="filterComboGender('all', this)">
-                        All ({{ $comboPerfumes->count() }})
+                        {{ __('messages.all') }} ({{ $comboPerfumes->count() }})
                     </button>
                     @if($maleCount > 0)
                         <button type="button" class="combo-gender-tab" data-gender="male" onclick="filterComboGender('male', this)">
-                            ♂ Male ({{ $maleCount }})
+                            ♂ {{ __('messages.male') }} ({{ $maleCount }})
                         </button>
                     @endif
                     @if($femaleCount > 0)
                         <button type="button" class="combo-gender-tab" data-gender="female" onclick="filterComboGender('female', this)">
-                            ♀ Female ({{ $femaleCount }})
+                            ♀ {{ __('messages.female') }} ({{ $femaleCount }})
                         </button>
                     @endif
                     @if($unisexCount > 0)
                         <button type="button" class="combo-gender-tab" data-gender="unisex" onclick="filterComboGender('unisex', this)">
-                            ⚧ Unisex ({{ $unisexCount }})
+                            ⚧ {{ __('messages.unisex') }} ({{ $unisexCount }})
                         </button>
                     @endif
                 </div>
                 <div style="position: relative; min-width: 220px; flex: 1; max-width: 340px;">
                     <span style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 0.9rem; pointer-events: none;">🔍</span>
-                    <input type="text" id="comboPerfumeLiveSearch" placeholder="Type perfume name or scent note..." autocomplete="off"
+                    <input type="text" id="comboPerfumeLiveSearch" placeholder="{{ __('messages.combo_search_placeholder') }}" autocomplete="off"
                            style="width: 100%; padding: 9px 12px 9px 34px; border-radius: 999px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); font-size: 0.85rem; outline: none;">
                 </div>
             </div>
@@ -236,9 +240,9 @@
 
                 <div class="combo-footer-meta">
                     <div>
-                        <span style="font-size: 0.78rem; color: var(--text-muted); display: block;">Combo Price</span>
+                        <span style="font-size: 0.78rem; color: var(--text-muted); display: block;">{{ __('messages.combo_price') }}</span>
                         <strong id="comboFooterPrice" style="font-size: 1.3rem; color: var(--accent-primary);">৳{{ number_format((float) $firstPack->price, 2) }}</strong>
-                        <span id="comboFooterDelivery" style="font-size: 0.78rem; color: var(--text-secondary); margin-left: 8px;">({{ $firstPack->delivery_charge !== null ? ((float)$firstPack->delivery_charge == 0 ? 'Free Delivery' : 'Delivery ৳' . number_format((float)$firstPack->delivery_charge, 0)) : 'Delivery ৳' . number_format($globalDelivery, 0) }})</span>
+                        <span id="comboFooterDelivery" style="font-size: 0.78rem; color: var(--text-secondary); margin-left: 8px;">({{ $firstPack->delivery_charge !== null ? ((float)$firstPack->delivery_charge == 0 ? __('messages.free_delivery') : __('messages.shipping') . ' ৳' . number_format((float)$firstPack->delivery_charge, 0)) : __('messages.shipping') . ' ৳' . number_format($globalDelivery, 0) }})</span>
                     </div>
                 </div>
 
@@ -258,20 +262,20 @@
                         : '';
                 @endphp
                 <div class="combo-footer-actions" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
-                    <button type="button" class="btn btn-outline btn-sm btn-autofill-combo" onclick="autoFillPopularCombo()">✨ Auto-Fill Top Picks</button>
-                    <button type="button" class="btn btn-outline btn-sm" onclick="clearComboSelections()">Reset</button>
+                    <button type="button" class="btn btn-outline btn-sm btn-autofill-combo" onclick="autoFillPopularCombo()">{{ __('messages.auto_fill_top_picks') }}</button>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="clearComboSelections()">{{ __('messages.reset') }}</button>
                     @if($showComboWa)
                         <button type="button" onclick="orderComboViaChat('whatsapp')" class="btn btn-sm btn-chat-wa" style="padding: 10px 14px; font-size: 0.84rem;">
-                            🟢 {{ $settings['buy_via_whatsapp_label'] ?? 'Buy via WhatsApp' }}
+                            🟢 {{ app()->getLocale() === 'bn' ? __('messages.buy_via_whatsapp') : ($settings['buy_via_whatsapp_label'] ?? __('messages.buy_via_whatsapp')) }}
                         </button>
                     @endif
                     @if($showComboMsg)
                         <button type="button" onclick="orderComboViaChat('messenger')" class="btn btn-sm btn-chat-msg" style="padding: 10px 14px; font-size: 0.84rem;">
-                            🔵 {{ $settings['buy_via_messenger_label'] ?? 'Buy via Messenger' }}
+                            🔵 {{ app()->getLocale() === 'bn' ? __('messages.buy_via_messenger') : ($settings['buy_via_messenger_label'] ?? __('messages.buy_via_messenger')) }}
                         </button>
                     @endif
                     <button type="submit" id="comboAddSubmitBtn" class="btn btn-primary" disabled style="padding: 13px 28px; font-weight: 700;">
-                        Select {{ $firstPack->item_count }} Perfumes to Order
+                        {{ __('messages.select_perfumes_to_order', ['count' => $firstPack->item_count]) }}
                     </button>
                 </div>
             </form>
@@ -350,7 +354,7 @@
                     navigator.clipboard.writeText(message).catch(() => {});
                 }
                 if (typeof showToast === 'function') {
-                    showToast('Combo details copied! Paste in Messenger if needed.', 'info');
+                    showToast(@json(__('messages.combo_details_copied')), 'info');
                 }
                 const base = '{{ $comboMsgBase ?? '' }}';
                 window.open(base + (base.includes('?') ? '&' : '?') + 'text=' + encodeURIComponent(message), '_blank', 'noopener');
@@ -376,7 +380,7 @@
                 if (btn) {
                     btn.classList.toggle('btn-primary', isThis);
                     btn.classList.toggle('btn-outline', !isThis);
-                    btn.textContent = isThis ? '✓ Selected Pack' : 'Select This Pack';
+                    btn.textContent = isThis ? @json(__('messages.selected_pack')) : @json(__('messages.select_this_pack'));
                 }
             });
 
@@ -386,7 +390,7 @@
             updatePerfumeImagesForSize(sizeKey);
 
             document.getElementById('comboPackIdInput').value = String(packId);
-            document.getElementById('comboSelectedPackTitle').textContent = `${activePackName} — Choose ${activePackTarget} Perfumes (${activePackSize})`;
+            document.getElementById('comboSelectedPackTitle').textContent = `${activePackName} — ${@json(__('messages.choose_perfumes'))} ${activePackTarget} ${@json(__('messages.perfumes_word'))} (${activePackSize})`;
             document.getElementById('comboProgressTarget').textContent = String(activePackTarget);
             document.getElementById('comboFooterPrice').textContent = '৳' + activePackPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             document.getElementById('comboFooterDelivery').textContent = deliveryText ? `(${deliveryText})` : '';
@@ -418,7 +422,7 @@
             if (delta > 0) {
                 if (currentTotal >= activePackTarget) {
                     if (typeof showToast === 'function') {
-                        showToast(`Pack limit (${activePackTarget}) reached! Remove one or switch to a larger pack.`, 'info');
+                        showToast(@json(__('messages.pack_limit_reached', ['count' => '__N__'])).replace('__N__', String(activePackTarget)), 'info');
                     }
                     return;
                 }
@@ -443,7 +447,7 @@
             let remaining = Math.max(0, activePackTarget - getTotalSelected());
             if (remaining <= 0) {
                 if (typeof showToast === 'function') {
-                    showToast('Your combo box is already full! Click Order Combo Now.', 'info');
+                    showToast(@json(__('messages.combo_already_full')), 'info');
                 }
                 return;
             }
@@ -527,9 +531,12 @@
             const submitBtn = document.getElementById('comboAddSubmitBtn');
             if (submitBtn) {
                 submitBtn.disabled = !isComplete;
+                const priceText = activePackPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                const tplOne = @json(__('messages.select_more_perfume', ['count' => '__N__']));
+                const tplMany = @json(__('messages.select_more_perfumes', ['count' => '__N__']));
                 submitBtn.textContent = isComplete
-                    ? `Order Combo Now — ৳${activePackPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                    : `Select ${remaining} More Perfume${remaining === 1 ? '' : 's'}`;
+                    ? (@json(__('messages.order_combo_now')) + ' — ৳' + priceText)
+                    : (remaining === 1 ? tplOne : tplMany).replace('__N__', String(remaining));
             }
         }
 
@@ -547,7 +554,7 @@
             const btn = document.getElementById('comboAddSubmitBtn');
             const origText = btn.textContent;
             btn.disabled = true;
-            btn.textContent = 'Adding Combo...';
+            btn.textContent = @json(__('messages.adding_combo'));
 
             const formData = new FormData(form);
             try {

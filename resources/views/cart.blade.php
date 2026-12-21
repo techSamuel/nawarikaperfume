@@ -1,10 +1,11 @@
 @extends('layouts.app')
-@section('title', 'Shopping Cart')
+@section('title', __('messages.shopping_cart'))
 @section('meta_robots', 'noindex, nofollow')
 
 @section('content')
+@php $cartTotalQty = array_sum(array_column($cartItems, 'quantity')); @endphp
 <div class="container cart-page">
-    <h1>Shopping Cart <span style="font-size: 1.1rem; color: var(--accent-primary); font-weight: 600; margin-left: 8px;">({{ array_sum(array_column($cartItems, 'quantity')) }} {{ Str::plural('item', array_sum(array_column($cartItems, 'quantity'))) }})</span></h1>
+    <h1>{{ __('messages.shopping_cart') }} <span style="font-size: 1.1rem; color: var(--accent-primary); font-weight: 600; margin-left: 8px;">({{ $cartTotalQty }} {{ $cartTotalQty === 1 ? __('messages.item_singular') : __('messages.item_plural') }})</span></h1>
 
     @if(count($cartItems) > 0)
         <div class="cart-layout">
@@ -48,21 +49,21 @@
                 <div style="display:flex; justify-content:space-between; margin-top:8px;">
                     <form action="{{ route('cart.clear') }}" method="POST">
                         @csrf
-                        <button type="submit" class="btn btn-outline btn-sm">Clear Cart</button>
+                        <button type="submit" class="btn btn-outline btn-sm">{{ __('messages.clear_cart') }}</button>
                     </form>
-                    <a href="{{ route('shop') }}" class="btn btn-outline btn-sm">← Continue Shopping</a>
+                    <a href="{{ route('shop') }}" class="btn btn-outline btn-sm">{{ __('messages.continue_shopping_arrow') }}</a>
                 </div>
             </div>
 
             <div class="cart-summary">
-                <h2>Order Summary</h2>
+                <h2>{{ __('messages.order_summary') }}</h2>
                 <div class="cart-summary-row">
-                    <span>Subtotal</span>
+                    <span>{{ __('messages.subtotal') }}</span>
                     <span>৳{{ number_format($subtotal, 2) }}</span>
                 </div>
                 <div class="cart-summary-row">
-                    <span>Shipping</span>
-                    <span>{{ $shipping == 0 ? 'Free' : '৳' . number_format($shipping, 2) }}</span>
+                    <span>{{ __('messages.shipping') }}</span>
+                    <span>{{ $shipping == 0 ? __('messages.free') : '৳' . number_format($shipping, 2) }}</span>
                 </div>
                 @if(!empty($freeDeliveryThreshold) && $freeDeliveryThreshold > 0 && $subtotal > 0)
                     @php
@@ -72,9 +73,9 @@
                     <div class="cro-free-delivery-box" style="margin: 12px 0;">
                         <div class="cro-free-delivery-text {{ $cartRemaining <= 0 ? 'is-unlocked' : '' }}">
                             @if($cartRemaining <= 0)
-                                🎉 FREE Delivery Unlocked!
+                                {!! __('messages.free_delivery_unlocked_short') !!}
                             @else
-                                🚚 Add <strong>৳{{ number_format($cartRemaining, 0) }}</strong> more for <strong>FREE Delivery</strong>!
+                                {!! __('messages.free_delivery_add_more_short', ['amount' => number_format($cartRemaining, 0)]) !!}
                             @endif
                         </div>
                         <div class="cro-free-delivery-track">
@@ -83,25 +84,25 @@
                     </div>
                 @endif
                 <div class="cart-summary-row total">
-                    <span>Total (COD)</span>
+                    <span>{{ __('messages.total_cod') }}</span>
                     <span>৳{{ number_format($total, 2) }}</span>
                 </div>
                 <div class="cod-badge" style="margin-top:14px; margin-bottom:16px;">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg>
-                    Cash on Delivery — Pay ৳0 Now (হাতে পেয়ে টাকা দিন)
+                    {{ __('messages.cod_pay_zero_cart') }}
                 </div>
                 <button type="button" onclick="if(typeof openCheckoutSidebar==='function'){openCheckoutSidebar();}else{window.location.href='{{ route('checkout.index') }}';}" class="btn btn-primary btn-block btn-lg" style="margin-bottom: 10px; font-weight: 800;">
-                    ⚡ Quick Checkout (1 Step) — ৳{{ number_format($total, 2) }}
+                    {{ __('messages.quick_checkout_1step') }} — ৳{{ number_format($total, 2) }}
                 </button>
-                <a href="{{ route('checkout.index') }}" class="btn btn-outline btn-block">Full Checkout Page →</a>
+                <a href="{{ route('checkout.index') }}" class="btn btn-outline btn-block">{{ __('messages.full_checkout_page') }}</a>
             </div>
         </div>
     @else
         <div class="cart-empty">
             <div style="font-size:4rem; margin-bottom:16px;">🛒</div>
-            <h2>Your cart is empty</h2>
-            <p style="color:var(--text-secondary);">Looks like you haven't added any items yet.</p>
-            <a href="{{ route('shop') }}" class="btn btn-primary btn-lg">Start Shopping →</a>
+            <h2>{{ __('messages.cart_empty_title') }}</h2>
+            <p style="color:var(--text-secondary);">{{ __('messages.cart_empty_sub') }}</p>
+            <a href="{{ route('shop') }}" class="btn btn-primary btn-lg">{{ __('messages.start_shopping') }}</a>
         </div>
     @endif
 </div>

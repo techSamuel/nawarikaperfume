@@ -97,12 +97,12 @@
                         <div class="hero-slide-bg" style="background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));"></div>
                         <div class="hero-slide-content hero-text-center hero-style-{{ $textStyle }} hero-anim-{{ $textAnim }}">
                             <div class="hero-text-inner">
-                                <div class="hero-badge-tag">🔥 Huge Discounts</div>
-                                <h1 class="hero-headline">Welcome to {{ $siteBrand }}</h1>
+                                <div class="hero-badge-tag">🔥 {{ __('messages.huge_discounts') }}</div>
+                                <h1 class="hero-headline">{{ __('messages.welcome_to') }} {{ $siteBrand }}</h1>
                                 @php $renderedMainHeading = true; @endphp
-                                <p class="hero-description">Upload slider images from the Admin Settings to replace this banner.</p>
+                                <p class="hero-description">{{ __('messages.featured_subtitle') }}</p>
                                 <div class="hero-btn-wrap">
-                                    <a href="{{ route('shop') }}" class="hero-cta-btn">Explore Offers <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg></a>
+                                    <a href="{{ route('shop') }}" class="hero-cta-btn">{{ __('messages.explore_offers') }} <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg></a>
                                 </div>
                             </div>
                         </div>
@@ -151,43 +151,43 @@
             <div class="home-trust-item">
                 <span style="font-size:1.25rem; flex-shrink:0;">💵</span>
                 <div style="min-width:0;">
-                    <div style="font-size:0.82rem; font-weight:800; color:var(--text-primary); line-height:1.2;">Cash on Delivery</div>
-                    <div style="font-size:0.71rem; color:var(--text-muted); margin-top:2px;">অগ্রিম ছাড়াই হাতে পেয়ে পেমেন্ট</div>
+                    <div style="font-size:0.82rem; font-weight:800; color:var(--text-primary); line-height:1.2;">{{ __('messages.trust_cod_title') }}</div>
+                    <div style="font-size:0.71rem; color:var(--text-muted); margin-top:2px;">{{ __('messages.trust_cod_sub') }}</div>
                 </div>
             </div>
             <div class="home-trust-item">
                 <span style="font-size:1.25rem; flex-shrink:0;">✨</span>
                 <div style="min-width:0;">
-                    <div style="font-size:0.82rem; font-weight:800; color:var(--text-primary); line-height:1.2;">Long-Lasting Scents</div>
-                    <div style="font-size:0.71rem; color:var(--text-muted); margin-top:2px;">দীর্ঘস্থায়ী প্রিমিয়াম ইন্সপায়ার্ড অয়েল</div>
+                    <div style="font-size:0.82rem; font-weight:800; color:var(--text-primary); line-height:1.2;">{{ __('messages.trust_scents_title') }}</div>
+                    <div style="font-size:0.71rem; color:var(--text-muted); margin-top:2px;">{{ __('messages.trust_scents_sub') }}</div>
                 </div>
             </div>
             <div class="home-trust-item">
                 <span style="font-size:1.25rem; flex-shrink:0;">🚚</span>
                 <div style="min-width:0;">
-                    <div style="font-size:0.82rem; font-weight:800; color:var(--text-primary); line-height:1.2;">1–3 Days Home Delivery</div>
-                    <div style="font-size:0.71rem; color:var(--text-muted); margin-top:2px;">সারা বাংলাদেশে দ্রুত হোম ডেলিভারি</div>
+                    <div style="font-size:0.82rem; font-weight:800; color:var(--text-primary); line-height:1.2;">{{ __('messages.trust_delivery_title') }}</div>
+                    <div style="font-size:0.71rem; color:var(--text-muted); margin-top:2px;">{{ __('messages.trust_delivery_sub') }}</div>
                 </div>
             </div>
             <div class="home-trust-item">
                 <span style="font-size:1.25rem; flex-shrink:0;">🛡️</span>
                 <div style="min-width:0;">
-                    <div style="font-size:0.82rem; font-weight:800; color:var(--text-primary); line-height:1.2;">Check Before You Pay</div>
-                    <div style="font-size:0.71rem; color:var(--text-muted); margin-top:2px;">ডেলিভারি ম্যানের সামনে দেখে নিন</div>
+                    <div style="font-size:0.82rem; font-weight:800; color:var(--text-primary); line-height:1.2;">{{ __('messages.trust_check_title') }}</div>
+                    <div style="font-size:0.71rem; color:var(--text-muted); margin-top:2px;">{{ __('messages.trust_check_sub') }}</div>
                 </div>
             </div>
         </div>
 
         <div class="home-quick-pills">
-            <a href="{{ route('shop', ['gender' => 'male']) }}" class="pill-badge pill-male">♂ Men's Perfumes</a>
-            <a href="{{ route('shop', ['gender' => 'female']) }}" class="pill-badge pill-female">♀ Women's Perfumes</a>
-            <a href="{{ route('shop', ['gender' => 'unisex']) }}" class="pill-badge pill-unisex">⚧ Unisex</a>
+            <a href="{{ route('shop', ['gender' => 'male']) }}" class="pill-badge pill-male">♂ {!! __('messages.mens_perfumes') !!}</a>
+            <a href="{{ route('shop', ['gender' => 'female']) }}" class="pill-badge pill-female">♀ {!! __('messages.womens_perfumes') !!}</a>
+            <a href="{{ route('shop', ['gender' => 'unisex']) }}" class="pill-badge pill-unisex">⚧ {{ __('messages.unisex') }}</a>
             <a href="{{ route('shop', ['size' => '5ml']) }}" class="pill-badge pill-neutral">🧴 5ml (৳149)</a>
             <a href="{{ route('shop', ['size' => '6ml']) }}" class="pill-badge pill-neutral">🧴 6ml (৳199)</a>
             <a href="{{ route('shop', ['size' => '15ml']) }}" class="pill-badge pill-neutral">🧴 15ml (৳349)</a>
             <a href="{{ route('shop', ['size' => '30ml']) }}" class="pill-badge pill-neutral">🧴 30ml (৳499)</a>
             @if(($settings['custom_combo_enabled'] ?? '1') === '1')
-                <a href="{{ route('custom-combo.index') }}" class="pill-badge pill-combo">🧪 Custom Combo</a>
+                <a href="{{ route('custom-combo.index') }}" class="pill-badge pill-combo">🧪 {{ __('messages.custom_combo_pill') }}</a>
             @endif
         </div>
     </div>
@@ -218,7 +218,7 @@
                             <span class="product-card-badge badge-sale">-{{ $product->discount_percent }}%</span>
                         @endif
                         @if(!$product->isInStock())
-                            <span class="product-card-badge badge-out">Sold Out</span>
+                            <span class="product-card-badge badge-out">{{ __('messages.sold_out') }}</span>
                         @endif
                     </a>
                     <div class="product-card-body product-card-body-pad">
@@ -274,13 +274,13 @@
     <div class="container">
         <div class="custom-combo-home-promo">
             <div class="promo-copy">
-                <span class="promo-badge">✨ Build Your Own Box</span>
-                <h2>{{ !empty($settings['custom_combo_section_title']) ? $settings['custom_combo_section_title'] : 'Customise Your Perfume Combo' }}</h2>
-                <p>{{ !empty($settings['custom_combo_section_subtitle']) ? $settings['custom_combo_section_subtitle'] : 'Pick your bottle pack (8 pcs 6ml, 4 pcs 15ml, 2 pcs 30ml) and choose your favourite fragrances.' }}</p>
+                <span class="promo-badge">✨ {{ __('messages.build_your_own_box') }}</span>
+                <h2>{{ app()->getLocale() === 'bn' ? __('messages.customise_combo_title') : (!empty($settings['custom_combo_section_title']) ? $settings['custom_combo_section_title'] : __('messages.customise_combo_title')) }}</h2>
+                <p>{{ app()->getLocale() === 'bn' ? __('messages.customise_combo_subtitle') : (!empty($settings['custom_combo_section_subtitle']) ? $settings['custom_combo_section_subtitle'] : __('messages.customise_combo_subtitle')) }}</p>
             </div>
             <div class="promo-action">
                 <a href="{{ route('custom-combo.index') }}" class="btn btn-primary promo-cta-btn">
-                    🧪 Customise Combo Now →
+                    🧪 {{ __('messages.customise_combo_cta') }}
                 </a>
             </div>
         </div>
@@ -308,7 +308,7 @@
                     </div>
                     <div class="category-card-overlay">
                         <h3>{{ $category->translated_name }}</h3>
-                        <span>{{ $category->products_count }} Products</span>
+                        <span>{{ $category->products_count }} {{ __('messages.products_count') }}</span>
                     </div>
                 </a>
             @endforeach
@@ -337,7 +337,7 @@
                         @else
                             <div class="img-placeholder">🛍️</div>
                         @endif
-                        <span class="product-card-badge badge-new">New</span>
+                        <span class="product-card-badge badge-new">{{ __('messages.new_badge') }}</span>
                     </a>
                     <div class="product-card-body product-card-body-pad">
                         @if($product->gender_label || $product->ml_label)
@@ -393,8 +393,8 @@
 <section class="section" style="background: var(--bg-card); border-top: 1px solid var(--border-color);">
     <div class="container">
         <div class="section-header" style="text-align: center; max-width: 680px; margin: 0 auto 40px;">
-            <h2 style="font-size: 2rem; font-weight: 800; color: var(--text-primary);">Frequently Asked Questions</h2>
-            <p style="color: var(--text-secondary); font-size: 1.05rem;">সাধারণ জিজ্ঞাসা ও তার উত্তর</p>
+            <h2 style="font-size: 2rem; font-weight: 800; color: var(--text-primary);">{{ __('messages.faq_heading') }}</h2>
+            <p style="color: var(--text-secondary); font-size: 1.05rem;">{{ __('messages.faq_subheading') }}</p>
         </div>
 
         <div class="faq-container" style="max-width: 800px; margin: 0 auto;">

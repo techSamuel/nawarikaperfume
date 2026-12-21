@@ -1,16 +1,16 @@
 @extends('layouts.app')
 
-@section('title', 'My Wishlist')
+@section('title', __('messages.my_wishlist'))
 @section('meta_robots', 'noindex, nofollow')
 
 @section('content')
 <div class="container" style="padding: 40px 20px; min-height: 60vh;">
     <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; border-bottom: 1px solid var(--border-color); padding-bottom: 16px;">
         <div>
-            <h1 style="font-size: clamp(1.5rem, 4vw, 2rem); font-weight: 700; color: var(--text-primary); margin: 0 0 6px 0;">My Wishlist</h1>
-            <p style="color: var(--text-secondary); margin: 0; font-size: 0.92rem;">Manage the items you've saved for later.</p>
+            <h1 style="font-size: clamp(1.5rem, 4vw, 2rem); font-weight: 700; color: var(--text-primary); margin: 0 0 6px 0;">{{ __('messages.my_wishlist') }}</h1>
+            <p style="color: var(--text-secondary); margin: 0; font-size: 0.92rem;">{{ __('messages.wishlist_subtitle') }}</p>
         </div>
-        <a href="{{ route('shop') }}" class="btn btn-outline btn-sm">Continue Shopping →</a>
+        <a href="{{ route('shop') }}" class="btn btn-outline btn-sm">{{ __('messages.continue_shopping') }} →</a>
     </div>
 
     @if($wishlistItems->count() > 0)
@@ -70,12 +70,12 @@
     @else
         <div style="text-align: center; padding: 80px 20px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-lg); margin-top: 20px;">
             <div style="font-size: 3.5rem; margin-bottom: 16px;">🤍</div>
-            <h2 style="font-size: 1.5rem; color: var(--text-primary); margin-bottom: 10px;">Your Wishlist is Empty</h2>
+            <h2 style="font-size: 1.5rem; color: var(--text-primary); margin-bottom: 10px;">{{ __('messages.wishlist_empty_title') }}</h2>
             <p style="color: var(--text-secondary); max-width: 450px; margin: 0 auto 24px auto;">
-                Explore our store and tap the heart icon on any product to save your favorite perfumes and items for later!
+                {{ __('messages.wishlist_empty_desc') }}
             </p>
             <a href="{{ route('shop') }}" class="btn btn-primary" style="padding: 12px 28px; font-size: 1rem;">
-                Start Exploring
+                {{ __('messages.start_exploring') }}
             </a>
         </div>
     @endif
@@ -105,7 +105,7 @@
                     badge.style.display = data.count > 0 ? 'inline-flex' : 'none';
                 }
 
-                showToast(data.message || 'Removed from wishlist', 'info');
+                showToast(data.message || @json(__('messages.removed_from_wishlist')), 'info');
 
                 if (data.count === 0) {
                     location.reload();
@@ -113,7 +113,7 @@
             }
         })
         .catch(() => {
-            showToast('Failed to remove item.', 'error');
+            showToast(@json(__('messages.failed_remove_item')), 'error');
         });
     }
 </script>

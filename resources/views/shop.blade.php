@@ -281,41 +281,41 @@
             <div class="shop-mobile-bar">
                 <div class="shop-mobile-search-wrap">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.35-4.35"></path></svg>
-                    <input type="search" id="shopMobileSearchInput" value="{{ request('search') }}" placeholder="Search perfume, note (vanilla, oud, rose)..." autocomplete="off">
+                    <input type="search" id="shopMobileSearchInput" value="{{ request('search') }}" placeholder="{{ __('messages.shop_search_placeholder') }}" autocomplete="off">
                 </div>
 
                 <div class="shop-mobile-controls-row">
                     <button type="button" class="shop-mobile-filter-trigger" id="shopMobileFilterBtn" onclick="openShopFilterDrawer()">
-                        <span>🎛️ Filters</span>
+                        <span>🎛️ {{ __('messages.filters') }}</span>
                         <span id="shopMobileFilterBadge" class="pill-badge pill-combo" style="font-size:0.68rem; padding:2px 7px; {{ $activeFilterCount > 0 ? '' : 'display:none;' }}">{{ $activeFilterCount }}</span>
                     </button>
                     <select id="shopMobileSortSelect" class="shop-mobile-sort-select" aria-label="Sort products">
-                        <option value="latest" {{ request('sort', 'latest') === 'latest' ? 'selected' : '' }}>Sort: Recommended</option>
-                        <option value="newest" {{ request('sort') === 'newest' ? 'selected' : '' }}>Sort: Newest</option>
-                        <option value="price_low" {{ request('sort') === 'price_low' ? 'selected' : '' }}>Price: Low → High</option>
-                        <option value="price_high" {{ request('sort') === 'price_high' ? 'selected' : '' }}>Price: High → Low</option>
-                        <option value="discount" {{ request('sort') === 'discount' ? 'selected' : '' }}>Biggest Discount</option>
-                        <option value="name" {{ request('sort') === 'name' ? 'selected' : '' }}>Name: A–Z</option>
+                        <option value="latest" {{ request('sort', 'latest') === 'latest' ? 'selected' : '' }}>{{ __('messages.sort_prefix') }} {{ __('messages.sort_recommended') }}</option>
+                        <option value="newest" {{ request('sort') === 'newest' ? 'selected' : '' }}>{{ __('messages.sort_prefix') }} {{ __('messages.sort_newest') }}</option>
+                        <option value="price_low" {{ request('sort') === 'price_low' ? 'selected' : '' }}>{{ __('messages.sort_price_low') }}</option>
+                        <option value="price_high" {{ request('sort') === 'price_high' ? 'selected' : '' }}>{{ __('messages.sort_price_high') }}</option>
+                        <option value="discount" {{ request('sort') === 'discount' ? 'selected' : '' }}>{{ __('messages.sort_discount') }}</option>
+                        <option value="name" {{ request('sort') === 'name' ? 'selected' : '' }}>{{ __('messages.sort_name') }}</option>
                     </select>
                 </div>
 
                 <div class="shop-quick-strip" aria-label="Quick filters">
-                    <button type="button" class="shop-quick-pill {{ !$hasAnyFilter ? 'is-active' : '' }}" data-quick-reset="1" onclick="applyQuickShopFilter('reset', '')">All</button>
-                    <button type="button" class="shop-quick-pill {{ $activeGender === 'male' ? 'is-active' : '' }}" data-quick-type="gender" data-quick-val="male" onclick="applyQuickShopFilter('gender', 'male')">♂ Male</button>
-                    <button type="button" class="shop-quick-pill {{ $activeGender === 'female' ? 'is-active' : '' }}" data-quick-type="gender" data-quick-val="female" onclick="applyQuickShopFilter('gender', 'female')">♀ Female</button>
-                    <button type="button" class="shop-quick-pill {{ $activeGender === 'unisex' ? 'is-active' : '' }}" data-quick-type="gender" data-quick-val="unisex" onclick="applyQuickShopFilter('gender', 'unisex')">⚧ Unisex</button>
-                    <button type="button" class="shop-quick-pill {{ strtolower((string) $activeSize) === 'combo' ? 'is-active' : '' }}" data-quick-type="size" data-quick-val="combo" onclick="applyQuickShopFilter('size', 'combo')">🎁 Combo</button>
+                    <button type="button" class="shop-quick-pill {{ !$hasAnyFilter ? 'is-active' : '' }}" data-quick-reset="1" onclick="applyQuickShopFilter('reset', '')">{{ __('messages.all') }}</button>
+                    <button type="button" class="shop-quick-pill {{ $activeGender === 'male' ? 'is-active' : '' }}" data-quick-type="gender" data-quick-val="male" onclick="applyQuickShopFilter('gender', 'male')">♂ {{ __('messages.male') }}</button>
+                    <button type="button" class="shop-quick-pill {{ $activeGender === 'female' ? 'is-active' : '' }}" data-quick-type="gender" data-quick-val="female" onclick="applyQuickShopFilter('gender', 'female')">♀ {{ __('messages.female') }}</button>
+                    <button type="button" class="shop-quick-pill {{ $activeGender === 'unisex' ? 'is-active' : '' }}" data-quick-type="gender" data-quick-val="unisex" onclick="applyQuickShopFilter('gender', 'unisex')">⚧ {{ __('messages.unisex') }}</button>
+                    <button type="button" class="shop-quick-pill {{ strtolower((string) $activeSize) === 'combo' ? 'is-active' : '' }}" data-quick-type="size" data-quick-val="combo" onclick="applyQuickShopFilter('size', 'combo')">🎁 {{ __('messages.combo') }}</button>
                     <button type="button" class="shop-quick-pill {{ strtolower((string) $activeSize) === '5ml' ? 'is-active' : '' }}" data-quick-type="size" data-quick-val="5ml" onclick="applyQuickShopFilter('size', '5ml')">5ml</button>
                     <button type="button" class="shop-quick-pill {{ strtolower((string) $activeSize) === '6ml' ? 'is-active' : '' }}" data-quick-type="size" data-quick-val="6ml" onclick="applyQuickShopFilter('size', '6ml')">6ml</button>
                     <button type="button" class="shop-quick-pill {{ strtolower((string) $activeSize) === '15ml' ? 'is-active' : '' }}" data-quick-type="size" data-quick-val="15ml" onclick="applyQuickShopFilter('size', '15ml')">15ml</button>
                     <button type="button" class="shop-quick-pill {{ strtolower((string) $activeSize) === '30ml' ? 'is-active' : '' }}" data-quick-type="size" data-quick-val="30ml" onclick="applyQuickShopFilter('size', '30ml')">30ml</button>
-                    <button type="button" class="shop-quick-pill {{ $activeOnSale ? 'is-active' : '' }}" data-quick-type="on_sale" data-quick-val="1" onclick="applyQuickShopFilter('on_sale', '1')">🔥 On Sale</button>
+                    <button type="button" class="shop-quick-pill {{ $activeOnSale ? 'is-active' : '' }}" data-quick-type="on_sale" data-quick-val="1" onclick="applyQuickShopFilter('on_sale', '1')">🔥 {{ __('messages.on_sale') }}</button>
                 </div>
             </div>
 
             <form action="{{ route('shop') }}" method="GET" id="shopFilterForm" class="shop-filter-form shop-sidebar-collapsible">
                 <div class="shop-drawer-header">
-                    <strong style="font-size: 1rem; color: var(--text-primary);">🎛️ Filter Perfumes</strong>
+                    <strong style="font-size: 1rem; color: var(--text-primary);">🎛️ {{ __('messages.filter_perfumes') }}</strong>
                     <button type="button" onclick="closeShopFilterDrawer()" aria-label="Close filters" style="background:none; border:none; color:var(--text-primary); font-size:1.6rem; line-height:1; cursor:pointer; padding:2px 6px;">&times;</button>
                 </div>
 
@@ -325,24 +325,24 @@
 
                 {{-- LIVE TYPE-AND-SEARCH (DESKTOP SIDEBAR) --}}
                 <div class="filter-card shop-desktop-search-card">
-                    <h3>Search</h3>
+                    <h3>{{ __('messages.search') }}</h3>
                     <div class="search-bar" style="max-width:100%;">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.35-4.35"></path></svg>
-                        <input type="text" name="search" id="shopLiveSearchInput" value="{{ request('search') }}" placeholder="Type perfume, note (e.g. vanilla, rose)..." autocomplete="off">
+                        <input type="text" name="search" id="shopLiveSearchInput" value="{{ request('search') }}" placeholder="{{ __('messages.shop_search_placeholder') }}" autocomplete="off">
                     </div>
                 </div>
 
                 {{-- GENDER FILTER --}}
                 <div class="filter-card">
-                    <h3>Gender</h3>
+                    <h3>{{ __('messages.gender') }}</h3>
                     <div class="shop-filter-chips">
                         <label class="shop-chip-label {{ !$activeGender ? 'is-active' : '' }}">
-                            <input type="radio" name="gender" value="" {{ !$activeGender ? 'checked' : '' }}> All
+                            <input type="radio" name="gender" value="" {{ !$activeGender ? 'checked' : '' }}> {{ __('messages.all') }}
                         </label>
                         @foreach($filterOptions['genders'] as $gKey => $gLabel)
                             <label class="shop-chip-label {{ $activeGender === $gKey ? 'is-active' : '' }}">
                                 <input type="radio" name="gender" value="{{ $gKey }}" {{ $activeGender === $gKey ? 'checked' : '' }}>
-                                {{ $gKey === 'male' ? '♂' : ($gKey === 'female' ? '♀' : '⚧') }} {{ $gLabel }}
+                                {{ $gKey === 'male' ? '♂' : ($gKey === 'female' ? '♀' : '⚧') }} {{ __('messages.' . $gKey) }}
                             </label>
                         @endforeach
                     </div>
@@ -350,15 +350,15 @@
 
                 {{-- BOTTLE SIZE / ML FILTER --}}
                 <div class="filter-card">
-                    <h3>Bottle Size / Type</h3>
+                    <h3>{{ __('messages.bottle_size_type') }}</h3>
                     <div class="shop-filter-chips">
                         <label class="shop-chip-label {{ !$activeSize ? 'is-active' : '' }}">
-                            <input type="radio" name="size" value="" {{ !$activeSize ? 'checked' : '' }}> All
+                            <input type="radio" name="size" value="" {{ !$activeSize ? 'checked' : '' }}> {{ __('messages.all') }}
                         </label>
                         @foreach($filterOptions['sizes'] as $sKey => $sLabel)
                             <label class="shop-chip-label {{ strtolower((string) $activeSize) === $sKey ? 'is-active' : '' }}">
                                 <input type="radio" name="size" value="{{ $sKey }}" {{ strtolower((string) $activeSize) === $sKey ? 'checked' : '' }}>
-                                {{ $sLabel }}
+                                {{ $sKey === 'combo' ? __('messages.combo') : $sLabel }}
                             </label>
                         @endforeach
                     </div>
@@ -366,7 +366,7 @@
 
                 {{-- SCENT FAMILY FILTER --}}
                 <div class="filter-card">
-                    <h3>Fragrance Family</h3>
+                    <h3>{{ __('messages.fragrance_family') }}</h3>
                     <div class="shop-filter-chips">
                         @foreach($filterOptions['families'] as $fam)
                             <label class="shop-chip-label {{ in_array($fam, $activeFamilies, true) ? 'is-active' : '' }}">
@@ -379,7 +379,7 @@
 
                 {{-- PERFUME NOTES FILTER --}}
                 <div class="filter-card">
-                    <h3>Perfume Notes</h3>
+                    <h3>{{ __('messages.perfume_notes') }}</h3>
                     <div class="shop-filter-chips" style="max-height: 175px; overflow-y: auto; padding-right: 4px;">
                         @foreach($filterOptions['notes'] as $note)
                             <label class="shop-chip-label {{ in_array($note, $activeNotes, true) ? 'is-active' : '' }}">
@@ -392,7 +392,7 @@
 
                 {{-- OCCASION / SEASON FILTER --}}
                 <div class="filter-card">
-                    <h3>Occasion &amp; Season</h3>
+                    <h3>{{ __('messages.occasion_season') }}</h3>
                     <div class="shop-filter-chips">
                         @foreach($filterOptions['occasions'] as $occ)
                             <label class="shop-chip-label {{ in_array($occ, $activeOccasions, true) ? 'is-active' : '' }}">
@@ -405,26 +405,26 @@
 
                 {{-- PRICE RANGE & DEALS --}}
                 <div class="filter-card">
-                    <h3>Price Range (৳)</h3>
+                    <h3>{{ __('messages.price_range') }}</h3>
                     <div class="shop-price-row">
-                        <input type="number" name="min_price" id="shopMinPrice" value="{{ $activeMinPrice }}" min="0" placeholder="Min ৳">
-                        <input type="number" name="max_price" id="shopMaxPrice" value="{{ $activeMaxPrice }}" min="0" placeholder="Max ৳">
+                        <input type="number" name="min_price" id="shopMinPrice" value="{{ $activeMinPrice }}" min="0" placeholder="{{ __('messages.min_price') }}">
+                        <input type="number" name="max_price" id="shopMaxPrice" value="{{ $activeMaxPrice }}" min="0" placeholder="{{ __('messages.max_price') }}">
                     </div>
                     <div class="shop-price-presets">
-                        <button type="button" class="shop-preset-btn" onclick="applyPricePreset('', 250)">Under ৳250</button>
+                        <button type="button" class="shop-preset-btn" onclick="applyPricePreset('', 250)">{{ __('messages.under_250') }}</button>
                         <button type="button" class="shop-preset-btn" onclick="applyPricePreset(250, 500)">৳250–৳500</button>
                         <button type="button" class="shop-preset-btn" onclick="applyPricePreset(500, 1000)">৳500–৳1000</button>
                         <button type="button" class="shop-preset-btn" onclick="applyPricePreset(1000, '')">৳1000+</button>
                     </div>
                     <label style="display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 0.82rem; font-weight: 600; cursor: pointer; color: var(--text-primary);">
                         <input type="checkbox" name="on_sale" value="1" {{ $activeOnSale ? 'checked' : '' }} style="accent-color: var(--accent-primary); width: 16px; height: 16px;">
-                        🔥 On Sale / Discounted Only
+                        🔥 {{ __('messages.on_sale_only') }}
                     </label>
                 </div>
 
                 {{-- CATEGORIES --}}
                 <div class="filter-card">
-                    <h3>Categories</h3>
+                    <h3>{{ __('messages.categories') }}</h3>
                     <ul class="filter-list">
                         <li>
                             <a href="{{ route('shop') }}" data-cat-slug="" class="shop-cat-link {{ !request('category') ? 'active' : '' }}">{{ __('messages.all_categories') }}</a>
@@ -440,13 +440,13 @@
                     </ul>
                 </div>
 
-                <a href="{{ route('shop') }}" class="btn btn-outline btn-block shop-desktop-reset-link" style="text-align: center;">✕ Reset All Filters</a>
+                <a href="{{ route('shop') }}" class="btn btn-outline btn-block shop-desktop-reset-link" style="text-align: center;">{{ __('messages.reset_all_filters') }}</a>
                 </div>
 
                 <div class="shop-drawer-footer">
-                    <a href="{{ route('shop') }}" class="btn btn-outline" style="padding: 11px 14px; font-size: 0.85rem;">Reset</a>
+                    <a href="{{ route('shop') }}" class="btn btn-outline" style="padding: 11px 14px; font-size: 0.85rem;">{{ __('messages.reset') }}</a>
                     <button type="button" class="btn btn-primary" onclick="closeShopFilterDrawer()" style="padding: 11px 16px; font-weight: 800; font-size: 0.9rem;">
-                        Apply &amp; View Results
+                        {{ __('messages.apply_view_results') }}
                     </button>
                 </div>
             </form>
@@ -460,23 +460,23 @@
                         @if(request('category'))
                             {{ $categories->firstWhere('slug', request('category'))->translated_name ?? __('messages.shop') }}
                         @elseif(request('search'))
-                            Results for "{{ request('search') }}"
+                            {{ __('messages.results_for') }} "{{ request('search') }}"
                         @else
                             {{ __('messages.shop') }}
                         @endif
                     </h1>
                     <div style="font-size: 0.84rem; color: var(--text-muted);">
-                        Showing {{ $products->total() }} {{ \Illuminate\Support\Str::plural('product', $products->total()) }}
+                        {{ __('messages.showing') }} {{ $products->total() }} {{ $products->total() === 1 ? __('messages.product_singular') : __('messages.product_plural') }}
                     </div>
                 </div>
                 <div class="shop-sort">
                     <select id="shopSortSelect" aria-label="Sort products">
-                        <option value="latest" {{ request('sort', 'latest') === 'latest' ? 'selected' : '' }}>Recommended</option>
-                        <option value="newest" {{ request('sort') === 'newest' ? 'selected' : '' }}>Newest First</option>
-                        <option value="price_low" {{ request('sort') === 'price_low' ? 'selected' : '' }}>Price: Low to High</option>
-                        <option value="price_high" {{ request('sort') === 'price_high' ? 'selected' : '' }}>Price: High to Low</option>
-                        <option value="discount" {{ request('sort') === 'discount' ? 'selected' : '' }}>Biggest Discount</option>
-                        <option value="name" {{ request('sort') === 'name' ? 'selected' : '' }}>Name: A-Z</option>
+                        <option value="latest" {{ request('sort', 'latest') === 'latest' ? 'selected' : '' }}>{{ __('messages.sort_recommended') }}</option>
+                        <option value="newest" {{ request('sort') === 'newest' ? 'selected' : '' }}>{{ __('messages.sort_newest') }}</option>
+                        <option value="price_low" {{ request('sort') === 'price_low' ? 'selected' : '' }}>{{ __('messages.sort_price_low') }}</option>
+                        <option value="price_high" {{ request('sort') === 'price_high' ? 'selected' : '' }}>{{ __('messages.sort_price_high') }}</option>
+                        <option value="discount" {{ request('sort') === 'discount' ? 'selected' : '' }}>{{ __('messages.sort_discount') }}</option>
+                        <option value="name" {{ request('sort') === 'name' ? 'selected' : '' }}>{{ __('messages.sort_name') }}</option>
                     </select>
                 </div>
             </div>
@@ -484,30 +484,30 @@
             @if($hasAnyFilter)
                 <div class="shop-active-bar">
                     @if($activeCatObj)
-                        <span class="shop-active-tag">Category: {{ $activeCatObj->translated_name }}</span>
+                        <span class="shop-active-tag">{{ __('messages.category_label') }}: {{ $activeCatObj->translated_name }}</span>
                     @endif
                     @if($activeGender)
-                        <span class="shop-active-tag">Gender: {{ ucfirst($activeGender) }}</span>
+                        <span class="shop-active-tag">{{ __('messages.gender') }}: {{ __('messages.' . strtolower($activeGender)) }}</span>
                     @endif
                     @if($activeSize)
-                        <span class="shop-active-tag">Size: {{ strtoupper($activeSize) }}</span>
+                        <span class="shop-active-tag">{{ __('messages.size_label') }}: {{ strtoupper($activeSize) }}</span>
                     @endif
                     @foreach($activeFamilies as $af)
-                        <span class="shop-active-tag">Family: {{ $af }}</span>
+                        <span class="shop-active-tag">{{ __('messages.family_label') }}: {{ $af }}</span>
                     @endforeach
                     @foreach($activeNotes as $an)
-                        <span class="shop-active-tag">Note: {{ $an }}</span>
+                        <span class="shop-active-tag">{{ __('messages.note_label') }}: {{ $an }}</span>
                     @endforeach
                     @foreach($activeOccasions as $ao)
-                        <span class="shop-active-tag">Occasion: {{ $ao }}</span>
+                        <span class="shop-active-tag">{{ __('messages.occasion_label') }}: {{ $ao }}</span>
                     @endforeach
                     @if($activeOnSale)
-                        <span class="shop-active-tag">🔥 On Sale</span>
+                        <span class="shop-active-tag">🔥 {{ __('messages.on_sale') }}</span>
                     @endif
                     @if($activeMinPrice || $activeMaxPrice)
-                        <span class="shop-active-tag">Price: ৳{{ $activeMinPrice ?: '0' }} – ৳{{ $activeMaxPrice ?: '∞' }}</span>
+                        <span class="shop-active-tag">{{ __('messages.price_label') }}: ৳{{ $activeMinPrice ?: '0' }} – ৳{{ $activeMaxPrice ?: '∞' }}</span>
                     @endif
-                    <a href="{{ route('shop') }}" style="font-size: 0.78rem; color: #f87171; font-weight: 700; text-decoration: underline;">Clear All</a>
+                    <a href="{{ route('shop') }}" style="font-size: 0.78rem; color: #f87171; font-weight: 700; text-decoration: underline;">{{ __('messages.clear_all') }}</a>
                 </div>
             @endif
 
@@ -527,17 +527,17 @@
                                 @if($product->isOnSale())
                                     <span class="product-card-badge badge-sale">-{{ $product->discount_percent }}%</span>
                                 @elseif($product->created_at->diffInDays(now()) < 7)
-                                    <span class="product-card-badge badge-new">New</span>
+                                    <span class="product-card-badge badge-new">{{ __('messages.new_badge') }}</span>
                                 @endif
                                 @if(!$product->isInStock())
-                                    <span class="product-card-badge badge-out">Sold Out</span>
+                                    <span class="product-card-badge badge-out">{{ __('messages.sold_out') }}</span>
                                 @endif
                             </a>
                             <div class="product-card-body product-card-body-pad">
                                 @if($product->gender_label || $product->ml_label)
                                     <div class="shop-card-meta-row">
                                         @if($product->gender_label)
-                                            <span class="pill-badge {{ $product->gender === 'male' ? 'pill-male' : ($product->gender === 'female' ? 'pill-female' : 'pill-unisex') }}" style="font-size:0.66rem; padding:2px 7px;">{{ $product->gender === 'male' ? '♂' : ($product->gender === 'female' ? '♀' : '⚧') }} {{ $product->gender_label }}</span>
+                                            <span class="pill-badge {{ $product->gender === 'male' ? 'pill-male' : ($product->gender === 'female' ? 'pill-female' : 'pill-unisex') }}" style="font-size:0.66rem; padding:2px 7px;">{{ $product->gender === 'male' ? '♂' : ($product->gender === 'female' ? '♀' : '⚧') }} {{ __('messages.' . strtolower($product->gender)) }}</span>
                                         @endif
                                         @if($product->ml_label)
                                             <span class="pill-badge pill-size" style="font-size:0.66rem; padding:2px 7px;">🧴 {{ $product->ml_label }}</span>
@@ -564,7 +564,7 @@
                                             {{ $product->isInStock() ? __('messages.buy') : __('messages.out_of_stock') }}
                                         </button>
                                     </form>
-                                    <button type="button" onclick="toggleWishlist({{ $product->id }}, this)" class="btn btn-outline product-card-wish-btn" title="Wishlist" aria-label="Add to Wishlist">
+                                    <button type="button" onclick="toggleWishlist({{ $product->id }}, this)" class="btn btn-outline product-card-wish-btn" title="{{ __('messages.wishlist') }}" aria-label="{{ __('messages.add_to_wishlist') }}">
                                         <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
                                     </button>
                                 </div>
@@ -579,9 +579,9 @@
             @else
                 <div class="empty-state">
                     <div class="empty-icon">🔍</div>
-                    <h3>No products found</h3>
-                    <p>Try adjusting your gender, perfume note, size, or price filters</p>
-                    <a href="{{ route('shop') }}" class="btn btn-outline">Clear Filters</a>
+                    <h3>{{ __('messages.no_products_found') }}</h3>
+                    <p>{{ __('messages.adjust_filters_hint') }}</p>
+                    <a href="{{ route('shop') }}" class="btn btn-outline">{{ __('messages.clear_filters') }}</a>
                 </div>
             @endif
         </div>

@@ -13,6 +13,12 @@ class SetLocale
 {
     public function handle(Request $request, Closure $next): Response
     {
+        // Admin panel always stays in English
+        if ($request->is('admin', 'admin/*')) {
+            App::setLocale('en');
+            return $next($request);
+        }
+
         $locale = session('app_locale');
 
         if (!$locale) {
@@ -21,7 +27,7 @@ class SetLocale
 
         if (!$locale) {
             try {
-                $settings = Cache::remember('site_settings', 60*24, function () {
+                $settings = Cache::remember('site_settings', 60 * 24, function () {
                     return Setting::pluck('value', 'key')->toArray();
                 });
                 $locale = $settings['default_language'] ?? 'en';
@@ -30,7 +36,7 @@ class SetLocale
             }
         }
 
-        if (in_array($locale, ['en', 'bn'])) {
+        if (in_array($locale, ['en', 'bn'], true)) {
             App::setLocale($locale);
         } else {
             App::setLocale('en');

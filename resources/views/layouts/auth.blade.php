@@ -1,10 +1,11 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="{{ $settings['theme_mode'] ?? 'dark' }}">
+<html lang="{{ app()->getLocale() }}" data-theme="{{ $settings['theme_mode'] ?? 'dark' }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>@yield('title', 'Authentication') — {{ $settings['site_name'] ?? 'LUXE Store' }}</title>
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
     
     @if(isset($settings['web_icon']) && $settings['web_icon'])
         <link rel="icon" href="{{ asset('uploads/' . $settings['web_icon']) }}">
@@ -34,6 +35,7 @@
     @endif
     
     <style>
+        html[lang="bn"] body { font-family: 'Hind Siliguri', 'Outfit', sans-serif; }
         [data-theme="dark"] .logo-light { display: none !important; }
         [data-theme="dark"] .logo-dark { display: inline-block !important; }
         [data-theme="light"] .logo-dark { display: none !important; }
@@ -43,8 +45,12 @@
 <body style="background: var(--bg-primary); color: var(--text-primary); transition: background-color 0.3s ease, color 0.3s ease;">
     <div class="auth-page" style="min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; position: relative; background: radial-gradient(circle at 50% 30%, var(--accent-glow) 0%, transparent 70%);">
         
-        {{-- Floating Theme Toggle Button --}}
-        <div style="position: absolute; top: 24px; right: 24px; z-index: 10;">
+        {{-- Floating Language & Theme Toggle Buttons --}}
+        <div style="position: absolute; top: 24px; right: 24px; z-index: 10; display:flex; align-items:center; gap:8px;">
+            <div style="display:inline-flex; align-items:center; border:1px solid var(--border-color); border-radius:999px; padding:3px; background:var(--bg-card); gap:2px;">
+                <a href="{{ route('language.switch', 'en') }}" style="padding:5px 10px; border-radius:999px; font-size:0.75rem; font-weight:700; text-decoration:none; {{ app()->getLocale() === 'en' ? 'background:var(--accent-primary); color:#fff;' : 'color:var(--text-secondary);' }}">EN</a>
+                <a href="{{ route('language.switch', 'bn') }}" style="padding:5px 10px; border-radius:999px; font-size:0.75rem; font-weight:700; text-decoration:none; {{ app()->getLocale() === 'bn' ? 'background:var(--accent-primary); color:#fff;' : 'color:var(--text-secondary);' }}">বাং</a>
+            </div>
             <button id="themeToggle" class="btn btn-sm btn-outline" style="width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; padding: 0; background: var(--bg-card); border: 1px solid var(--border-color);" aria-label="Toggle Theme">
                 <span class="light-icon" style="display:none; font-size: 1.2rem;">🌙</span>
                 <span class="dark-icon" style="font-size: 1.2rem;">☀️</span>

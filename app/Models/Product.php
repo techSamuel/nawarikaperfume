@@ -8,10 +8,30 @@ use Illuminate\Support\Str;
 class Product extends Model
 {
     protected $fillable = [
-        'category_id', 'gender', 'bottle_size', 'perfume_name', 'fb_product_id', 'name', 'name_bn', 'slug',
-        'description', 'description_bn', 'scent_notes', 'fragrance_family', 'occasion',
-        'price', 'sale_price', 'delivery_charge', 'image', 'gallery', 'videos', 'stock',
-        'is_active', 'is_featured', 'sort_order', 'featured_order',
+        'category_id',
+        'gender',
+        'bottle_size',
+        'perfume_name',
+        'fb_product_id',
+        'name',
+        'name_bn',
+        'slug',
+        'description',
+        'description_bn',
+        'scent_notes',
+        'fragrance_family',
+        'occasion',
+        'price',
+        'sale_price',
+        'delivery_charge',
+        'image',
+        'gallery',
+        'videos',
+        'stock',
+        'is_active',
+        'is_featured',
+        'sort_order',
+        'featured_order',
     ];
 
     protected $casts = [
@@ -143,19 +163,13 @@ class Product extends Model
 
     public function getTranslatedNameAttribute()
     {
-        $locale = app()->getLocale();
-        if ($locale === 'bn' && !empty($this->name_bn)) {
-            return $this->name_bn;
-        }
+        // Product names are always displayed as-is regardless of storefront UI locale
         return $this->name;
     }
 
     public function getTranslatedDescriptionAttribute()
     {
-        $locale = app()->getLocale();
-        if ($locale === 'bn' && !empty($this->description_bn)) {
-            return $this->description_bn;
-        }
+        // Product descriptions are always displayed as-is regardless of storefront UI locale
         return $this->description;
     }
 

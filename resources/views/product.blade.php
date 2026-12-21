@@ -185,12 +185,12 @@
 
             {{-- CYBER BREADCRUMB --}}
             <nav class="cyber-breadcrumb" aria-label="breadcrumb">
-                <a href="{{ route('home') }}">Home</a>
+                <a href="{{ route('home') }}">{{ __('messages.home') }}</a>
                 <span class="separator">/</span>
-                <a href="{{ route('shop') }}">Shop</a>
+                <a href="{{ route('shop') }}">{{ __('messages.shop') }}</a>
                 @if($product->category)
                     <span class="separator">/</span>
-                    <a href="{{ route('shop', ['category' => $product->category->slug]) }}">{{ $product->category->name }}</a>
+                    <a href="{{ route('shop', ['category' => $product->category->slug]) }}">{{ $product->category->translated_name }}</a>
                 @endif
                 <span class="separator">/</span>
                 <span class="current">{{ $product->name }}</span>
@@ -269,16 +269,16 @@
                     <div class="product-social-proof-strip" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin: 8px 0 12px;">
                         @if($reviewCount > 0)
                             <button type="button" onclick="jumpToProductTab('reviews')" class="pill-badge pill-rating" style="font-size:0.77rem;">
-                                ★ {{ number_format($avgRating, 1) }} <span style="opacity:0.85;">({{ $reviewCount }} {{ Str::plural('review', $reviewCount) }})</span>
+                                ★ {{ number_format($avgRating, 1) }} <span style="opacity:0.85;">({{ $reviewCount }} {{ $reviewCount === 1 ? __('messages.review_singular') : __('messages.review_plural') }})</span>
                             </button>
                         @endif
                         @if($proofShotCount > 0)
                             <button type="button" onclick="jumpToProductTab('screenshots')" class="pill-badge pill-proof" style="font-size:0.77rem;">
-                                📸 {{ $proofShotCount }}+ Customer Proofs
+                                📸 {{ $proofShotCount }}+ {{ __('messages.customer_proofs') }}
                             </button>
                         @endif
                         <span class="pill-badge pill-cod" style="font-size:0.77rem;">
-                            💵 Cash on Delivery • Pay ৳0 Now
+                            💵 {{ __('messages.cod_pay_zero_now') }}
                         </span>
                     </div>
 
@@ -286,7 +286,7 @@
                         <div style="display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 14px; align-items: center;">
                             @if($product->gender_label)
                                 <a href="{{ route('shop', ['gender' => $product->gender]) }}" class="pill-badge {{ $product->gender === 'male' ? 'pill-male' : ($product->gender === 'female' ? 'pill-female' : 'pill-unisex') }}">
-                                    {{ $product->gender === 'male' ? '♂' : ($product->gender === 'female' ? '♀' : '⚧') }} {{ $product->gender_label }}
+                                    {{ $product->gender === 'male' ? '♂' : ($product->gender === 'female' ? '♀' : '⚧') }} {{ __('messages.' . strtolower($product->gender)) }}
                                 </a>
                             @endif
                             @if($product->ml_label)
@@ -308,7 +308,7 @@
                             id="unitPriceDisplay">৳{{ number_format($product->display_price, 2) }}</span>
                         @if($product->isOnSale())
                             <span class="cyber-price-original">৳{{ number_format($product->price, 2) }}</span>
-                            <span class="cyber-discount-pill">{{ $product->discount_percent }}% OFF</span>
+                            <span class="cyber-discount-pill">{{ $product->discount_percent }}% {{ __('messages.off') }}</span>
                         @endif
                     </div>
 
@@ -316,7 +316,7 @@
                     @if(isset($sizeVariants) && $sizeVariants->count() > 1)
                         <div class="product-size-switcher" style="margin: 14px 0 18px;">
                             <div style="font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 8px;">
-                                🧴 Choose Bottle Size
+                                🧴 {{ __('messages.choose_bottle_size') }}
                             </div>
                             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px;">
                                 @foreach($sizeVariants as $variant)
@@ -325,7 +325,7 @@
                                        class="size-variant-pill {{ $isCurrentSize ? 'active' : '' }}"
                                        style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding:9px 8px; border-radius:10px; text-decoration:none; border:1px solid {{ $isCurrentSize ? 'var(--accent-primary)' : 'var(--border-color)' }}; background:{{ $isCurrentSize ? 'rgba(99, 102, 241, 0.16)' : 'var(--bg-card)' }}; color:var(--text-primary); position:relative; transition:all 0.18s ease;">
                                         @if($loop->last && $sizeVariants->count() >= 3)
-                                            <span style="position:absolute; top:-8px; right:6px; font-size:0.6rem; font-weight:800; padding:1px 5px; border-radius:999px; background:#10b981; color:#041f14; letter-spacing:0.3px;">BEST VALUE</span>
+                                            <span style="position:absolute; top:-8px; right:6px; font-size:0.6rem; font-weight:800; padding:1px 5px; border-radius:999px; background:#10b981; color:#041f14; letter-spacing:0.3px;">{{ __('messages.best_value') }}</span>
                                         @endif
                                         <span style="font-size:0.88rem; font-weight:800; color:{{ $isCurrentSize ? 'var(--accent-primary)' : 'var(--text-primary)' }};">
                                             {{ $variant->parsed_ml ?? '' }}ml
@@ -345,13 +345,13 @@
                             <div class="stock-meter-status">
                                 <span class="stock-dot"></span>
                                 @if($product->isInStock())
-                                    <span>In Stock & Ready to Ship</span>
+                                    <span>{{ __('messages.in_stock_ready') }}</span>
                                 @else
-                                    <span>Currently Out of Stock</span>
+                                    <span>{{ __('messages.currently_out_of_stock') }}</span>
                                 @endif
                             </div>
                             <span style="font-weight: 700;">
-                                {{ $product->isInStock() ? $product->stock . ' units left' : '0 available' }}
+                                {{ $product->isInStock() ? $product->stock . ' ' . __('messages.units_left') : __('messages.zero_available') }}
                             </span>
                         </div>
                         <div class="stock-meter-bar-track">
@@ -368,7 +368,7 @@
                             @csrf
 
                             <div class="cyber-qty-row">
-                                <span class="cyber-qty-label">Quantity:</span>
+                                <span class="cyber-qty-label">{{ __('messages.quantity') }}</span>
                                 <div class="cyber-qty-box">
                                     <button type="button" class="cyber-qty-btn" onclick="updateQty(-1)">−</button>
                                     <input type="number" name="quantity" id="qtyInput" value="1" min="1"
@@ -376,7 +376,7 @@
                                     <button type="button" class="cyber-qty-btn" onclick="updateQty(1)">+</button>
                                 </div>
                                 <span style="margin-left: auto; font-size: 0.85rem; color: var(--text-muted);">
-                                    Total: <strong id="totalPriceCalc"
+                                    {{ __('messages.total_label') }} <strong id="totalPriceCalc"
                                         style="color: var(--accent-primary);">৳{{ number_format($product->display_price, 2) }}</strong>
                                 </span>
                             </div>
@@ -389,7 +389,7 @@
                                         <circle cx="20" cy="21" r="1"></circle>
                                         <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
                                     </svg>
-                                    <span>Order Now — Cash on Delivery</span>
+                                    <span>{{ __('messages.order_now_cod') }}</span>
                                 </button>
                                 @php
                                     $isInWishlist = \App\Models\Wishlist::where('product_id', $product->id)
@@ -398,7 +398,7 @@
                                 @endphp
                                 <button type="button" class="btn-cyber-wishlist {{ $isInWishlist ? 'in-wishlist' : '' }}"
                                     onclick="toggleWishlist({{ $product->id }}, this)"
-                                    title="{{ $isInWishlist ? 'Remove from Wishlist' : 'Add to Wishlist' }}"
+                                    title="{{ $isInWishlist ? __('messages.remove_from_wishlist') : __('messages.add_to_wishlist') }}"
                                     style="padding: 0 16px; border: 1px solid var(--border-color); background: var(--bg-card); border-radius: var(--radius-md); display: flex; align-items: center; justify-content: center; color: {{ $isInWishlist ? '#ef4444' : 'var(--text-primary)' }}; cursor: pointer; transition: all 0.2s ease; min-width: 56px;">
                                     <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2"
                                         fill="{{ $isInWishlist ? 'currentColor' : 'none' }}">
@@ -412,23 +412,23 @@
                             {{-- INSTANT DELIVERY & RISK-FREE MICRO-REASSURANCE --}}
                             <div class="product-delivery-reassurance cro-free-delivery-box" style="margin-top: 10px; margin-bottom: 0; font-size: 0.79rem; color: var(--text-secondary); display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center;">
                                 <span>
-                                    🚚 Delivery:
+                                    🚚 {{ __('messages.delivery_label') }}
                                     <strong style="color: {{ $deliveryFee <= 0 ? 'var(--success)' : 'var(--text-primary)' }};">
-                                        {{ $deliveryFee <= 0 ? 'FREE' : '৳' . number_format($deliveryFee, 0) }}
+                                        {{ $deliveryFee <= 0 ? __('messages.free_upper') : '৳' . number_format($deliveryFee, 0) }}
                                     </strong>
                                     @if(($freeDeliveryThreshold ?? 0) > 0 && $product->display_price < $freeDeliveryThreshold && $deliveryFee > 0)
-                                        <span style="color: var(--success); font-weight: 700;">(Free over ৳{{ number_format($freeDeliveryThreshold, 0) }})</span>
+                                        <span style="color: var(--success); font-weight: 700;">({{ app()->getLocale() === 'bn' ? __('messages.free_over', ['amount' => number_format($freeDeliveryThreshold, 0)]) : __('messages.free_over') . ' ৳' . number_format($freeDeliveryThreshold, 0) }})</span>
                                     @endif
                                 </span>
-                                <span>⚡ 1–3 Days Home Delivery</span>
-                                <span>🛡️ Check &amp; Pay on Delivery</span>
+                                <span>⚡ {{ __('messages.express_1_3_days') }}</span>
+                                <span>🛡️ {{ __('messages.check_and_pay') }}</span>
                             </div>
                         </form>
                     @else
                         <div style="margin-bottom: 24px; display: flex; gap: 12px;">
                             <button type="button" class="btn btn-outline btn-lg" disabled
                                 style="flex: 1; opacity: 0.6; cursor: not-allowed;">
-                                Currently Out of Stock
+                                {{ __('messages.currently_out_of_stock') }}
                             </button>
                             @php
                                 $isInWishlist = \App\Models\Wishlist::where('product_id', $product->id)
@@ -436,7 +436,7 @@
                                     ->exists();
                             @endphp
                             <button type="button" class="btn-cyber-wishlist {{ $isInWishlist ? 'in-wishlist' : '' }}"
-                                onclick="toggleWishlist({{ $product->id }}, this)" title="Add to Wishlist"
+                                onclick="toggleWishlist({{ $product->id }}, this)" title="{{ __('messages.add_to_wishlist') }}"
                                 style="padding: 0 16px; border: 1px solid var(--border-color); background: var(--bg-card); border-radius: var(--radius-md); display: flex; align-items: center; justify-content: center; color: {{ $isInWishlist ? '#ef4444' : 'var(--text-primary)' }}; cursor: pointer; transition: all 0.2s ease; min-width: 56px;">
                                 <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2"
                                     fill="{{ $isInWishlist ? 'currentColor' : 'none' }}">
@@ -456,14 +456,20 @@
                             $buyWaDigits = '88' . $buyWaDigits;
                         }
                         $showBuyWhatsapp = $buyWaEnabled && $buyWaDigits !== '';
-                        $buyWaLabel = trim((string) ($settings['buy_via_whatsapp_label'] ?? '')) ?: 'Buy via WhatsApp';
+                        $rawBuyWaLabel = trim((string) ($settings['buy_via_whatsapp_label'] ?? ''));
+                        $buyWaLabel = ($rawBuyWaLabel === '' || (app()->getLocale() === 'bn' && strcasecmp($rawBuyWaLabel, 'Buy via WhatsApp') === 0))
+                            ? __('messages.buy_via_whatsapp')
+                            : $rawBuyWaLabel;
                         $buyWaTemplate = trim((string) ($settings['buy_via_whatsapp_message'] ?? ''))
                             ?: "Assalamu Alaikum! I want to order:\nProduct: {product_name}\nQty: {qty}\nTotal: ৳{total}\nLink: {product_url}";
 
                         $buyMsgEnabled = ($settings['buy_via_messenger_enabled'] ?? '1') === '1';
                         $rawBuyMsgUser = trim((string) ($settings['messenger_username'] ?? ''));
                         $showBuyMessenger = $buyMsgEnabled && $rawBuyMsgUser !== '';
-                        $buyMsgLabel = trim((string) ($settings['buy_via_messenger_label'] ?? '')) ?: 'Buy via Messenger';
+                        $rawBuyMsgLabel = trim((string) ($settings['buy_via_messenger_label'] ?? ''));
+                        $buyMsgLabel = ($rawBuyMsgLabel === '' || (app()->getLocale() === 'bn' && strcasecmp($rawBuyMsgLabel, 'Buy via Messenger') === 0))
+                            ? __('messages.buy_via_messenger')
+                            : $rawBuyMsgLabel;
                         $buyMsgBaseUrl = '';
                         if ($showBuyMessenger) {
                             $buyMsgBaseUrl = preg_match('/^https?:\/\//i', $rawBuyMsgUser)
@@ -541,7 +547,7 @@
                                         navigator.clipboard.writeText(message).catch(() => {});
                                     }
                                     if (typeof showToast === 'function') {
-                                        showToast('Order details copied! Paste in Messenger if needed.', 'info');
+                                        showToast(@json(__('messages.order_details_copied')), 'info');
                                     }
                                     const sep = '{{ $buyMsgBaseUrl }}'.includes('?') ? '&' : '?';
                                     const msgUrl = '{{ $buyMsgBaseUrl }}' + sep + 'text=' + encodeURIComponent(message);
@@ -556,8 +562,8 @@
                             <a href="{{ route('custom-combo.index') }}" class="btn-custom-combo-cta">
                                 <span class="combo-cta-icon">🧪</span>
                                 <span class="combo-cta-text">
-                                    <strong>{{ !empty($settings['custom_combo_section_title']) ? $settings['custom_combo_section_title'] : 'Customise Perfume Combo' }}</strong>
-                                    <small>Pick 5ml, 6ml, 15ml or 30ml bottles with your favourite scents</small>
+                                    <strong>{{ app()->getLocale() === 'bn' ? __('messages.customise_combo_title') : (!empty($settings['custom_combo_section_title']) ? $settings['custom_combo_section_title'] : __('messages.customise_combo')) }}</strong>
+                                    <small>{{ __('messages.combo_cta_sub') }}</small>
                                 </span>
                                 <span class="combo-cta-arrow">→</span>
                             </a>
@@ -571,19 +577,19 @@
                                 <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
                                 <line x1="1" y1="10" x2="23" y2="10"></line>
                             </svg>
-                            <span>Cash on Delivery</span>
+                            <span>{{ __('messages.cash_on_delivery') }}</span>
                         </div>
                         <div class="cyber-trust-card">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"></path>
                             </svg>
-                            <span>Express Delivery</span>
+                            <span>{{ __('messages.express_delivery') }}</span>
                         </div>
                         <div class="cyber-trust-card">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
                             </svg>
-                            <span>Long-Lasting Inspired</span>
+                            <span>{{ __('messages.long_lasting_inspired') }}</span>
                         </div>
                     </div>
 
@@ -594,8 +600,8 @@
             @if($includedPerfumes->count() > 0)
                 <div class="combo-included-section">
                     <div class="combo-included-header">
-                        <h3>🧴 Included Perfumes in This Combo ({{ $includedPerfumes->sum(fn($i) => max(1, (int) ($i->pivot->quantity ?? 1))) }} pcs)</h3>
-                        <p>Click any perfume below to view its full details, scent notes, and single bottle price.</p>
+                        <h3>🧴 {{ __('messages.included_perfumes_title') }} ({{ $includedPerfumes->sum(fn($i) => max(1, (int) ($i->pivot->quantity ?? 1))) }} {{ __('messages.pcs') }})</h3>
+                        <p>{{ __('messages.included_perfumes_sub') }}</p>
                     </div>
                     <div class="combo-included-grid">
                         @foreach($includedPerfumes as $cItem)
@@ -621,7 +627,7 @@
                                         @if($cMl)
                                             <span class="combo-included-ml">{{ $cMl }}</span>
                                         @endif
-                                        <span class="combo-included-link">View →</span>
+                                        <span class="combo-included-link">{{ __('messages.view_arrow') }}</span>
                                     </div>
                                 </div>
                             </a>
@@ -643,16 +649,16 @@
             <div class="cyber-tabs-station" id="productTabsStation">
                 <div class="cyber-tabs-nav">
                     <button type="button" id="tabBtn-desc" class="cyber-tab-btn active" onclick="switchCyberTab('desc', this)">
-                        Description
+                        {{ __('messages.tab_description') }}
                     </button>
                     <button type="button" id="tabBtn-screenshots" class="cyber-tab-btn" onclick="switchCyberTab('screenshots', this)">
-                        Screenshot Reviews ({{ $screenshotReviews->count() }})
+                        {{ __('messages.tab_screenshot_reviews') }} ({{ $screenshotReviews->count() }})
                     </button>
                     <button type="button" id="tabBtn-reviews" class="cyber-tab-btn" onclick="switchCyberTab('reviews', this)">
-                        Reviews ({{ $product->reviews ? $product->reviews->count() : 0 }})
+                        {{ __('messages.tab_reviews') }} ({{ $product->reviews ? $product->reviews->count() : 0 }})
                     </button>
                     <button type="button" id="tabBtn-specs" class="cyber-tab-btn" onclick="switchCyberTab('specs', this)">
-                        Specifications
+                        {{ __('messages.tab_specifications') }}
                     </button>
                 </div>
 
@@ -664,7 +670,7 @@
                         </div>
                     @else
                         <div style="padding: 40px 0; text-align: center; color: var(--text-muted);">
-                            No description provided for this product yet.
+                            {{ __('messages.no_description_yet') }}
                         </div>
                     @endif
                 </div>
@@ -700,8 +706,8 @@
                     @else
                         <div style="padding: 40px 0; text-align: center;">
                             <div style="font-size: 3rem; margin-bottom: 12px;">⭐</div>
-                            <h3 style="margin-bottom: 6px; font-weight: 700;">No reviews yet</h3>
-                            <p style="color: var(--text-muted);">Be the first to share feedback on this item!</p>
+                            <h3 style="margin-bottom: 6px; font-weight: 700;">{{ __('messages.no_reviews_yet') }}</h3>
+                            <p style="color: var(--text-muted);">{{ __('messages.be_first_review') }}</p>
                         </div>
                     @endif
                 </div>
@@ -734,9 +740,8 @@
                     @else
                         <div style="padding: 40px 0; text-align: center;">
                             <div style="font-size: 3rem; margin-bottom: 12px;">📸</div>
-                            <h3 style="margin-bottom: 6px; font-weight: 700;">No screenshot reviews yet</h3>
-                            <p style="color: var(--text-muted);">Customer chat and social review screenshots will appear here.
-                            </p>
+                            <h3 style="margin-bottom: 6px; font-weight: 700;">{{ __('messages.no_screenshots_yet') }}</h3>
+                            <p style="color: var(--text-muted);">{{ __('messages.screenshots_placeholder') }}</p>
                         </div>
                     @endif
                 </div>
@@ -745,35 +750,35 @@
                 <div class="cyber-tab-content" id="tab-specs">
                     <div class="cyber-spec-matrix">
                         <div class="cyber-spec-card">
-                            <span class="cyber-spec-label">Product Name</span>
+                            <span class="cyber-spec-label">{{ __('messages.spec_product_name') }}</span>
                             <span class="cyber-spec-val">{{ $product->name }}</span>
                         </div>
                         <div class="cyber-spec-card">
-                            <span class="cyber-spec-label">Category</span>
-                            <span class="cyber-spec-val">{{ $product->category->name ?? 'General' }}</span>
+                            <span class="cyber-spec-label">{{ __('messages.spec_category') }}</span>
+                            <span class="cyber-spec-val">{{ $product->category->translated_name ?? 'General' }}</span>
                         </div>
                         <div class="cyber-spec-card">
-                            <span class="cyber-spec-label">Stock Status</span>
+                            <span class="cyber-spec-label">{{ __('messages.spec_stock_status') }}</span>
                             <span class="cyber-spec-val"
                                 style="color: {{ $product->isInStock() ? 'var(--success)' : 'var(--danger)' }};">
-                                {{ $product->isInStock() ? 'In Stock (' . $product->stock . ' Units)' : 'Out of Stock' }}
+                                {{ $product->isInStock() ? __('messages.in_stock') . ' (' . $product->stock . ' ' . __('messages.units') . ')' : __('messages.out_of_stock') }}
                             </span>
                         </div>
                         <div class="cyber-spec-card">
-                            <span class="cyber-spec-label">Payment Options</span>
-                            <span class="cyber-spec-val" style="color: var(--success);">Cash on Delivery</span>
+                            <span class="cyber-spec-label">{{ __('messages.spec_payment_options') }}</span>
+                            <span class="cyber-spec-val" style="color: var(--success);">{{ __('messages.cash_on_delivery') }}</span>
                         </div>
                         <div class="cyber-spec-card">
-                            <span class="cyber-spec-label">Delivery Info</span>
+                            <span class="cyber-spec-label">{{ __('messages.spec_delivery_info') }}</span>
                             <span class="cyber-spec-val">
-                                {{ $deliveryFee <= 0 ? 'Free Delivery' : '৳' . number_format($deliveryFee, 0) . ' Nationwide' }}
+                                {{ $deliveryFee <= 0 ? __('messages.free_delivery') : '৳' . number_format($deliveryFee, 0) . ' ' . __('messages.nationwide') }}
                                 @if(($freeDeliveryThreshold ?? 0) > 0 && $deliveryFee > 0)
-                                    (Free over ৳{{ number_format($freeDeliveryThreshold, 0) }})
+                                    ({{ app()->getLocale() === 'bn' ? __('messages.free_over', ['amount' => number_format($freeDeliveryThreshold, 0)]) : __('messages.free_over') . ' ৳' . number_format($freeDeliveryThreshold, 0) }})
                                 @endif
                             </span>
                         </div>
                         <div class="cyber-spec-card">
-                            <span class="cyber-spec-label">Product ID</span>
+                            <span class="cyber-spec-label">{{ __('messages.spec_product_id') }}</span>
                             <span
                                 class="cyber-spec-val">{{ $settings['product_id_prefix'] ?? 'NAWARIKA' }}-{{ str_pad($product->id, 5, '0', STR_PAD_LEFT) }}</span>
                         </div>
@@ -788,19 +793,19 @@
                         <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
                         <line x1="1" y1="10" x2="23" y2="10"></line>
                     </svg>
-                    <span>Cash on Delivery</span>
+                    <span>{{ __('messages.cash_on_delivery') }}</span>
                 </div>
                 <div class="cyber-trust-card">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"></path>
                     </svg>
-                    <span>Express Delivery</span>
+                    <span>{{ __('messages.express_delivery') }}</span>
                 </div>
                 <div class="cyber-trust-card">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
                     </svg>
-                    <span>100% Authentic</span>
+                    <span>{{ __('messages.authentic_100') }}</span>
                 </div>
             </div>
 
@@ -810,15 +815,15 @@
                     <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; flex-wrap: wrap; gap: 10px;">
                         <div>
                             <h2 style="font-size: 1.5rem; font-weight: 800; color: var(--text-primary); letter-spacing: -0.5px; margin: 0;">
-                                Similar Perfumes You'll Love
+                                {!! __('messages.similar_perfumes_title') !!}
                             </h2>
                             <p style="margin: 4px 0 0; font-size: 0.85rem; color: var(--text-muted);">
-                                Matched by scent notes, fragrance family, gender, and bottle options
+                                {{ __('messages.similar_perfumes_sub') }}
                             </p>
                         </div>
                         <a href="{{ route('shop', array_filter(['gender' => $product->gender])) }}"
                             style="font-size: 0.85rem; font-weight: 700; color: var(--accent-primary); text-decoration: none;">
-                            Explore Similar →
+                            {{ __('messages.explore_similar') }}
                         </a>
                     </div>
 
@@ -909,7 +914,7 @@
             @endif
             <button type="button" onclick="triggerStickyOrderNow()"
                 style="padding: 12px 18px; border-radius: 10px; border: none; background: var(--accent-gradient, linear-gradient(135deg, #6366f1, #8b5cf6)); color: #fff; font-weight: 800; font-size: 0.9rem; white-space: nowrap; cursor: pointer; flex-shrink: 0;">
-                Order Now (COD)
+                {{ __('messages.order_now_cod_short') }}
             </button>
         </div>
     @endif

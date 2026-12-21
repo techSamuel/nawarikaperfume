@@ -89,16 +89,17 @@ class HomeController extends Controller
                 ? \App\Services\SteadfastService::formatStatusLabel($order->courier_status)
                 : $order->courier_status;
 
+            $statusKey = 'messages.status_' . $order->status;
             return [
                 'order_number' => $order->order_number,
                 'status' => $order->status,
                 'status_badge' => $order->status_badge,
-                'status_label' => ucfirst($order->status),
+                'status_label' => \Illuminate\Support\Facades\Lang::has($statusKey) ? __($statusKey) : ucfirst($order->status),
                 'date' => $order->created_at->format('M d, Y h:i A'),
                 'customer_name' => $order->name,
                 'phone' => strlen($order->phone) > 6 ? substr($order->phone, 0, 4) . '***' . substr($order->phone, -3) : $order->phone,
                 'total' => '৳' . number_format($order->total, 2),
-                'payment_method' => 'Cash on Delivery',
+                'payment_method' => __('messages.cash_on_delivery'),
                 'courier_provider' => $order->courier_provider ? ucfirst((string) $order->courier_provider) : null,
                 'courier_consignment_id' => $order->courier_consignment_id,
                 'courier_tracking_code' => $order->courier_tracking_code,

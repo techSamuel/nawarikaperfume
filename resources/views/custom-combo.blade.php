@@ -50,7 +50,7 @@
         <nav class="cyber-breadcrumb" aria-label="breadcrumb" style="margin-bottom: 0;">
             <a href="{{ route('home') }}">{{ __('messages.home') }}</a>
             <span class="separator">/</span>
-            <span class="current">{{ !empty($settings['custom_combo_section_title']) ? $settings['custom_combo_section_title'] : 'Customise Perfume Combo' }}</span>
+            <span class="current">{{ app()->getLocale() === 'bn' ? __('messages.customise_combo_title') : (!empty($settings['custom_combo_section_title']) ? $settings['custom_combo_section_title'] : __('messages.customise_combo')) }}</span>
         </nav>
     </div>
 </div>
@@ -61,9 +61,9 @@
     <section class="section">
         <div class="container" style="text-align: center; padding: 60px 20px;">
             <div style="font-size: 3rem; margin-bottom: 12px;">🧪</div>
-            <h2 style="margin-bottom: 8px;">Customise Combo Builder</h2>
-            <p style="color: var(--text-secondary); margin-bottom: 24px;">Custom perfume combos are not available right now. Please browse our catalog.</p>
-            <a href="{{ route('shop') }}" class="btn btn-primary">Explore Shop</a>
+            <h2 style="margin-bottom: 8px;">{{ __('messages.custom_combo_builder') }}</h2>
+            <p style="color: var(--text-secondary); margin-bottom: 24px;">{{ __('messages.custom_combo_unavailable') }}</p>
+            <a href="{{ route('shop') }}" class="btn btn-primary">{{ __('messages.explore_shop') }}</a>
         </div>
     </section>
 @endif

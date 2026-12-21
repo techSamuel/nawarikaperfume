@@ -45,6 +45,16 @@
                     <input type="text" name="site_name" id="site_name" class="form-control" value="{{ $settings['site_name'] ?? 'LUXE' }}" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
                 </div>
 
+                @php $curDefaultLang = $settings['default_language'] ?? 'en'; @endphp
+                <div class="form-group" style="margin-bottom: 20px;">
+                    <label for="default_language" style="display:block; margin-bottom: 8px;">🌐 Default Storefront Language</label>
+                    <select name="default_language" id="default_language" class="form-control" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 8px;">
+                        <option value="en" {{ $curDefaultLang === 'en' ? 'selected' : '' }}>🇬🇧 English (Default)</option>
+                        <option value="bn" {{ $curDefaultLang === 'bn' ? 'selected' : '' }}>🇧🇩 বাংলা (Bangla)</option>
+                    </select>
+                    <small style="color: var(--text-muted); display:block; margin-top: 4px;">Default language for storefront visitors (they can switch anytime from the navbar). Admin Panel always stays in English.</small>
+                </div>
+
                 <div class="form-group" style="margin-bottom: 20px;">
                     <label for="product_id_prefix" style="display:block; margin-bottom: 8px;">Product ID Prefix</label>
                     <input type="text" name="product_id_prefix" id="product_id_prefix" class="form-control" value="{{ $settings['product_id_prefix'] ?? 'NAWARIKA' }}" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;" placeholder="e.g. NAWARIKA">

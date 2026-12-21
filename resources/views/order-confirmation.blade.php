@@ -92,7 +92,7 @@
             $confirmContentIds = array_column($confirmContents, 'id');
             $confirmNumItems = (int) $order->items->sum('quantity');
         @endphp
-        @if($order->status === 'confirm')
+        @if($order->status === 'confirm' || $order->capi_purchase_sent_at !== null)
             fbq('track', 'Purchase', {
                 value: {{ (float) $order->total }},
                 currency: 'BDT',

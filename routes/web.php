@@ -202,6 +202,8 @@ Route::middleware(['auth', \App\Http\Middleware\AdminMiddleware::class])
         Route::delete('/contact-messages/{contact_message}', [\App\Http\Controllers\Admin\ContactMessageController::class, 'destroy'])->name('contact-messages.destroy');
 
         Route::get('/visitors', [VisitorLogController::class, 'index'])->name('visitors.index');
+        Route::patch('/visitors/abandoned/{abandonedCheckout}/status', [VisitorLogController::class, 'updateAbandonedStatus'])->name('visitors.abandoned.status');
+        Route::delete('/visitors/abandoned/{abandonedCheckout}', [VisitorLogController::class, 'destroyAbandoned'])->name('visitors.abandoned.destroy');
         Route::delete('/visitors/{visitorLog}', [VisitorLogController::class, 'destroy'])->name('visitors.destroy');
         Route::post('/visitors/clear', [VisitorLogController::class, 'clearAll'])->name('visitors.clear');
     });

@@ -835,28 +835,61 @@
         function initSidebarInputs(sidebar) {
             const formEl = sidebar.querySelector('#quickCheckoutForm');
             const inputs = sidebar.querySelectorAll('#quickCheckoutForm input, #quickCheckoutForm textarea');
+            let matchDebounce = null;
+
             inputs.forEach(input => {
                 input.addEventListener('focus', () => {
                     if (window.innerWidth <= 768) {
-                        const wrapper = sidebar.querySelector('.sidebar-checkout-wrapper');
-                        if (wrapper) wrapper.style.bottom = '400px';
                         setTimeout(() => {
-                            input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            input.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                         }, 200);
                     }
                 });
-                input.addEventListener('blur', () => {
-                    if (['name', 'phone', 'email', 'address'].includes(input.name) && window.syncMetaCustomerMatch) {
-                        window.syncMetaCustomerMatch(formEl);
-                    }
-                    setTimeout(() => {
-                        const active = document.activeElement;
-                        if (!active || (active.tagName !== 'INPUT' && active.tagName !== 'TEXTAREA')) {
-                            const wrapper = sidebar.querySelector('.sidebar-checkout-wrapper');
-                            if (wrapper) wrapper.style.bottom = '0';
-                        }
-                    }, 100);
-                });
+                if (['name', 'phone', 'email', 'address'].includes(input.name)) {
+                    input.addEventListener('input', () => {
+                        clearTimeout(matchDebounce);
+                        matchDebounce = setTimeout(() => {
+                            if (window.syncMetaCustomerMatch) window.syncMetaCustomerMatch(formEl);
+                        }, 700);
+                    });
+                    input.addEventListener('blur', () => {
+                        clearTimeout(matchDebounce);
+                        if (window.syncMetaCustomerMatch) window.syncMetaCustomerMatch(formEl);
+                    });
+                }
+            });
+        }
+
+        function quickUpsellAdd(productId, btn) {
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'Adding...';
+            }
+            const formData = new FormData();
+            formData.append('_token', '{{ csrf_token() }}');
+            formData.append('quantity', '1');
+
+            fetch(`/cart/add/${productId}`, {
+                method: 'POST',
+                body: formData,
+                headers: Object.assign({
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                }, window.sendMetaHeaders ? window.sendMetaHeaders() : {})
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    refreshNavCartCount();
+                    openCheckoutSidebar(true);
+                    if (typeof showToast === 'function') showToast('Added to your order!', 'success');
+                }
+            })
+            .catch(() => {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = '+ Add';
+                }
             });
         }
 
@@ -998,18 +1031,61 @@
     </script>
     <script>
         (function() {
-            let pingInterval = setInterval(function() {
-                if (!document.hidden) {
-                    fetch('{{ route("api.visitor.ping") }}', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                        },
-                        body: JSON.stringify({ duration: 60 })
-                    }).catch(function(e) {});
+            const pingUrl = '{{ route("api.visitor.ping") }}';
+            const csrfToken = '{{ csrf_token() }}';
+            let lastPingAt = Date.now();
+            let maxScrollPct = 0;
+
+            function measureScroll() {
+                const docH = Math.max(document.documentElement.scrollHeight - window.innerHeight, 1);
+                const pct = Math.min(100, Math.max(0, Math.round((window.scrollY / docH) * 100)));
+                if (pct > maxScrollPct) maxScrollPct = pct;
+            }
+            window.addEventListener('scroll', measureScroll, { passive: true });
+            measureScroll();
+
+            function flushVisitPing(useBeacon) {
+                const now = Date.now();
+                const elapsed = Math.round((now - lastPingAt) / 1000);
+                if (elapsed < 2) return;
+                lastPingAt = now;
+                const clamped = Math.min(120, elapsed);
+
+                if (useBeacon && navigator.sendBeacon) {
+                    const fd = new FormData();
+                    fd.append('_token', csrfToken);
+                    fd.append('duration', String(clamped));
+                    fd.append('scroll_depth', String(maxScrollPct));
+                    navigator.sendBeacon(pingUrl, fd);
+                    return;
                 }
-            }, 60000);
+
+                fetch(pingUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken
+                    },
+                    body: JSON.stringify({ duration: clamped, scroll_depth: maxScrollPct })
+                }).catch(function() {});
+            }
+
+            setInterval(function() {
+                if (!document.hidden) {
+                    flushVisitPing(false);
+                }
+            }, 15000);
+
+            document.addEventListener('visibilitychange', function() {
+                if (document.hidden) {
+                    flushVisitPing(true);
+                } else {
+                    lastPingAt = Date.now();
+                }
+            });
+            window.addEventListener('pagehide', function() {
+                flushVisitPing(true);
+            });
         })();
     </script>
 

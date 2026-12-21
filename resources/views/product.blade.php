@@ -260,8 +260,30 @@
 
                     <h1 class="cyber-product-title">{{ $product->translated_name }}</h1>
 
+                    {{-- ABOVE-THE-FOLD SOCIAL PROOF & COD REASSURANCE BAR --}}
+                    @php
+                        $reviewCount = $product->reviews ? $product->reviews->count() : 0;
+                        $avgRating = $reviewCount > 0 ? round((float) $product->reviews->avg('rating'), 1) : null;
+                        $proofShotCount = isset($screenshotReviews) ? $screenshotReviews->count() : 0;
+                    @endphp
+                    <div class="product-social-proof-strip" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin: 8px 0 12px;">
+                        @if($reviewCount > 0)
+                            <button type="button" onclick="jumpToProductTab('reviews')" style="display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:999px; background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.35); color:#fbbf24; font-size:0.77rem; font-weight:700; cursor:pointer;">
+                                ★ {{ number_format($avgRating, 1) }} <span style="opacity:0.85;">({{ $reviewCount }} {{ Str::plural('review', $reviewCount) }})</span>
+                            </button>
+                        @endif
+                        @if($proofShotCount > 0)
+                            <button type="button" onclick="jumpToProductTab('screenshots')" style="display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:999px; background:rgba(16,185,129,0.14); border:1px solid rgba(16,185,129,0.35); color:#34d399; font-size:0.77rem; font-weight:700; cursor:pointer;">
+                                📸 {{ $proofShotCount }}+ Customer Proofs
+                            </button>
+                        @endif
+                        <span style="display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:999px; background:rgba(99,102,241,0.14); border:1px solid rgba(99,102,241,0.35); color:#a5b4fc; font-size:0.77rem; font-weight:700;">
+                            💵 Cash on Delivery • Pay ৳0 Now
+                        </span>
+                    </div>
+
                     @if($product->gender_label || $product->ml_label || $product->scent_notes)
-                        <div style="display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 14px; align-items: center;">
+                        <div style="display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 14px; align-items: center;">
                             @if($product->gender_label)
                                 <a href="{{ route('shop', ['gender' => $product->gender]) }}" style="font-size: 0.76rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: rgba(59,130,246,0.14); border: 1px solid rgba(59,130,246,0.35); color: #93c5fd; text-decoration: none;">
                                     {{ $product->gender === 'male' ? '♂' : ($product->gender === 'female' ? '♀' : '⚧') }} {{ $product->gender_label }}
@@ -290,6 +312,33 @@
                         @endif
                     </div>
 
+                    {{-- ONE-TAP BOTTLE SIZE SWITCHER (5ml / 6ml / 15ml / 30ml) --}}
+                    @if(isset($sizeVariants) && $sizeVariants->count() > 1)
+                        <div class="product-size-switcher" style="margin: 14px 0 18px;">
+                            <div style="font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 8px;">
+                                🧴 Choose Bottle Size
+                            </div>
+                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px;">
+                                @foreach($sizeVariants as $variant)
+                                    @php $isCurrentSize = $variant->id === $product->id; @endphp
+                                    <a href="{{ route('product.show', $variant->slug) }}"
+                                       class="size-variant-pill {{ $isCurrentSize ? 'active' : '' }}"
+                                       style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding:9px 8px; border-radius:10px; text-decoration:none; border:1px solid {{ $isCurrentSize ? 'var(--accent-primary)' : 'var(--border-color)' }}; background:{{ $isCurrentSize ? 'rgba(99, 102, 241, 0.16)' : 'var(--bg-card)' }}; color:var(--text-primary); position:relative; transition:all 0.18s ease;">
+                                        @if($loop->last && $sizeVariants->count() >= 3)
+                                            <span style="position:absolute; top:-8px; right:6px; font-size:0.6rem; font-weight:800; padding:1px 5px; border-radius:999px; background:#10b981; color:#041f14; letter-spacing:0.3px;">BEST VALUE</span>
+                                        @endif
+                                        <span style="font-size:0.88rem; font-weight:800; color:{{ $isCurrentSize ? 'var(--accent-primary)' : 'var(--text-primary)' }};">
+                                            {{ $variant->parsed_ml ?? '' }}ml
+                                        </span>
+                                        <span style="font-size:0.74rem; font-weight:600; color:var(--text-muted); margin-top:2px;">
+                                            ৳{{ number_format($variant->display_price, 0) }}
+                                        </span>
+                                    </a>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+
                     {{-- DYNAMIC STOCK METER --}}
                     <div class="cyber-stock-meter {{ $product->isInStock() ? '' : 'out-of-stock' }}">
                         <div class="stock-meter-header">
@@ -315,7 +364,7 @@
 
                     {{-- PURCHASE CONTROLS --}}
                     @if($product->isInStock())
-                        <form action="{{ route('cart.add', $product->id) }}" method="POST" class="cyber-actions-group">
+                        <form action="{{ route('cart.add', $product->id) }}" method="POST" id="productAddToCartForm" class="cyber-actions-group">
                             @csrf
 
                             <div class="cyber-qty-row">
@@ -340,7 +389,7 @@
                                         <circle cx="20" cy="21" r="1"></circle>
                                         <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
                                     </svg>
-                                    <span>Buy</span>
+                                    <span>Order Now — Cash on Delivery</span>
                                 </button>
                                 @php
                                     $isInWishlist = \App\Models\Wishlist::where('product_id', $product->id)
@@ -358,6 +407,21 @@
                                         </path>
                                     </svg>
                                 </button>
+                            </div>
+
+                            {{-- INSTANT DELIVERY & RISK-FREE MICRO-REASSURANCE --}}
+                            <div class="product-delivery-reassurance" style="margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.25); font-size: 0.79rem; color: var(--text-secondary); display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center;">
+                                <span>
+                                    🚚 Delivery:
+                                    <strong style="color: {{ $deliveryFee <= 0 ? '#34d399' : 'var(--text-primary)' }};">
+                                        {{ $deliveryFee <= 0 ? 'FREE' : '৳' . number_format($deliveryFee, 0) }}
+                                    </strong>
+                                    @if(($freeDeliveryThreshold ?? 0) > 0 && $product->display_price < $freeDeliveryThreshold && $deliveryFee > 0)
+                                        <span style="color:#34d399;">(Free over ৳{{ number_format($freeDeliveryThreshold, 0) }})</span>
+                                    @endif
+                                </span>
+                                <span>⚡ 1–3 Days Home Delivery</span>
+                                <span>🛡️ Check &amp; Pay on Delivery</span>
                             </div>
                         </form>
                     @else
@@ -545,18 +609,18 @@
                     ];
                 })->values()->all();
             @endphp
-            <div class="cyber-tabs-station">
+            <div class="cyber-tabs-station" id="productTabsStation">
                 <div class="cyber-tabs-nav">
-                    <button type="button" class="cyber-tab-btn active" onclick="switchCyberTab('desc', this)">
+                    <button type="button" id="tabBtn-desc" class="cyber-tab-btn active" onclick="switchCyberTab('desc', this)">
                         Description
                     </button>
-                    <button type="button" class="cyber-tab-btn" onclick="switchCyberTab('screenshots', this)">
+                    <button type="button" id="tabBtn-screenshots" class="cyber-tab-btn" onclick="switchCyberTab('screenshots', this)">
                         Screenshot Reviews ({{ $screenshotReviews->count() }})
                     </button>
-                    <button type="button" class="cyber-tab-btn" onclick="switchCyberTab('reviews', this)">
+                    <button type="button" id="tabBtn-reviews" class="cyber-tab-btn" onclick="switchCyberTab('reviews', this)">
                         Reviews ({{ $product->reviews ? $product->reviews->count() : 0 }})
                     </button>
-                    <button type="button" class="cyber-tab-btn" onclick="switchCyberTab('specs', this)">
+                    <button type="button" id="tabBtn-specs" class="cyber-tab-btn" onclick="switchCyberTab('specs', this)">
                         Specifications
                     </button>
                 </div>
@@ -789,6 +853,60 @@
         </div>
         <div class="lightbox-caption" id="lightboxCaption" style="display: none;"></div>
     </div>
+
+    {{-- 6. STICKY MOBILE BOTTOM ORDER BAR (CRO FOR MOBILE AD TRAFFIC) --}}
+    @if($product->isInStock())
+        <style>
+            .mobile-sticky-order-bar {
+                display: none;
+            }
+            @media (max-width: 768px) {
+                .mobile-sticky-order-bar {
+                    position: fixed;
+                    left: 0;
+                    right: 0;
+                    bottom: 0;
+                    z-index: 940;
+                    background: rgba(12, 12, 20, 0.96);
+                    backdrop-filter: blur(12px);
+                    border-top: 1px solid rgba(255, 255, 255, 0.14);
+                    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+                    display: flex;
+                    align-items: center;
+                    gap: 10px;
+                    box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.45);
+                    transform: translateY(115%);
+                    transition: transform 0.22s ease;
+                }
+                .mobile-sticky-order-bar.visible {
+                    transform: translateY(0);
+                }
+                body {
+                    padding-bottom: 74px;
+                }
+            }
+        </style>
+        <div class="mobile-sticky-order-bar" id="mobileStickyOrderBar" aria-label="Quick order bar">
+            <div style="min-width: 0; flex: 1;">
+                <div style="font-size: 0.74rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    {{ $product->translated_name }}
+                </div>
+                <div style="font-size: 1.05rem; font-weight: 800; color: var(--accent-primary); line-height: 1.2;" id="stickyMobilePrice">
+                    ৳{{ number_format($product->display_price, 0) }}
+                </div>
+            </div>
+            @if(!empty($showBuyWhatsapp))
+                <button type="button" onclick="orderProductViaChat('whatsapp')" aria-label="Order via WhatsApp"
+                    style="width: 44px; height: 44px; border-radius: 10px; border: 1px solid rgba(37, 211, 102, 0.55); background: rgba(37, 211, 102, 0.15); color: #4ade80; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: pointer;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12.031 2C6.506 2 2.01 6.495 2.01 12.02c0 1.766.462 3.49 1.34 5.012L2 22l5.107-1.339a9.975 9.975 0 0 0 4.924 1.298h.004c5.524 0 10.02-4.496 10.02-10.02C22.055 6.495 17.556 2 12.031 2zm5.828 14.172c-.246.693-1.437 1.326-1.983 1.404-.503.073-1.158.105-1.872-.123-.434-.138-.99-.322-1.703-.63-2.997-1.294-4.953-4.324-5.102-4.524-.149-.199-1.216-1.617-1.216-3.085 0-1.468.769-2.189 1.041-2.487.272-.298.594-.372.792-.372.199 0 .397.002.57.011.183.009.429-.07.671.512.248.596.843 2.063.917 2.212.075.149.124.323.025.522-.099.199-.149.323-.298.497-.149.174-.313.389-.447.522-.149.149-.304.311-.131.609.174.298.773 1.275 1.66 2.066 1.14 1.017 2.102 1.332 2.4 1.481.298.149.472.124.646-.075.174-.199.745-.87.944-1.168.199-.298.397-.248.67-.149.273.099 1.738.82 2.036.969.298.149.497.224.571.348.074.124.074.72-.172 1.413z"/></svg>
+                </button>
+            @endif
+            <button type="button" onclick="triggerStickyOrderNow()"
+                style="padding: 12px 18px; border-radius: 10px; border: none; background: var(--accent-gradient, linear-gradient(135deg, #6366f1, #8b5cf6)); color: #fff; font-weight: 800; font-size: 0.9rem; white-space: nowrap; cursor: pointer; flex-shrink: 0;">
+                Order Now (COD)
+            </button>
+        </div>
+    @endif
 @endsection
 
 @push('scripts')
@@ -956,9 +1074,13 @@
 
             // Recalculate price
             const calc = document.getElementById('totalPriceCalc');
+            const total = val * unitPrice;
             if (calc) {
-                const total = val * unitPrice;
                 calc.textContent = '৳' + total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            }
+            const stickyPrice = document.getElementById('stickyMobilePrice');
+            if (stickyPrice) {
+                stickyPrice.textContent = '৳' + Math.round(total).toLocaleString('en-US');
             }
         }
 
@@ -967,10 +1089,51 @@
             document.querySelectorAll('.cyber-tab-btn').forEach(b => b.classList.remove('active'));
             document.querySelectorAll('.cyber-tab-content').forEach(c => c.classList.remove('active'));
 
-            btn.classList.add('active');
+            if (btn) btn.classList.add('active');
             const target = document.getElementById('tab-' + tabName);
             if (target) target.classList.add('active');
         }
+
+        function jumpToProductTab(tabName) {
+            const btn = document.getElementById('tabBtn-' + tabName);
+            if (btn) {
+                switchCyberTab(tabName, btn);
+            }
+            const station = document.getElementById('productTabsStation');
+            if (station) {
+                station.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }
+
+        function triggerStickyOrderNow() {
+            const form = document.getElementById('productAddToCartForm');
+            if (!form) return;
+            if (typeof form.requestSubmit === 'function') {
+                form.requestSubmit();
+            } else {
+                form.submit();
+            }
+        }
+
+        // Reveal sticky mobile order bar after scrolling past main purchase controls
+        (function initMobileStickyOrderBar() {
+            const bar = document.getElementById('mobileStickyOrderBar');
+            const mainForm = document.getElementById('productAddToCartForm');
+            if (!bar || !mainForm) return;
+
+            function checkStickyVisibility() {
+                const rect = mainForm.getBoundingClientRect();
+                if (rect.bottom < 20) {
+                    bar.classList.add('visible');
+                } else {
+                    bar.classList.remove('visible');
+                }
+            }
+
+            window.addEventListener('scroll', checkStickyVisibility, { passive: true });
+            window.addEventListener('resize', checkStickyVisibility, { passive: true });
+            checkStickyVisibility();
+        })();
     </script>
 
     <script>

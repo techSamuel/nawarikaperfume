@@ -139,6 +139,51 @@ class ShopController extends Controller
 
         $relatedProducts = $similarityService->getSimilarProducts($product, 8);
 
+        // Find sibling bottle sizes for single perfumes (e.g. 5ml / 6ml / 15ml / 30ml)
+        $sizeVariants = collect();
+        $isComboLike = ($product->comboItems && $product->comboItems->count() > 0)
+            || preg_match('/\b(combo|pack|collection|pcs|pis|set)\b/i', (string) $product->name);
+
+        if (!$isComboLike && preg_match('/^(.*?)\s*[-–—(]?\s*(\d+)\s*ml\s*\)?$/iu', trim((string) $product->name), $m)) {
+            $baseName = trim($m[1], " \t\n\r\0\x0B-–—");
+            if ($baseName !== '' && mb_strlen($baseName) >= 2) {
+                $candidates = Product::active()
+                    ->where('name', 'like', $baseName . '%')
+                    ->get();
+
+                $matchedByMl = [];
+                foreach ($candidates as $cand) {
+                    if (preg_match('/\b(combo|pack|collection|pcs|pis|set)\b/i', (string) $cand->name)) {
+                        continue;
+                    }
+                    if (!preg_match('/^(.*?)\s*[-–—(]?\s*(\d+)\s*ml\s*\)?$/iu', trim((string) $cand->name), $cm)) {
+                        continue;
+                    }
+                    $candBase = trim($cm[1], " \t\n\r\0\x0B-–—");
+                    if (mb_strtolower($candBase) !== mb_strtolower($baseName)) {
+                        continue;
+                    }
+                    if (!empty($product->gender) && !empty($cand->gender) && $cand->gender !== $product->gender) {
+                        continue;
+                    }
+                    $mlNum = (int) $cm[2];
+                    if ($mlNum <= 0) {
+                        continue;
+                    }
+                    if (!isset($matchedByMl[$mlNum]) || $cand->id === $product->id) {
+                        $cand->setAttribute('parsed_ml', $mlNum);
+                        $matchedByMl[$mlNum] = $cand;
+                    }
+                }
+                ksort($matchedByMl, SORT_NUMERIC);
+                if (count($matchedByMl) > 1) {
+                    $sizeVariants = collect(array_values($matchedByMl));
+                }
+            }
+        }
+
+        $freeDeliveryThreshold = (float) (\App\Models\Setting::get('free_delivery_threshold') ?? 0);
+
         $randomScreenshotOrder = \App\Models\Setting::get('screenshot_reviews_random_order', '0') === '1';
         $screenshotQuery = \App\Models\ReviewScreenshot::active();
         $screenshotReviews = $randomScreenshotOrder
@@ -164,7 +209,7 @@ class ShopController extends Controller
             'currency' => 'BDT'
         ], [], $eventId);
 
-        return view('product', compact('product', 'relatedProducts', 'eventId', 'screenshotReviews'));
+        return view('product', compact('product', 'relatedProducts', 'eventId', 'screenshotReviews', 'sizeVariants', 'freeDeliveryThreshold'));
     }
 
     public function liveSearch(Request $request)
@@ -221,17 +266,34 @@ class ShopController extends Controller
 
     public function pingVisitorLog(Request $request)
     {
-        $ip = $request->ip();
-        $duration = max(1, min(60, (int) $request->input('duration', 10)));
+        $ip = \App\Jobs\SendFacebookCapiEvent::resolveClientIp($request) ?? $request->ip();
+        $sessionId = $request->hasSession() ? $request->session()->getId() : null;
+        $duration = max(1, min(120, (int) $request->input('duration', 15)));
+        $scrollDepth = max(0, min(100, (int) $request->input('scroll_depth', 0)));
 
-        $latestLog = \App\Models\VisitorLog::where('ip_address', $ip)
-            ->where('created_at', '>=', now()->subMinutes(15))
-            ->latest('visited_at')
-            ->first();
+        $query = \App\Models\VisitorLog::where('visited_at', '>=', now()->subMinutes(30));
+        if (!empty($sessionId) && \Illuminate\Support\Facades\Schema::hasColumn('visitor_logs', 'session_id')) {
+            $query->where(function ($q) use ($sessionId, $ip) {
+                $q->where('session_id', $sessionId)->orWhere('ip_address', $ip);
+            });
+        } else {
+            $query->where('ip_address', $ip);
+        }
+
+        $latestLog = $query->latest('visited_at')->first();
 
         if ($latestLog) {
-            $latestLog->increment('duration_seconds', $duration);
-            return response()->json(['success' => true, 'total_seconds' => $latestLog->duration_seconds]);
+            $latestLog->duration_seconds = ((int) $latestLog->duration_seconds) + $duration;
+            if (\Illuminate\Support\Facades\Schema::hasColumn('visitor_logs', 'max_scroll_depth')) {
+                $latestLog->max_scroll_depth = max((int) ($latestLog->max_scroll_depth ?? 0), $scrollDepth);
+            }
+            $latestLog->save();
+
+            return response()->json([
+                'success' => true,
+                'total_seconds' => $latestLog->duration_seconds,
+                'max_scroll_depth' => $latestLog->max_scroll_depth ?? 0,
+            ]);
         }
 
         return response()->json(['success' => false], 404);

@@ -2,23 +2,33 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AbandonedCheckout;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\Setting;
+use App\Models\VisitorLog;
 use App\Services\CartService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class CheckoutController extends Controller
 {
     use \App\Traits\VisitorDetectionTrait;
 
-    public function index()
+    public function index(Request $request)
     {
         $cart = session()->get('cart', []);
         if (empty($cart)) {
             return redirect()->route('cart.index')->with('error', 'Your cart is empty.');
         }
+
+        VisitorLog::promoteFunnelStage(
+            'initiate_checkout',
+            $request->hasSession() ? $request->session()->getId() : null,
+            \App\Jobs\SendFacebookCapiEvent::resolveClientIp($request) ?? $request->ip()
+        );
 
         $resolved = CartService::resolveCartItems($cart);
         $cartItems = $resolved['items'];
@@ -70,6 +80,12 @@ class CheckoutController extends Controller
 
         // Only fire InitiateCheckout on genuine checkout opening, not on quantity +/- adjustments
         if (count($cartItems) > 0 && !$isRefresh) {
+            VisitorLog::promoteFunnelStage(
+                'initiate_checkout',
+                $request->hasSession() ? $request->session()->getId() : null,
+                \App\Jobs\SendFacebookCapiEvent::resolveClientIp($request) ?? $request->ip()
+            );
+
             $eventId = 'ic_' . uniqid() . '_' . bin2hex(random_bytes(4));
 
             $contents = [];
@@ -93,15 +109,77 @@ class CheckoutController extends Controller
             ], [], $eventId);
         }
 
-        return view('partials.checkout_sidebar', compact('cartItems', 'subtotal', 'shipping', 'total', 'eventId'));
+        $freeDeliveryThreshold = Setting::get('free_delivery_threshold');
+        $freeDeliveryThreshold = ($freeDeliveryThreshold !== null && $freeDeliveryThreshold !== '')
+            ? (float) $freeDeliveryThreshold
+            : null;
+
+        // Pick up to 2 affordable complementary upsell items (different scents, no duplicate names)
+        $inCartProductIds = collect($cartItems)
+            ->map(fn($ci) => $ci['product']?->id)
+            ->filter()
+            ->values()
+            ->all();
+
+        $inCartBaseNames = collect($cartItems)
+            ->map(function ($ci) {
+                $n = trim((string) ($ci['name'] ?? ''));
+                return mb_strtolower(trim(preg_replace('/\s*[-–—(]?\s*\d+\s*ml\s*\)?$/iu', '', $n)));
+            })
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $upsellProducts = collect();
+        if (count($cartItems) > 0) {
+            $candidates = Product::active()
+                ->inStock()
+                ->when(!empty($inCartProductIds), fn($q) => $q->whereNotIn('id', $inCartProductIds))
+                ->orderByRaw('COALESCE(sale_price, price) ASC')
+                ->orderByDesc('is_featured')
+                ->take(20)
+                ->get();
+
+            $seenBases = $inCartBaseNames;
+            foreach ($candidates as $cand) {
+                $candBase = mb_strtolower(trim(preg_replace('/\s*[-–—(]?\s*\d+\s*ml\s*\)?$/iu', '', trim((string) $cand->name))));
+                if ($candBase !== '' && in_array($candBase, $seenBases, true)) {
+                    continue;
+                }
+                if ($candBase !== '') {
+                    $seenBases[] = $candBase;
+                }
+                $upsellProducts->push($cand);
+                if ($upsellProducts->count() >= 2) {
+                    break;
+                }
+            }
+        }
+
+        return view('partials.checkout_sidebar', compact(
+            'cartItems',
+            'subtotal',
+            'shipping',
+            'total',
+            'eventId',
+            'freeDeliveryThreshold',
+            'upsellProducts'
+        ));
     }
 
     public function store(Request $request)
     {
-        // Normalize phone number by stripping spaces, dashes, brackets, etc.
-        $rawPhone = preg_replace('/[^0-9]/', '', (string) $request->phone);
-        if (str_starts_with($rawPhone, '8801') && strlen($rawPhone) > 11) {
+        // Convert Bengali digits and normalize BD phone formats (00880/880/10-digit)
+        $bn = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+        $en = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+        $rawPhone = preg_replace('/[^0-9]/', '', str_replace($bn, $en, (string) $request->phone));
+        if (str_starts_with($rawPhone, '008801') && strlen($rawPhone) === 15) {
+            $rawPhone = substr($rawPhone, 4);
+        } elseif (str_starts_with($rawPhone, '8801') && strlen($rawPhone) === 13) {
             $rawPhone = substr($rawPhone, 2);
+        } elseif (str_starts_with($rawPhone, '1') && strlen($rawPhone) === 10) {
+            $rawPhone = '0' . $rawPhone;
         }
         $request->merge(['phone' => $rawPhone]);
 
@@ -243,33 +321,72 @@ class CheckoutController extends Controller
                 'item_price' => (float) $item['price'],
             ])->values()->toArray();
 
+            $capiCustomData = [
+                'value' => (float) $order->total,
+                'currency' => 'BDT',
+                'content_ids' => array_column($submittedContents, 'id'),
+                'contents' => $submittedContents,
+                'content_type' => 'product',
+                'num_items' => collect($orderItems)->sum('quantity'),
+                'order_id' => $order->order_number,
+            ];
+            $capiUserData = [
+                'phone' => $order->phone,
+                'email' => $order->email,
+                'name' => $order->name,
+                'city' => $order->city,
+                'address' => $order->address,
+                'external_id' => $externalId,
+                'ip_address' => $order->ip_address,
+                'user_agent' => $order->user_agent,
+                'fbp' => $order->fbp,
+                'fbc' => $order->fbc,
+                'event_source_url' => route('order.confirmation', $order->order_number),
+            ];
+
             \App\Jobs\SendFacebookCapiEvent::send(
                 'OrderSubmitted',
-                [
-                    'value' => (float) $order->total,
-                    'currency' => 'BDT',
-                    'content_ids' => array_column($submittedContents, 'id'),
-                    'contents' => $submittedContents,
-                    'content_type' => 'product',
-                    'num_items' => collect($orderItems)->sum('quantity'),
-                    'order_id' => $order->order_number,
-                ],
-                [
-                    'phone' => $order->phone,
-                    'email' => $order->email,
-                    'name' => $order->name,
-                    'city' => $order->city,
-                    'address' => $order->address,
-                    'external_id' => $externalId,
-                    'ip_address' => $order->ip_address,
-                    'user_agent' => $order->user_agent,
-                    'fbp' => $order->fbp,
-                    'fbc' => $order->fbc,
-                    'event_source_url' => route('order.confirmation', $order->order_number),
-                ],
+                $capiCustomData,
+                $capiUserData,
                 $order->order_number,
                 time()
             );
+
+            // Smart fraud-aware Purchase trigger so Meta Ads exits Learning Limited without rewarding fake high-risk orders
+            $purchaseMode = Setting::get('meta_purchase_trigger_mode', 'confirm_only');
+            $isHighRisk = strtolower((string) $order->fraud_risk_level) === 'high';
+            $shouldFirePurchaseNow = ($purchaseMode === 'all_checkout')
+                || ($purchaseMode === 'smart_checkout' && !$isHighRisk);
+
+            if ($shouldFirePurchaseNow && !$order->capi_purchase_sent_at) {
+                \App\Jobs\SendFacebookCapiEvent::send(
+                    'Purchase',
+                    $capiCustomData,
+                    $capiUserData,
+                    $order->order_number,
+                    time()
+                );
+                $order->update(['capi_purchase_sent_at' => now()]);
+            }
+
+            // Promote visitor log funnel stage & mark any abandoned checkout lead as recovered
+            $sessionId = $request->hasSession() ? $request->session()->getId() : null;
+            VisitorLog::promoteFunnelStage('purchased', $sessionId, $clientIp);
+            if (Schema::hasTable('abandoned_checkouts')) {
+                AbandonedCheckout::whereIn('status', ['pending', 'contacted'])
+                    ->where(function ($q) use ($sessionId, $cleanedPhone) {
+                        if ($sessionId) {
+                            $q->where('session_id', $sessionId);
+                        }
+                        if ($cleanedPhone !== '') {
+                            $q->orWhere('phone', $cleanedPhone);
+                        }
+                    })
+                    ->update([
+                        'status' => 'recovered',
+                        'recovered_order_id' => $order->id,
+                    ]);
+            }
 
             // Dispatch Email Notifications (Admin alert + Customer confirmation)
             $mailService = app(\App\Services\MailConfigService::class);
@@ -313,6 +430,69 @@ class CheckoutController extends Controller
             'email' => 'nullable|email|max:255',
             'address' => 'nullable|string|max:500',
         ]);
+
+        // Also capture/update Abandoned Checkout lead when phone (10+ digits) or name+address is entered with an active cart
+        try {
+            $bn = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+            $en = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+            $cleanPhone = preg_replace('/[^0-9]/', '', str_replace($bn, $en, (string) ($validated['phone'] ?? '')));
+            if (str_starts_with($cleanPhone, '008801') && strlen($cleanPhone) === 15) {
+                $cleanPhone = substr($cleanPhone, 4);
+            } elseif (str_starts_with($cleanPhone, '8801') && strlen($cleanPhone) === 13) {
+                $cleanPhone = substr($cleanPhone, 2);
+            } elseif (str_starts_with($cleanPhone, '1') && strlen($cleanPhone) === 10) {
+                $cleanPhone = '0' . $cleanPhone;
+            }
+
+            $cart = session()->get('cart', []);
+            if (Schema::hasTable('abandoned_checkouts') && strlen($cleanPhone) >= 10 && !empty($cart)) {
+                $resolved = CartService::resolveCartItems($cart);
+                $subtotal = (float) ($resolved['subtotal'] ?? 0);
+                $shipping = $subtotal > 0 ? (float) CartService::calculateShipping($cart, $subtotal) : 0;
+                $sessionId = $request->hasSession() ? $request->session()->getId() : null;
+                $clientIp = \App\Jobs\SendFacebookCapiEvent::resolveClientIp($request) ?? $request->ip();
+
+                $compactItems = array_map(fn($ci) => [
+                    'name' => $ci['order_item_name'] ?? $ci['name'],
+                    'quantity' => (int) ($ci['quantity'] ?? 1),
+                    'price' => (float) ($ci['price'] ?? 0),
+                ], $resolved['items']);
+
+                $existingLead = AbandonedCheckout::whereIn('status', ['pending', 'contacted'])
+                    ->where(function ($q) use ($sessionId, $cleanPhone) {
+                        if ($sessionId) {
+                            $q->where('session_id', $sessionId);
+                        }
+                        $q->orWhere('phone', $cleanPhone);
+                    })
+                    ->latest('id')
+                    ->first();
+
+                $leadData = [
+                    'session_id' => $sessionId,
+                    'ip_address' => $clientIp,
+                    'name' => !empty($validated['name']) ? trim($validated['name']) : ($existingLead->name ?? null),
+                    'phone' => $cleanPhone,
+                    'address' => !empty($validated['address']) ? trim($validated['address']) : ($existingLead->address ?? null),
+                    'cart_items' => $compactItems,
+                    'cart_total' => $subtotal + $shipping,
+                    'item_count' => (int) ($resolved['count'] ?? count($compactItems)),
+                    'traffic_source' => session('visitor_traffic_source', 'Direct'),
+                    'last_product_url' => substr((string) ($request->headers->get('referer') ?? ''), 0, 255) ?: null,
+                    'last_activity_at' => now(),
+                ];
+
+                if ($existingLead) {
+                    $existingLead->update($leadData);
+                } else {
+                    AbandonedCheckout::create(array_merge($leadData, ['status' => 'pending']));
+                }
+
+                VisitorLog::promoteFunnelStage('abandoned_lead', $sessionId, $clientIp);
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Abandoned checkout lead capture warning: ' . $e->getMessage());
+        }
 
         $newHashes = \App\Jobs\SendFacebookCapiEvent::buildHashedCustomerData($validated);
         $merged = array_merge(

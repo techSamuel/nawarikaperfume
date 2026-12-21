@@ -922,6 +922,28 @@
                         <small style="color: var(--text-muted); display:block; margin-top: 4px;">Copy from Meta Events Manager &rarr; Test Events tab. Leave blank for live production events.</small>
                     </div>
 
+                    {{-- META PURCHASE TRIGGER MODE (AD OPTIMIZATION) --}}
+                    @php $purchaseMode = $settings['meta_purchase_trigger_mode'] ?? 'confirm_only'; @endphp
+                    <div style="grid-column: span 2; padding: 16px; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 10px;">
+                        <label for="meta_purchase_trigger_mode" style="display:block; margin-bottom: 6px; font-weight: 700; color: #6ee7b7; font-size: 0.95rem;">
+                            🚀 Meta <code>Purchase</code> Event Trigger Mode (Fixes Low Purchase Signal in Meta Ads)
+                        </label>
+                        <select name="meta_purchase_trigger_mode" id="meta_purchase_trigger_mode" class="form-control" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                            <option value="smart_checkout" {{ $purchaseMode === 'smart_checkout' ? 'selected' : '' }}>
+                                ⭐ Smart Fraud-Safe Checkout (Recommended) — Fire Purchase immediately on Low/Medium/New-risk orders, hold only HIGH RISK orders until Confirm
+                            </option>
+                            <option value="all_checkout" {{ $purchaseMode === 'all_checkout' ? 'selected' : '' }}>
+                                ⚡ All Checkout Orders — Fire Purchase immediately on every order (fastest Meta Learning Phase exit)
+                            </option>
+                            <option value="confirm_only" {{ $purchaseMode === 'confirm_only' ? 'selected' : '' }}>
+                                🔒 Strict Admin Confirm Only — Hold Purchase until order is marked Confirm / Delivered (fewer Purchase signals for Meta Ads)
+                            </option>
+                        </select>
+                        <small style="color: var(--text-muted); display:block; margin-top: 6px; line-height: 1.45;">
+                            Meta Ads needs ~50 <code>Purchase</code> events/week to exit Learning Limited and target buyers instead of browsers. <strong>Smart Fraud-Safe Checkout</strong> sends real buyer Purchase signals instantly while still blocking high-risk fake orders (and courier cancel webhooks automatically fire <code>CancelOrder</code>).
+                        </small>
+                    </div>
+
                     {{-- CAPI TEST CONNECTION BUTTON & RESULT --}}
                     <div style="grid-column: span 2; padding: 16px; background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.25); border-radius: 10px;">
                         <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">

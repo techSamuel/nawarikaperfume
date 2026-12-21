@@ -49,6 +49,12 @@ class CartController extends Controller
 
         session()->put('cart', $cart);
 
+        \App\Models\VisitorLog::promoteFunnelStage(
+            'add_to_cart',
+            $request->hasSession() ? $request->session()->getId() : null,
+            \App\Jobs\SendFacebookCapiEvent::resolveClientIp($request) ?? $request->ip()
+        );
+
         $eventId = 'atc_' . $product->id . '_' . bin2hex(random_bytes(6));
 
         $fbc = $request->input('fbc') ?? $request->cookie('_fbc') ?? session('fbc');
@@ -177,6 +183,12 @@ class CartController extends Controller
         }
 
         session()->put('cart', $cart);
+
+        \App\Models\VisitorLog::promoteFunnelStage(
+            'add_to_cart',
+            $request->hasSession() ? $request->session()->getId() : null,
+            \App\Jobs\SendFacebookCapiEvent::resolveClientIp($request) ?? $request->ip()
+        );
 
         $eventId = 'atc_combo_' . $pack->id . '_' . bin2hex(random_bytes(6));
 

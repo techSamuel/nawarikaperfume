@@ -19,15 +19,25 @@
             <a href="{{ route('admin.orders.index', ['status' => 'cancelled']) }}" class="filter-btn {{ request('status') === 'cancelled' ? 'active' : '' }}">Cancelled <span class="count">({{ $statusCounts['cancelled'] }})</span></a>
         </div>
     </div>
-    <form action="{{ route('admin.orders.index') }}" method="GET">
-        @if(request('status'))
-            <input type="hidden" name="status" value="{{ request('status') }}">
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        @if($hasDispatchCourier)
+            <form action="{{ route('admin.orders.sync-all-courier') }}" method="POST" style="margin:0;">
+                @csrf
+                <button type="submit" class="btn btn-outline btn-sm" title="Fetch live Steadfast/Pathao delivery status for all active parcels" style="border-color:rgba(16,185,129,0.45); color:#6ee7b7; font-weight:600; white-space:nowrap;">
+                    🔄 Sync Active Couriers
+                </button>
+            </form>
         @endif
-        <div class="search-bar">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.35-4.35"></path></svg>
-            <input type="text" name="search" value="{{ request('search') }}" placeholder="Search orders...">
-        </div>
-    </form>
+        <form action="{{ route('admin.orders.index') }}" method="GET">
+            @if(request('status'))
+                <input type="hidden" name="status" value="{{ request('status') }}">
+            @endif
+            <div class="search-bar">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.35-4.35"></path></svg>
+                <input type="text" name="search" value="{{ request('search') }}" placeholder="Search orders...">
+            </div>
+        </form>
+    </div>
 </div>
 
 @if($orders->count() > 0)
@@ -211,7 +221,12 @@
                                             @endif
                                         </span>
                                         @if($order->courier_status)
-                                            <span style="font-size:0.68rem; color:var(--text-muted);">{{ $order->courier_status }}</span>
+                                            @php
+                                                $cLabel = $order->courier_provider === 'steadfast'
+                                                    ? \App\Services\SteadfastService::formatStatusLabel($order->courier_status)
+                                                    : $order->courier_status;
+                                            @endphp
+                                            <span style="font-size:0.68rem; color:var(--text-muted);" title="Raw: {{ $order->courier_status }}">{{ $cLabel }}</span>
                                         @endif
                                     </div>
                                 @elseif($hasDispatchCourier)

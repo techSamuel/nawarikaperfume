@@ -15,6 +15,29 @@
     ];
 @endphp
 <script type="application/ld+json">{!! json_encode($comboBreadcrumbSchema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}</script>
+@if(!empty($comboEventId) && $comboPacks->count() > 0)
+@php
+    $firstComboPack = $comboPacks->first();
+    $comboVcContents = $comboPacks->map(fn($p) => [
+        'id' => 'combo_' . $p->id,
+        'quantity' => 1,
+        'item_price' => (float) $p->price,
+    ])->values()->all();
+@endphp
+<script>
+    if (typeof fbq === 'function') {
+        fbq('track', 'ViewContent', {
+            content_name: 'Customise Perfume Combo Builder',
+            content_category: 'Custom Perfume Combo',
+            content_ids: {!! json_encode(array_column($comboVcContents, 'id')) !!},
+            contents: {!! json_encode($comboVcContents) !!},
+            content_type: 'product',
+            value: {{ (float) $firstComboPack->price }},
+            currency: 'BDT'
+        }, { eventID: '{{ $comboEventId }}' });
+    }
+</script>
+@endif
 @endpush
 
 @section('content')

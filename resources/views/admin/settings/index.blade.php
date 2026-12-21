@@ -995,7 +995,115 @@
                         <small style="color: var(--text-muted); display:block; margin-top: 6px; line-height: 1.45;">
                             Meta Ads needs ~50 <code>Purchase</code> events/week to exit Learning Limited and target buyers instead of browsers. <strong>Smart Fraud-Safe Checkout</strong> sends real buyer Purchase signals instantly while still blocking high-risk fake orders (and courier cancel webhooks automatically fire <code>CancelOrder</code>).
                         </small>
+                        @if($purchaseMode === 'confirm_only')
+                            <div style="margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45); color: #fde68a; font-size: 0.82rem; line-height: 1.45;">
+                                ⚠️ <strong>Running Purchase-Only Ads?</strong> Currently your store is set to <strong>Strict Admin Confirm Only</strong>, which blocks Browser Pixel <code>Purchase</code> on checkout and delays CAPI Purchase until manual confirmation. Switch to <strong>Smart Fraud-Safe Checkout</strong> and click Save Settings to send maximum real-time Purchase data (Browser + CAPI deduplicated) to Meta!
+                            </div>
+                        @endif
                     </div>
+
+                    {{-- META PIXEL & CAPI PURCHASE EMQ ANALYTICS DASHBOARD --}}
+                    @if(!empty($metaDiagnostics))
+                    @php $cov = $metaDiagnostics['coverage'] ?? []; @endphp
+                    <div style="grid-column: span 2; padding: 18px; background: rgba(124, 58, 237, 0.06); border: 1px solid rgba(124, 58, 237, 0.3); border-radius: 10px;">
+                        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+                            <div>
+                                <strong style="color:#c4b5fd; font-size:0.98rem;">📊 Meta Purchase EMQ &amp; Signal Coverage Analytics</strong>
+                                <div style="font-size:0.78rem; color:var(--text-muted); margin-top:2px;">
+                                    Based on last {{ (int) ($metaDiagnostics['sample_size'] ?? 0) }} orders • Purchase CAPI Sent:
+                                    <strong style="color:#34d399;">{{ (int) ($metaDiagnostics['purchase_sent_count'] ?? 0) }}</strong>
+                                    @if((int) ($metaDiagnostics['purchase_unsent_count'] ?? 0) > 0)
+                                        • Unsent (Non-cancelled): <strong style="color:#fbbf24;">{{ (int) $metaDiagnostics['purchase_unsent_count'] }}</strong>
+                                    @endif
+                                </div>
+                            </div>
+                            <span style="font-size:0.74rem; padding:4px 10px; border-radius:999px; background:rgba(16,185,129,0.14); color:#6ee7b7; font-weight:700;">
+                                Active Events: PageView • ViewContent • AddToCart • InitiateCheckout • AddPaymentInfo • Purchase • CancelOrder
+                            </span>
+                        </div>
+
+                        @if(($metaDiagnostics['sample_size'] ?? 0) > 0)
+                            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; margin-bottom:14px;">
+                                @foreach([
+                                    ['key' => 'purchase_sent', 'label' => 'Purchase Sent'],
+                                    ['key' => 'phone', 'label' => 'Phone (ph)'],
+                                    ['key' => 'name', 'label' => 'Name (fn/ln)'],
+                                    ['key' => 'city', 'label' => 'City/Div (ct/st)'],
+                                    ['key' => 'fbp', 'label' => 'Browser ID (fbp)'],
+                                    ['key' => 'fbc', 'label' => 'Ad Click ID (fbc)'],
+                                    ['key' => 'external_id', 'label' => 'External ID'],
+                                    ['key' => 'ip', 'label' => 'Real IP'],
+                                    ['key' => 'user_agent', 'label' => 'User Agent'],
+                                ] as $metric)
+                                    @php
+                                        $val = (int) ($cov[$metric['key']] ?? 0);
+                                        $barColor = $val >= 80 ? '#10b981' : ($val >= 40 ? '#f59e0b' : '#ef4444');
+                                    @endphp
+                                    <div style="padding:10px; border-radius:8px; background:var(--bg-secondary); border:1px solid var(--border-color);">
+                                        <div style="display:flex; justify-content:space-between; font-size:0.75rem; margin-bottom:5px;">
+                                            <span style="color:var(--text-secondary);">{{ $metric['label'] }}</span>
+                                            <strong style="color:{{ $barColor }};">{{ $val }}%</strong>
+                                        </div>
+                                        <div style="height:5px; border-radius:999px; background:rgba(255,255,255,0.08); overflow:hidden;">
+                                            <div style="height:100%; width:{{ $val }}%; background:{{ $barColor }};"></div>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @else
+                            <div style="font-size:0.82rem; color:var(--text-muted); margin-bottom:12px;">No orders recorded yet — EMQ coverage bars will populate automatically once orders come in.</div>
+                        @endif
+
+                        @php $recentCapiEvents = is_array($metaDiagnostics['recent_events'] ?? null) ? $metaDiagnostics['recent_events'] : []; @endphp
+                        <details {{ !empty($recentCapiEvents) ? 'open' : '' }} style="margin-top:6px;">
+                            <summary style="cursor:pointer; font-size:0.82rem; font-weight:700; color:#c4b5fd;">
+                                📡 Live Recent CAPI Events ({{ count($recentCapiEvents) }})
+                            </summary>
+                            @if(!empty($recentCapiEvents))
+                                <div style="overflow-x:auto; margin-top:10px;">
+                                    <table style="width:100%; border-collapse:collapse; font-size:0.76rem;">
+                                        <thead>
+                                            <tr style="color:var(--text-muted); border-bottom:1px solid var(--border-color); text-align:left;">
+                                                <th style="padding:6px 4px;">Time (BD)</th>
+                                                <th style="padding:6px 4px;">Event</th>
+                                                <th style="padding:6px 4px;">Value</th>
+                                                <th style="padding:6px 4px;">EMQ Signals Sent</th>
+                                                <th style="padding:6px 4px;">Status</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach(array_slice($recentCapiEvents, 0, 12) as $ev)
+                                                <tr style="border-bottom:1px solid rgba(255,255,255,0.04);">
+                                                    <td style="padding:6px 4px; color:var(--text-muted); white-space:nowrap;">{{ $ev['sent_at'] ?? '' }}</td>
+                                                    <td style="padding:6px 4px; font-weight:700;">
+                                                        {{ $ev['event_name'] ?? '' }}
+                                                        @if(!empty($ev['event_id']))
+                                                            <div style="font-size:0.68rem; color:var(--text-muted); font-family:monospace;">{{ Str::limit($ev['event_id'], 22) }}</div>
+                                                        @endif
+                                                    </td>
+                                                    <td style="padding:6px 4px;">{{ isset($ev['value']) && $ev['value'] !== null ? '৳' . number_format((float) $ev['value'], 0) : '—' }}</td>
+                                                    <td style="padding:6px 4px;">
+                                                        <strong>{{ (int) ($ev['signal_count'] ?? 0) }}</strong>
+                                                        <span style="color:var(--text-muted); font-family:monospace; font-size:0.69rem;">({{ implode(', ', $ev['signals'] ?? []) }})</span>
+                                                    </td>
+                                                    <td style="padding:6px 4px;">
+                                                        @if(!empty($ev['ok']))
+                                                            <span style="color:#34d399; font-weight:700;">✓ OK ({{ $ev['http_status'] ?? 200 }})</span>
+                                                        @else
+                                                            <span style="color:#f87171; font-weight:700;" title="{{ $ev['error'] ?? '' }}">✕ Failed ({{ $ev['http_status'] ?? 0 }})</span>
+                                                        @endif
+                                                    </td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
+                            @else
+                                <div style="font-size:0.78rem; color:var(--text-muted); margin-top:8px;">No server CAPI events logged in cache yet. Browse your store or place a test order to see live event telemetry here.</div>
+                            @endif
+                        </details>
+                    </div>
+                    @endif
 
                     {{-- CAPI TEST CONNECTION BUTTON & RESULT --}}
                     <div style="grid-column: span 2; padding: 16px; background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.25); border-radius: 10px;">

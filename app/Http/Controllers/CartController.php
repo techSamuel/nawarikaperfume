@@ -69,16 +69,18 @@ class CartController extends Controller
         }
         $fbp = $request->input('fbp') ?? $request->cookie('_fbp') ?? session('fbp');
 
+        $product->loadMissing('category');
         $userData = array_filter([
             'fbc' => $fbc,
             'fbp' => $fbp,
-            'ip_address' => $request->ip(),
+            'ip_address' => \App\Jobs\SendFacebookCapiEvent::resolveClientIp($request) ?? $request->ip(),
             'user_agent' => $request->userAgent(),
             'event_source_url' => $request->headers->get('referer') ?? url()->previous() ?? $request->url(),
         ]);
 
-        \App\Jobs\SendFacebookCapiEvent::send('AddToCart', [
+        \App\Jobs\SendFacebookCapiEvent::send('AddToCart', array_filter([
             'content_name' => $product->name,
+            'content_category' => $product->category?->name,
             'content_ids' => [(string) $product->id],
             'contents' => [
                 [
@@ -91,7 +93,7 @@ class CartController extends Controller
             'value' => (float) (($product->sale_price ?? $product->price) * $qty),
             'currency' => 'BDT',
             'num_items' => (int) $qty
-        ], $userData, $eventId);
+        ], fn($v) => $v !== null), $userData, $eventId);
 
         if ($request->ajax() || $request->wantsJson()) {
             return response()->json([
@@ -101,6 +103,7 @@ class CartController extends Controller
                 'product' => [
                     'id' => (string) $product->id,
                     'name' => $product->name,
+                    'category' => $product->category?->name,
                     'price' => (float) ($product->sale_price ?? $product->price),
                     'quantity' => (int) $qty,
                     'total' => (float) (($product->sale_price ?? $product->price) * $qty),

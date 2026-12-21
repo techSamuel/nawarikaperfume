@@ -182,12 +182,54 @@
                     </span>
                 </div>
             @endif
-            <div class="order-info-row"><span>Live Courier Status</span><span class="badge badge-info">{{ $order->courier_status ?? 'Pending' }}</span></div>
+            @php
+                $courierStatusLabel = $order->courier_provider === 'steadfast'
+                    ? \App\Services\SteadfastService::formatStatusLabel($order->courier_status)
+                    : ($order->courier_status ?? 'Pending');
+                $courierResp = is_array($order->courier_response) ? $order->courier_response : [];
+                $latestTrackingMsg = $courierResp['latest_tracking_message'] ?? null;
+                $trackingUpdates = is_array($courierResp['tracking_updates'] ?? null) ? $courierResp['tracking_updates'] : [];
+            @endphp
+            <div class="order-info-row">
+                <span>Live Courier Status</span>
+                <span style="text-align:right;">
+                    <span class="badge badge-info">{{ $courierStatusLabel }}</span>
+                    @if($order->courier_status && strtolower($order->courier_status) !== strtolower($courierStatusLabel))
+                        <div style="font-size:0.7rem; color:var(--text-muted); font-family:monospace; margin-top:2px;">code: {{ $order->courier_status }}</div>
+                    @endif
+                </span>
+            </div>
+            @if($latestTrackingMsg)
+                <div class="order-info-row">
+                    <span>Latest Tracking Update</span>
+                    <span style="text-align:right; color:#6ee7b7; font-size:0.84rem; font-weight:600; max-width:260px;">{{ $latestTrackingMsg }}</span>
+                </div>
+            @endif
             @if($order->courier_booked_at)
                 <div class="order-info-row"><span>Booked At</span><span>{{ $order->courier_booked_at->format('M d, Y h:i A') }}</span></div>
             @endif
             @if($order->courier_status_updated_at)
-                <div class="order-info-row"><span>Last Updated</span><span>{{ $order->courier_status_updated_at->format('M d, Y h:i A') }}</span></div>
+                <div class="order-info-row"><span>Last Synced</span><span>{{ $order->courier_status_updated_at->format('M d, Y h:i A') }}</span></div>
+            @endif
+            @if(strtolower((string) $order->courier_status) === 'in_review' && $order->courier_booked_at && $order->courier_booked_at->lt(now()->subMinutes(30)))
+                <div style="margin-top:10px; padding:9px 11px; border-radius:8px; background:rgba(245,158,11,0.1); border:1px solid rgba(245,158,11,0.3); font-size:0.76rem; color:#fcd34d; line-height:1.45;">
+                    💡 Still showing <strong>in_review</strong>? Click <strong>Sync Status</strong> above to pull the latest status from Steadfast, and verify your Webhook URL is configured in <a href="{{ route('admin.settings.index', ['tab' => 'courier']) }}" style="color:#fde68a; text-decoration:underline;">Settings → Courier &amp; Fraud</a>.
+                </div>
+            @endif
+            @if(!empty($trackingUpdates))
+                <details style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border-color);">
+                    <summary style="cursor:pointer; font-size:0.8rem; font-weight:700; color:var(--text-secondary);">📍 Tracking Timeline ({{ count($trackingUpdates) }} updates)</summary>
+                    <div style="margin-top:8px; display:flex; flex-direction:column; gap:6px; max-height:180px; overflow-y:auto;">
+                        @foreach($trackingUpdates as $tu)
+                            <div style="padding:6px 8px; border-radius:6px; background:rgba(255,255,255,0.03); border-left:2px solid #10b981; font-size:0.76rem;">
+                                <div style="color:var(--text-primary); font-weight:600;">{{ $tu['message'] ?? ($tu['status'] ?? 'Update') }}</div>
+                                @if(!empty($tu['time']))
+                                    <div style="color:var(--text-muted); font-size:0.7rem;">{{ $tu['time'] }}</div>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                </details>
             @endif
         @elseif($hasDispatchCourier)
             <p style="color:var(--text-secondary); font-size:0.88rem; margin:0 0 14px;">This order has not been booked with a courier yet. Send it with one click:</p>
@@ -348,17 +390,27 @@
             <div class="order-info-row" style="margin-bottom:0;"><span>Browser</span><span>{{ $order->browser ?? 'N/A' }}</span></div>
             <div class="order-info-row" style="margin-bottom:0;"><span>Timezone</span><span>{{ $order->timezone ?? 'N/A' }}</span></div>
             <div class="order-info-row" style="margin-bottom:0;">
-                <span>Meta CAPI Status</span>
-                <span>
+                <span>Meta CAPI Purchase</span>
+                <span style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
                     @if($order->capi_purchase_sent_at)
                         <span class="badge badge-success" style="font-size:0.75rem;">✓ Sent ({{ $order->capi_purchase_sent_at->format('M d, h:i A') }})</span>
                     @else
-                        <span class="badge badge-warning" style="font-size:0.75rem;">⏳ On Hold (Sends on Confirm)</span>
+                        <span class="badge badge-warning" style="font-size:0.75rem;">⏳ Not Sent Yet</span>
+                        <form action="{{ route('admin.orders.send-capi-purchase', $order) }}" method="POST" style="margin:0;">
+                            @csrf
+                            <button type="submit" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:0.72rem; border-color:rgba(16,185,129,0.45); color:#6ee7b7;">🚀 Send Purchase CAPI</button>
+                        </form>
                     @endif
                 </span>
             </div>
             @if($order->fbp)
-                <div class="order-info-row" style="margin-bottom:0;"><span>Meta FBP Cookie</span><span style="font-size:0.75rem; font-family:monospace;">{{ Str::limit($order->fbp, 22) }}</span></div>
+                <div class="order-info-row" style="margin-bottom:0;"><span>Meta FBP Cookie</span><span style="font-size:0.75rem; font-family:monospace;">{{ Str::limit($order->fbp, 24) }}</span></div>
+            @endif
+            @if($order->fbc)
+                <div class="order-info-row" style="margin-bottom:0;"><span>Meta Ad Click (FBC)</span><span style="font-size:0.75rem; font-family:monospace; color:#34d399;">{{ Str::limit($order->fbc, 24) }}</span></div>
+            @endif
+            @if($order->external_id)
+                <div class="order-info-row" style="margin-bottom:0;"><span>Meta External ID</span><span style="font-size:0.75rem; font-family:monospace;">{{ Str::limit($order->external_id, 20) }}</span></div>
             @endif
         </div>
         @if($order->user_agent)

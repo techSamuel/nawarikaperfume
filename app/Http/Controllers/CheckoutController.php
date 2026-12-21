@@ -255,6 +255,8 @@ class CheckoutController extends Controller
 
             $userEmail = auth()->user()?->email ?? $request->email ?? null;
             $detectedCity = \App\Jobs\SendFacebookCapiEvent::extractCityFromAddress($request->address);
+            $detectedState = \App\Jobs\SendFacebookCapiEvent::deriveDivisionFromCity($detectedCity);
+            $detectedZip = \App\Jobs\SendFacebookCapiEvent::extractZipFromAddress($request->address);
             $externalId = auth()->check()
                 ? 'user_' . auth()->id()
                 : ($request->attributes->get('meta_ext_id') ?? $request->cookie('_ext_id'));
@@ -268,8 +270,8 @@ class CheckoutController extends Controller
                 'phone' => $cleanedPhone,
                 'address' => $request->address,
                 'city' => $detectedCity,
-                'state' => null,
-                'zip' => null,
+                'state' => $detectedState,
+                'zip' => $detectedZip,
                 'subtotal' => $subtotal,
                 'shipping' => $shipping,
                 'total' => $total,
@@ -293,16 +295,16 @@ class CheckoutController extends Controller
             }
 
             DB::commit();
-            session()->forget('cart');
+            session()->forget(['cart', 'meta_add_payment_info_sig']);
 
             // Automatically run courier fraud/risk check before emailing admin (graceful fallback on error)
             if (\App\Models\Setting::get('fraud_check_auto_on_order', '1') === '1') {
                 try {
                     $fraudResult = app(\App\Services\CourierFraudCheckService::class)->checkOrder($order, 6);
                     if (empty($fraudResult['db_error'])) {
-                        $order = $order->fresh(['items', 'user']);
+                        $order = $order->fresh(['items.product.category', 'user']);
                     } else {
-                        $order->loadMissing(['items', 'user']);
+                        $order->loadMissing(['items.product.category', 'user']);
                     }
                 } catch (\Throwable $e) {
                     \Illuminate\Support\Facades\Log::warning('Auto fraud check failed at checkout: ' . $e->getMessage());
@@ -318,46 +320,22 @@ class CheckoutController extends Controller
                     'phone' => $order->phone,
                     'name' => $order->name,
                     'city' => $detectedCity,
+                    'state' => $detectedState,
+                    'zip' => $detectedZip,
                     'address' => $order->address,
                 ])
             );
             session(['meta_customer_data' => $matchPayload]);
             cookie()->queue(cookie('_meta_ud', json_encode($matchPayload), 60 * 24 * 180, '/', null, $request->isSecure(), true, false, 'Lax'));
 
-            // Send server-side OrderSubmitted event matching browser Pixel eventID for high EMQ & deduplication
-            $submittedContents = collect($orderItems)->map(fn($item, $idx) => [
-                'id' => $item['product_id'] ? (string) $item['product_id'] : ('custom_combo_' . ($idx + 1)),
-                'quantity' => (int) $item['quantity'],
-                'item_price' => (float) $item['price'],
-            ])->values()->toArray();
+            // Build unified high-EMQ Meta CAPI payload (matches Facebook Catalog IDs & full customer hashes)
+            $orderCapi = \App\Jobs\SendFacebookCapiEvent::buildOrderPayload($order, [], false, true);
 
-            $capiCustomData = [
-                'value' => (float) $order->total,
-                'currency' => 'BDT',
-                'content_ids' => array_column($submittedContents, 'id'),
-                'contents' => $submittedContents,
-                'content_type' => 'product',
-                'num_items' => collect($orderItems)->sum('quantity'),
-                'order_id' => $order->order_number,
-            ];
-            $capiUserData = [
-                'phone' => $order->phone,
-                'email' => $order->email,
-                'name' => $order->name,
-                'city' => $order->city,
-                'address' => $order->address,
-                'external_id' => $externalId,
-                'ip_address' => $order->ip_address,
-                'user_agent' => $order->user_agent,
-                'fbp' => $order->fbp,
-                'fbc' => $order->fbc,
-                'event_source_url' => route('order.confirmation', $order->order_number),
-            ];
-
+            // Send server-side OrderSubmitted event matching browser Pixel eventID for deduplication
             \App\Jobs\SendFacebookCapiEvent::send(
                 'OrderSubmitted',
-                $capiCustomData,
-                $capiUserData,
+                $orderCapi['custom_data'],
+                $orderCapi['user_data'],
                 $order->order_number,
                 time()
             );
@@ -369,14 +347,16 @@ class CheckoutController extends Controller
                 || ($purchaseMode === 'smart_checkout' && !$isHighRisk);
 
             if ($shouldFirePurchaseNow && !$order->capi_purchase_sent_at) {
-                \App\Jobs\SendFacebookCapiEvent::send(
+                $sentOk = \App\Jobs\SendFacebookCapiEvent::sendReliable(
                     'Purchase',
-                    $capiCustomData,
-                    $capiUserData,
+                    $orderCapi['custom_data'],
+                    $orderCapi['user_data'],
                     $order->order_number,
                     time()
                 );
-                $order->update(['capi_purchase_sent_at' => now()]);
+                if ($sentOk) {
+                    $order->update(['capi_purchase_sent_at' => now()]);
+                }
             }
 
             // Promote visitor log funnel stage & mark any abandoned checkout lead as recovered
@@ -514,9 +494,120 @@ class CheckoutController extends Controller
         session(['meta_customer_data' => $merged]);
         $cookie = cookie('_meta_ud', json_encode($merged), 60 * 24 * 180, '/', null, $request->isSecure(), true, false, 'Lax');
 
+        // Fire deduplicated AddPaymentInfo (COD details completed: valid phone + delivery address + active cart)
+        // Gives Meta's Purchase optimization algorithm a high-intent bottom-funnel signal with hashed PII
+        $addPaymentInfoPayload = null;
+        try {
+            $cart = session()->get('cart', []);
+            $addrLen = mb_strlen(trim((string) ($validated['address'] ?? '')));
+            if (!empty($cart) && strlen($cleanPhone) >= 10 && $addrLen >= 5) {
+                $resolvedForApi = CartService::resolveCartItems($cart);
+                if (!empty($resolvedForApi['items'])) {
+                    $apiSubtotal = (float) ($resolvedForApi['subtotal'] ?? 0);
+                    $apiShipping = $apiSubtotal > 0 ? (float) CartService::calculateShipping($cart, $apiSubtotal) : 0;
+                    $apiTotal = $apiSubtotal + $apiShipping;
+                    $apiSignature = md5($cleanPhone . '|' . $apiTotal . '|' . count($resolvedForApi['items']));
+
+                    if (session('meta_add_payment_info_sig') !== $apiSignature) {
+                        session(['meta_add_payment_info_sig' => $apiSignature]);
+                        $apiEventId = 'api_' . bin2hex(random_bytes(8));
+
+                        $apiContents = [];
+                        $apiContentIds = [];
+                        foreach ($resolvedForApi['items'] as $ci) {
+                            $apiContents[] = [
+                                'id' => (string) $ci['capi_id'],
+                                'quantity' => (int) $ci['quantity'],
+                                'item_price' => (float) $ci['price'],
+                            ];
+                            $apiContentIds[] = (string) $ci['capi_id'];
+                        }
+                        $apiNumItems = (int) array_sum(array_column($resolvedForApi['items'], 'quantity'));
+
+                        \App\Jobs\SendFacebookCapiEvent::send(
+                            'AddPaymentInfo',
+                            [
+                                'value' => (float) $apiTotal,
+                                'currency' => 'BDT',
+                                'content_ids' => array_values($apiContentIds),
+                                'contents' => $apiContents,
+                                'content_type' => 'product',
+                                'num_items' => $apiNumItems,
+                            ],
+                            [
+                                'name' => $validated['name'] ?? null,
+                                'phone' => $cleanPhone,
+                                'email' => $validated['email'] ?? null,
+                                'address' => $validated['address'] ?? null,
+                                'event_source_url' => $request->headers->get('referer') ?? route('checkout.index'),
+                            ],
+                            $apiEventId
+                        );
+
+                        $addPaymentInfoPayload = [
+                            'event_id' => $apiEventId,
+                            'value' => (float) $apiTotal,
+                            'currency' => 'BDT',
+                            'content_ids' => array_values($apiContentIds),
+                            'contents' => $apiContents,
+                            'content_type' => 'product',
+                            'num_items' => $apiNumItems,
+                        ];
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('AddPaymentInfo CAPI trigger warning: ' . $e->getMessage());
+        }
+
         return response()->json([
             'success' => true,
             'match' => $merged,
+            'add_payment_info' => $addPaymentInfoPayload,
         ])->withCookie($cookie);
+    }
+
+    /**
+     * Track deduplicated Contact CAPI event when a visitor clicks "Buy via WhatsApp / Messenger".
+     */
+    public function trackChatOrder(Request $request)
+    {
+        $validated = $request->validate([
+            'channel' => 'required|in:whatsapp,messenger',
+            'event_id' => 'required|string|max:80',
+            'product_id' => 'nullable|string|max:40',
+            'product_name' => 'nullable|string|max:250',
+            'value' => 'nullable|numeric|min:0',
+            'quantity' => 'nullable|integer|min:1|max:99',
+        ]);
+
+        $qty = (int) ($validated['quantity'] ?? 1);
+        $total = (float) ($validated['value'] ?? 0);
+        $pid = (string) ($validated['product_id'] ?? 'product');
+
+        \App\Jobs\SendFacebookCapiEvent::send(
+            'Contact',
+            array_filter([
+                'content_name' => $validated['product_name'] ?? 'Direct Chat Order',
+                'content_ids' => [$pid],
+                'contents' => [
+                    [
+                        'id' => $pid,
+                        'quantity' => $qty,
+                        'item_price' => $qty > 0 ? round($total / $qty, 2) : $total,
+                    ],
+                ],
+                'content_type' => 'product',
+                'value' => $total,
+                'currency' => 'BDT',
+                'contact_channel' => $validated['channel'],
+            ], fn($v) => $v !== null && $v !== ''),
+            [
+                'event_source_url' => $request->headers->get('referer') ?? url()->previous() ?? config('app.url'),
+            ],
+            $validated['event_id']
+        );
+
+        return response()->json(['success' => true]);
     }
 }

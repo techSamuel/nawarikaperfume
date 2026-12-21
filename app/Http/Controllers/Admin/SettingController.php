@@ -15,7 +15,34 @@ class SettingController extends Controller
     public function index()
     {
         $settings = Setting::all()->pluck('value', 'key')->toArray();
-        return view('admin.settings.index', compact('settings'));
+
+        $metaDiagnostics = null;
+        if (request('tab') === 'tracking') {
+            $recentOrders = \App\Models\Order::latest('id')->take(30)->get();
+            $totalOrders = $recentOrders->count();
+            $pct = fn(int $count) => $totalOrders > 0 ? round(($count / $totalOrders) * 100) : 0;
+
+            $cityCovered = $recentOrders->filter(fn($o) => !empty($o->city) || !empty(\App\Jobs\SendFacebookCapiEvent::extractCityFromAddress($o->address)))->count();
+            $metaDiagnostics = [
+                'sample_size' => $totalOrders,
+                'coverage' => [
+                    'fbp' => $pct($recentOrders->whereNotNull('fbp')->filter(fn($o) => $o->fbp !== '')->count()),
+                    'fbc' => $pct($recentOrders->whereNotNull('fbc')->filter(fn($o) => $o->fbc !== '')->count()),
+                    'external_id' => $pct($recentOrders->filter(fn($o) => !empty($o->external_id) || !empty($o->user_id))->count()),
+                    'phone' => $pct($recentOrders->filter(fn($o) => !empty($o->phone))->count()),
+                    'name' => $pct($recentOrders->filter(fn($o) => !empty($o->name))->count()),
+                    'city' => $pct($cityCovered),
+                    'ip' => $pct($recentOrders->filter(fn($o) => !empty($o->ip_address))->count()),
+                    'user_agent' => $pct($recentOrders->filter(fn($o) => !empty($o->user_agent))->count()),
+                    'purchase_sent' => $pct($recentOrders->whereNotNull('capi_purchase_sent_at')->count()),
+                ],
+                'purchase_sent_count' => $recentOrders->whereNotNull('capi_purchase_sent_at')->count(),
+                'purchase_unsent_count' => $recentOrders->whereNull('capi_purchase_sent_at')->where('status', '!=', 'cancelled')->count(),
+                'recent_events' => \Illuminate\Support\Facades\Cache::get('meta_capi_recent_events', []),
+            ];
+        }
+
+        return view('admin.settings.index', compact('settings', 'metaDiagnostics'));
     }
 
     public function store(Request $request)
@@ -74,10 +101,11 @@ class SettingController extends Controller
             'action_source' => 'website',
             'event_source_url' => config('app.url'),
             'user_data' => [
-                'client_ip_address' => $request->ip(),
+                'client_ip_address' => \App\Jobs\SendFacebookCapiEvent::resolveClientIp($request) ?? $request->ip(),
                 'client_user_agent' => $request->userAgent(),
                 'country' => [hash('sha256', 'bd')],
                 'em' => [hash('sha256', 'admin-test@example.com')],
+                'external_id' => [hash('sha256', 'admin_test_' . (auth()->id() ?? '0'))],
             ],
             'custom_data' => [
                 'status' => 'ok',
@@ -96,7 +124,7 @@ class SettingController extends Controller
 
         try {
             $response = \Illuminate\Support\Facades\Http::timeout(6)
-                ->post("https://graph.facebook.com/v19.0/{$pixelId}/events", $payload);
+                ->post("https://graph.facebook.com/v21.0/{$pixelId}/events", $payload);
 
             $data = $response->json();
 

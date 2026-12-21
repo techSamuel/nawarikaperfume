@@ -34,6 +34,9 @@ class SendFacebookCapiEvent implements ShouldQueue
     public $fbc;
     public $eventId;
     public $eventTime;
+    public int $timeoutSeconds = 3;
+    public bool $lastSucceeded = false;
+    public ?string $lastError = null;
 
     /**
      * Create a new job instance.
@@ -291,13 +294,24 @@ class SendFacebookCapiEvent implements ShouldQueue
         return $clean !== '' ? hash('sha256', $clean) : null;
     }
 
+    public static function normalizeBengaliDigits(string $value): string
+    {
+        return str_replace(
+            ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'],
+            ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
+            $value
+        );
+    }
+
     public static function hashPhone(string $phone): ?string
     {
-        $raw = preg_replace('/[^0-9]/', '', $phone);
+        $raw = preg_replace('/[^0-9]/', '', self::normalizeBengaliDigits($phone));
         if ($raw === '') {
             return null;
         }
-        if (str_starts_with($raw, '01') && strlen($raw) === 11) {
+        if (str_starts_with($raw, '008801') && strlen($raw) === 15) {
+            $raw = substr($raw, 2); // 8801XXXXXXXXX
+        } elseif (str_starts_with($raw, '01') && strlen($raw) === 11) {
             $raw = '88' . $raw;
         } elseif (str_starts_with($raw, '1') && strlen($raw) === 10) {
             $raw = '880' . $raw;
@@ -310,13 +324,15 @@ class SendFacebookCapiEvent implements ShouldQueue
      */
     public static function splitAndHashName(string $name): array
     {
-        $clean = preg_replace('/\s+/', ' ', trim($name));
+        $clean = preg_replace('/\s+/u', ' ', trim($name));
         if ($clean === '') {
             return [null, null];
         }
         $parts = explode(' ', $clean, 2);
-        $fn = hash('sha256', strtolower(trim($parts[0])));
-        $ln = !empty($parts[1]) ? hash('sha256', strtolower(trim($parts[1]))) : null;
+        $first = mb_strtolower(trim($parts[0]), 'UTF-8');
+        $last = !empty($parts[1]) ? mb_strtolower(trim($parts[1]), 'UTF-8') : '';
+        $fn = $first !== '' ? hash('sha256', $first) : null;
+        $ln = $last !== '' ? hash('sha256', $last) : null;
         return [$fn, $ln];
     }
 
@@ -328,7 +344,7 @@ class SendFacebookCapiEvent implements ShouldQueue
 
     public static function hashZip(string $zip): ?string
     {
-        $clean = preg_replace('/[^0-9]/', '', trim($zip));
+        $clean = preg_replace('/[^0-9]/', '', self::normalizeBengaliDigits(trim($zip)));
         return $clean !== '' ? hash('sha256', $clean) : null;
     }
 
@@ -350,29 +366,177 @@ class SendFacebookCapiEvent implements ShouldQueue
         if (empty($address)) {
             return null;
         }
-        $lower = strtolower($address);
+        $lower = mb_strtolower($address, 'UTF-8');
+
+        // 1. Explicit English city / district names
         $cities = [
-            'dhaka', 'chattogram', 'chittagong', 'sylhet', 'rajshahi', 'khulna',
-            'barishal', 'barisal', 'rangpur', 'mymensingh', 'cumilla', 'comilla',
-            'gazipur', 'narayanganj', 'savar', 'bogura', 'bogra', 'jashore', 'jessore',
-            'coxs bazar', "cox's bazar", 'coxsbazar', 'noakhali', 'feni', 'dinajpur',
-            'tangail', 'brahmanbaria', 'narsingdi', 'kushtia', 'pabna', 'sirajganj',
-            'faridpur', 'manikganj', 'munshiganj', 'gopalganj', 'madaripur', 'kishoreganj',
-            'jamalpur', 'sherpur', 'netrokona', 'habiganj', 'moulvibazar', 'sunamganj',
+            'dhaka' => 'dhaka',
+            'chattogram' => 'chattogram',
+            'chittagong' => 'chattogram',
+            'sylhet' => 'sylhet',
+            'rajshahi' => 'rajshahi',
+            'khulna' => 'khulna',
+            'barishal' => 'barishal',
+            'barisal' => 'barishal',
+            'rangpur' => 'rangpur',
+            'mymensingh' => 'mymensingh',
+            'cumilla' => 'cumilla',
+            'comilla' => 'cumilla',
+            'gazipur' => 'gazipur',
+            'tongi' => 'gazipur',
+            'narayanganj' => 'narayanganj',
+            'savar' => 'savar',
+            'ashulia' => 'savar',
+            'bogura' => 'bogura',
+            'bogra' => 'bogura',
+            'jashore' => 'jashore',
+            'jessore' => 'jashore',
+            "cox's bazar" => 'coxsbazar',
+            'coxs bazar' => 'coxsbazar',
+            'coxsbazar' => 'coxsbazar',
+            'noakhali' => 'noakhali',
+            'feni' => 'feni',
+            'dinajpur' => 'dinajpur',
+            'tangail' => 'tangail',
+            'brahmanbaria' => 'brahmanbaria',
+            'narsingdi' => 'narsingdi',
+            'kushtia' => 'kushtia',
+            'pabna' => 'pabna',
+            'sirajganj' => 'sirajganj',
+            'faridpur' => 'faridpur',
+            'manikganj' => 'manikganj',
+            'munshiganj' => 'munshiganj',
+            'gopalganj' => 'gopalganj',
+            'madaripur' => 'madaripur',
+            'kishoreganj' => 'kishoreganj',
+            'jamalpur' => 'jamalpur',
+            'sherpur' => 'sherpur',
+            'netrokona' => 'netrokona',
+            'habiganj' => 'habiganj',
+            'moulvibazar' => 'moulvibazar',
+            'sunamganj' => 'sunamganj',
+            'chandpur' => 'chandpur',
+            'lakshmipur' => 'lakshmipur',
+            'laxmipur' => 'lakshmipur',
+            'satkhira' => 'satkhira',
+            'bagerhat' => 'bagerhat',
+            'patuakhali' => 'patuakhali',
+            'bhola' => 'bhola',
+            'thakurgaon' => 'thakurgaon',
+            'nilphamari' => 'nilphamari',
+            'kurigram' => 'kurigram',
+            'gaibandha' => 'gaibandha',
+            'natore' => 'natore',
+            'naogaon' => 'naogaon',
+            'chapainawabganj' => 'chapainawabganj',
+            'rangamati' => 'rangamati',
+            'bandarban' => 'bandarban',
+            'khagrachari' => 'khagrachari',
         ];
-        foreach ($cities as $city) {
-            if (str_contains($lower, $city)) {
-                return match ($city) {
-                    'chittagong' => 'chattogram',
-                    'comilla' => 'cumilla',
-                    'barisal' => 'barishal',
-                    'bogra' => 'bogura',
-                    'jessore' => 'jashore',
-                    "cox's bazar", 'coxs bazar' => 'coxsbazar',
-                    default => $city,
-                };
+        foreach ($cities as $needle => $canonical) {
+            if (str_contains($lower, $needle)) {
+                return $canonical;
             }
         }
+
+        // 2. Bangla city / district names (maps to normalized English city for Meta EMQ)
+        $banglaCities = [
+            'ঢাকা' => 'dhaka',
+            'সাভার' => 'savar',
+            'আশুলিয়া' => 'savar',
+            'আশুলিয়া' => 'savar',
+            'গাজীপুর' => 'gazipur',
+            'টঙ্গী' => 'gazipur',
+            'নারায়ণগঞ্জ' => 'narayanganj',
+            'নারায়ণগঞ্জ' => 'narayanganj',
+            'চট্টগ্রাম' => 'chattogram',
+            'চিটাগং' => 'chattogram',
+            'সিলেট' => 'sylhet',
+            'রাজশাহী' => 'rajshahi',
+            'খুলনা' => 'khulna',
+            'বরিশাল' => 'barishal',
+            'রংপুর' => 'rangpur',
+            'ময়মনসিংহ' => 'mymensingh',
+            'ময়মনসিংহ' => 'mymensingh',
+            'কুমিল্লা' => 'cumilla',
+            'বগুড়া' => 'bogura',
+            'বগুড়া' => 'bogura',
+            'যশোর' => 'jashore',
+            'কক্সবাজার' => 'coxsbazar',
+            'নোয়াখালী' => 'noakhali',
+            'নোয়াখালী' => 'noakhali',
+            'ফেনী' => 'feni',
+            'দিনাজপুর' => 'dinajpur',
+            'টাঙ্গাইল' => 'tangail',
+            'ব্রাহ্মণবাড়িয়া' => 'brahmanbaria',
+            'ব্রাহ্মণবাড়িয়া' => 'brahmanbaria',
+            'নরসিংদী' => 'narsingdi',
+            'কুষ্টিয়া' => 'kushtia',
+            'কুষ্টিয়া' => 'kushtia',
+            'পাবনা' => 'pabna',
+            'সিরাজগঞ্জ' => 'sirajganj',
+            'ফরিদপুর' => 'faridpur',
+            'মানিকগঞ্জ' => 'manikganj',
+            'মুন্সীগঞ্জ' => 'munshiganj',
+            'গোপালগঞ্জ' => 'gopalganj',
+            'মাদারীপুর' => 'madaripur',
+            'কিশোরগঞ্জ' => 'kishoreganj',
+            'জামালপুর' => 'jamalpur',
+            'শেরপুর' => 'sherpur',
+            'নেত্রকোনা' => 'netrokona',
+            'নেত্রকোণা' => 'netrokona',
+            'হবিগঞ্জ' => 'habiganj',
+            'মৌলভীবাজার' => 'moulvibazar',
+            'সুনামগঞ্জ' => 'sunamganj',
+            'চাঁদপুর' => 'chandpur',
+            'লক্ষ্মীপুর' => 'lakshmipur',
+            'সাতক্ষীরা' => 'satkhira',
+            'বাগেরহাট' => 'bagerhat',
+            'পটুয়াখালী' => 'patuakhali',
+            'পটুয়াখালী' => 'patuakhali',
+            'ভোলা' => 'bhola',
+            'ঠাকুরগাঁও' => 'thakurgaon',
+            'নীলফামারী' => 'nilphamari',
+            'কুড়িগ্রাম' => 'kurigram',
+            'কুড়িগ্রাম' => 'kurigram',
+            'গাইবান্ধা' => 'gaibandha',
+            'নাটোর' => 'natore',
+            'নওগাঁ' => 'naogaon',
+            'চাঁপাইনবাবগঞ্জ' => 'chapainawabganj',
+            'রাঙ্গামাটি' => 'rangamati',
+            'বান্দরবান' => 'bandarban',
+            'খাগড়াছড়ি' => 'khagrachari',
+        ];
+        foreach ($banglaCities as $needle => $canonical) {
+            if (mb_strpos($lower, $needle) !== false) {
+                return $canonical;
+            }
+        }
+
+        // 3. Major Dhaka & Chattogram neighborhoods when customer omits the city word
+        $dhakaAreas = [
+            'mirpur', 'uttara', 'dhanmondi', 'gulshan', 'banani', 'mohammadpur',
+            'badda', 'rampura', 'bashundhara', 'motijheel', 'jatrabari', 'khilgaon',
+            'farmgate', 'tejgaon', 'shyamoli', 'adabor', 'banasree', 'aftabnagar',
+            'keraniganj', 'lalbagh', 'wari', 'demra', 'malibagh', 'moghbazar', 'uttarkhan',
+            'মিরপুর', 'উত্তরা', 'ধানমন্ডি', 'গুলশান', 'বনানী', 'মোহাম্মদপুর',
+            'বাড্ডা', 'রামপুরা', 'বসুন্ধরা', 'মতিঝিল', 'যাত্রাবাড়ী', 'যাত্রাবাড়ী',
+            'খিলগাঁও', 'ফার্মগেট', 'তেজগাঁও', 'শ্যামলী', 'আদাবর', 'বনশ্রী',
+            'আফতাবনগর', 'কেরানীগঞ্জ', 'লালবাগ', 'ওয়ারী', 'মালিবাগ', 'মগবাজার',
+        ];
+        foreach ($dhakaAreas as $area) {
+            if (mb_strpos($lower, $area) !== false) {
+                return 'dhaka';
+            }
+        }
+
+        $ctgAreas = ['agrabad', 'nasirabad', 'halishahar', 'patenga', 'panchlaish', 'আগ্রাবাদ', 'নাসিরাবাদ', 'হালিশহর', 'পতেঙ্গা'];
+        foreach ($ctgAreas as $area) {
+            if (mb_strpos($lower, $area) !== false) {
+                return 'chattogram';
+            }
+        }
+
         return null;
     }
 
@@ -386,12 +550,12 @@ class SendFacebookCapiEvent implements ShouldQueue
             'dhaka', 'gazipur', 'narayanganj', 'savar', 'tangail', 'narsingdi',
             'faridpur', 'manikganj', 'munshiganj', 'gopalganj', 'madaripur', 'kishoreganj' => 'dhaka',
             'chattogram', 'chittagong', 'cumilla', 'comilla', 'coxsbazar', 'noakhali',
-            'feni', 'brahmanbaria' => 'chattogram',
+            'feni', 'brahmanbaria', 'chandpur', 'lakshmipur', 'rangamati', 'bandarban', 'khagrachari' => 'chattogram',
             'sylhet', 'habiganj', 'moulvibazar', 'sunamganj' => 'sylhet',
-            'rajshahi', 'bogura', 'bogra', 'pabna', 'sirajganj' => 'rajshahi',
-            'khulna', 'jashore', 'jessore', 'kushtia' => 'khulna',
-            'barishal', 'barisal' => 'barishal',
-            'rangpur', 'dinajpur' => 'rangpur',
+            'rajshahi', 'bogura', 'bogra', 'pabna', 'sirajganj', 'natore', 'naogaon', 'chapainawabganj' => 'rajshahi',
+            'khulna', 'jashore', 'jessore', 'kushtia', 'satkhira', 'bagerhat' => 'khulna',
+            'barishal', 'barisal', 'patuakhali', 'bhola' => 'barishal',
+            'rangpur', 'dinajpur', 'thakurgaon', 'nilphamari', 'kurigram', 'gaibandha' => 'rangpur',
             'mymensingh', 'jamalpur', 'sherpur', 'netrokona' => 'mymensingh',
             default => null,
         };
@@ -402,10 +566,82 @@ class SendFacebookCapiEvent implements ShouldQueue
         if (empty($address)) {
             return null;
         }
-        if (preg_match('/(?:dhaka|chattogram|chittagong|sylhet|rajshahi|khulna|barishal|barisal|rangpur|mymensingh|zip|postal|post)[\s:-]*(\d{4})\b/i', $address, $m)) {
+        $normalized = self::normalizeBengaliDigits($address);
+        if (preg_match('/(?:dhaka|chattogram|chittagong|sylhet|rajshahi|khulna|barishal|barisal|rangpur|mymensingh|ঢাকা|চট্টগ্রাম|সিলেট|রাজশাহী|খুলনা|বরিশাল|রংপুর|ময়মনসিংহ|ময়মনসিংহ|zip|postal|post)[\s:-]*(\d{4})\b/iu', $normalized, $m)) {
             return $m[1];
         }
         return null;
+    }
+
+    /**
+     * Build standardized high-EMQ custom_data and user_data payloads for any Order event
+     * (Purchase, OrderSubmitted, CancelOrder) so Checkout, Admin, and Courier Webhooks stay 100% consistent.
+     *
+     * @return array{custom_data: array, user_data: array}
+     */
+    public static function buildOrderPayload(\App\Models\Order $order, array $extraCustom = [], bool $isOffline = true, bool $includeDeliveryCategory = true): array
+    {
+        $order->loadMissing('items.product.category', 'user');
+
+        $contents = [];
+        $contentIds = [];
+        $itemNames = [];
+        $primaryCategory = null;
+
+        foreach ($order->items as $idx => $item) {
+            $cid = $item->product_id ? (string) $item->product_id : ('custom_combo_' . ($item->id ?: ($idx + 1)));
+            $contentIds[] = $cid;
+            $contents[] = [
+                'id' => $cid,
+                'quantity' => (int) $item->quantity,
+                'item_price' => (float) $item->price,
+            ];
+            if (!empty($item->product_name)) {
+                $itemNames[] = $item->product_name;
+            }
+            if ($primaryCategory === null && $item->product && $item->product->category) {
+                $primaryCategory = $item->product->category->name;
+            }
+        }
+
+        $customData = array_filter(array_merge([
+            'value' => (float) $order->total,
+            'currency' => 'BDT',
+            'content_ids' => $contentIds,
+            'contents' => $contents,
+            'content_type' => 'product',
+            'content_name' => !empty($itemNames) ? mb_substr(implode(', ', $itemNames), 0, 250) : null,
+            'content_category' => $primaryCategory,
+            'num_items' => (int) $order->items->sum('quantity'),
+            'order_id' => $order->order_number,
+            'delivery_category' => $includeDeliveryCategory ? 'home_delivery' : null,
+        ], $extraCustom), fn($v) => $v !== null && $v !== '');
+
+        $resolvedCity = $order->city ?: self::extractCityFromAddress($order->address);
+        $resolvedState = $order->state ?: self::deriveDivisionFromCity($resolvedCity);
+        $resolvedZip = $order->zip ?: self::extractZipFromAddress($order->address);
+
+        $userData = [
+            '_offline' => $isOffline,
+            'phone' => $order->phone,
+            'email' => $order->email,
+            'name' => $order->name,
+            'city' => $resolvedCity,
+            'state' => $resolvedState,
+            'zip' => $resolvedZip,
+            'address' => $order->address,
+            'external_id' => $order->external_id ?: ($order->user_id ? ('user_' . $order->user_id) : null),
+            'ip_address' => $order->ip_address,
+            'user_agent' => $order->user_agent,
+            'fbp' => $order->fbp,
+            'fbc' => $order->fbc,
+            'event_source_url' => route('order.confirmation', $order->order_number),
+        ];
+
+        return [
+            'custom_data' => $customData,
+            'user_data' => $userData,
+        ];
     }
 
     protected function resolveExternalId(): ?string
@@ -584,10 +820,80 @@ class SendFacebookCapiEvent implements ShouldQueue
     }
 
     /**
+     * Send a high-priority conversion event (e.g. Purchase) synchronously with a generous timeout
+     * and return true ONLY when Meta Graph API actually accepts the event (HTTP 2xx).
+     */
+    public static function sendReliable(string $eventName, array $customData = [], array $userData = [], ?string $eventId = null, ?int $eventTime = null): bool
+    {
+        try {
+            $job = new self($eventName, $customData, $userData, $eventId, $eventTime);
+            $job->timeoutSeconds = 8;
+            $job->handle();
+            return $job->lastSucceeded;
+        } catch (\Throwable $e) {
+            Log::error("SendFacebookCapiEvent::sendReliable({$eventName}) error: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Store compact recent CAPI delivery telemetry in cache for Admin → Settings → Tracking & API diagnostics.
+     */
+    protected function recordTelemetry(bool $ok, int $httpStatus, array $userDataPayload, ?string $error = null): void
+    {
+        try {
+            $signalMap = [
+                'fbp' => 'fbp',
+                'fbc' => 'fbc',
+                'ph' => 'ph',
+                'em' => 'em',
+                'fn' => 'fn',
+                'ln' => 'ln',
+                'ct' => 'ct',
+                'st' => 'st',
+                'zp' => 'zp',
+                'external_id' => 'ext_id',
+                'client_ip_address' => 'ip',
+                'client_user_agent' => 'ua',
+            ];
+            $presentSignals = [];
+            foreach ($signalMap as $payloadKey => $shortLabel) {
+                if (!empty($userDataPayload[$payloadKey])) {
+                    $presentSignals[] = $shortLabel;
+                }
+            }
+
+            $entry = [
+                'event_name' => $this->eventName,
+                'event_id' => $this->eventId,
+                'ok' => $ok,
+                'http_status' => $httpStatus,
+                'signal_count' => count($presentSignals),
+                'signals' => $presentSignals,
+                'value' => isset($this->customData['value']) ? (float) $this->customData['value'] : null,
+                'error' => $error ? mb_substr($error, 0, 180) : null,
+                'sent_at' => now('Asia/Dhaka')->format('M d, h:i:s A'),
+            ];
+
+            $recent = Cache::get('meta_capi_recent_events', []);
+            if (!is_array($recent)) {
+                $recent = [];
+            }
+            array_unshift($recent, $entry);
+            Cache::put('meta_capi_recent_events', array_slice($recent, 0, 20), now()->addDays(7));
+        } catch (\Throwable $e) {
+            // Diagnostics must never interrupt event delivery
+        }
+    }
+
+    /**
      * Execute the job.
      */
     public function handle(): void
     {
+        $this->lastSucceeded = false;
+        $this->lastError = null;
+
         try {
             $settings = Cache::remember('site_settings', 60 * 24, function () {
                 return Setting::pluck('value', 'key')->toArray();
@@ -597,15 +903,18 @@ class SendFacebookCapiEvent implements ShouldQueue
             $accessToken = $settings['capi_token'] ?? null;
 
             if (empty($pixelId) || empty($accessToken)) {
+                $this->lastError = 'fb_pixel_id or capi_token is missing';
                 Log::warning('Facebook CAPI Skipped: fb_pixel_id or capi_token is missing in site settings.');
                 return;
             }
+
+            $userDataPayload = $this->buildUserDataPayload();
 
             $eventData = [
                 'event_name' => $this->eventName,
                 'event_time' => $this->eventTime,
                 'action_source' => 'website',
-                'user_data' => $this->buildUserDataPayload(),
+                'user_data' => $userDataPayload,
             ];
 
             if ($this->eventId) {
@@ -633,17 +942,23 @@ class SendFacebookCapiEvent implements ShouldQueue
                 $postPayload['test_event_code'] = trim($settings['capi_test_code']);
             }
 
-            $response = Http::timeout(3)
-                ->connectTimeout(2)
+            $response = Http::timeout(max(3, $this->timeoutSeconds))
+                ->connectTimeout(min(4, max(2, $this->timeoutSeconds)))
                 ->post("https://graph.facebook.com/v21.0/{$pixelId}/events", $postPayload);
 
             if ($response->failed()) {
+                $json = $response->json();
+                $errMsg = is_array($json) ? ($json['error']['message'] ?? ('HTTP ' . $response->status())) : ('HTTP ' . $response->status());
+                $this->lastError = $errMsg;
+                $this->recordTelemetry(false, $response->status(), $userDataPayload, $errMsg);
                 Log::error('Facebook CAPI Error', [
-                    'response' => $response->json(),
+                    'response' => $json,
                     'event' => $this->eventName,
                     'event_id' => $this->eventId
                 ]);
             } else {
+                $this->lastSucceeded = true;
+                $this->recordTelemetry(true, $response->status(), $userDataPayload);
                 Log::info('Facebook CAPI Event Sent Successfully', [
                     'event' => $this->eventName,
                     'event_id' => $this->eventId,
@@ -651,6 +966,8 @@ class SendFacebookCapiEvent implements ShouldQueue
                 ]);
             }
         } catch (\Exception $e) {
+            $this->lastError = $e->getMessage();
+            $this->recordTelemetry(false, 0, $this->buildUserDataPayload(), $e->getMessage());
             Log::error('Facebook CAPI Exception: ' . $e->getMessage());
         }
     }

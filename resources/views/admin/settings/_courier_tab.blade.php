@@ -46,9 +46,10 @@
         </div>
 
         <div style="margin-top: 14px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 10px 12px; background: rgba(0,0,0,0.22); border-radius: 8px;">
-            <div style="font-size: 0.82rem; color: var(--text-secondary);">
+            <div style="font-size: 0.82rem; color: var(--text-secondary); display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <strong>Webhook Callback URL:</strong>
                 <code style="color: #6ee7b7; user-select: all;">{{ route('webhooks.steadfast') }}</code>
+                <button type="button" onclick="navigator.clipboard.writeText('{{ route('webhooks.steadfast') }}'); this.textContent='Copied!'; setTimeout(()=>this.textContent='Copy URL', 1800);" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:0.72rem;">Copy URL</button>
             </div>
             <div style="display: flex; align-items: center; gap: 10px;">
                 <span id="steadfastTestResult" style="font-size: 0.82rem; font-weight: 600;"></span>
@@ -56,6 +57,34 @@
                     🔌 Test Connection & Balance
                 </button>
             </div>
+        </div>
+
+        @php
+            $sfDiag = \Illuminate\Support\Facades\Cache::get('steadfast_webhook_diagnostics');
+            if (!is_array($sfDiag)) {
+                $sfRaw = \App\Models\Setting::where('key', 'steadfast_webhook_diagnostics')->value('value');
+                $sfDiag = !empty($sfRaw) ? json_decode((string) $sfRaw, true) : null;
+            }
+        @endphp
+        <div style="margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: rgba(255,255,255,0.03); border: 1px solid var(--border-color); font-size: 0.8rem;">
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                <strong>📡 Live Steadfast Webhook Status:</strong>
+                @if(is_array($sfDiag))
+                    @php $sfOk = ((int) ($sfDiag['http_status'] ?? 0)) === 200; @endphp
+                    <span class="badge {{ $sfOk ? 'badge-success' : 'badge-danger' }}" style="font-size:0.72rem;">
+                        {{ $sfOk ? '✓ Connected (HTTP 200)' : '✕ HTTP ' . ($sfDiag['http_status'] ?? 'ERR') }} — {{ $sfDiag['received_at'] ?? '' }}
+                    </span>
+                @else
+                    <span class="badge badge-warning" style="font-size:0.72rem;">⚠️ No webhook received yet</span>
+                @endif
+            </div>
+            @if(is_array($sfDiag) && !empty($sfDiag['summary']))
+                <div style="margin-top:6px; color:var(--text-secondary);">Last event: <strong>{{ $sfDiag['summary'] }}</strong></div>
+            @else
+                <div style="margin-top:6px; color:var(--text-muted); line-height:1.45;">
+                    To receive automatic live updates (instead of staying on <code>in_review</code>): go to <strong>Steadfast Portal → API → Webhook</strong>, paste the Webhook Callback URL above, and enter the <strong>exact same Bearer Token</strong> (or leave Bearer Token blank in both places). Also make sure Cloudflare/firewall is not blocking POST requests to <code>/webhooks/steadfast</code>.
+                </div>
+            @endif
         </div>
     </div>
 

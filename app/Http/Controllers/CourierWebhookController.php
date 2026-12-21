@@ -14,40 +14,131 @@ use Illuminate\Support\Facades\Log;
 class CourierWebhookController extends Controller
 {
     /**
-     * Handle Steadfast Packzy live parcel status webhook.
+     * Record last Steadfast webhook receipt for Admin → Settings → Courier & Fraud diagnostics.
+     */
+    private function recordSteadfastDiagnostic(int $httpStatus, string $summary, array $extra = []): void
+    {
+        try {
+            $diag = array_merge([
+                'received_at' => now('Asia/Dhaka')->format('M d, Y h:i:s A') . ' BD',
+                'http_status' => $httpStatus,
+                'summary' => mb_substr($summary, 0, 240),
+            ], $extra);
+
+            \Illuminate\Support\Facades\Cache::put('steadfast_webhook_diagnostics', $diag, now()->addDays(30));
+
+            Setting::updateOrCreate(
+                ['key' => 'steadfast_webhook_diagnostics'],
+                ['value' => json_encode($diag, JSON_UNESCAPED_UNICODE)]
+            );
+        } catch (\Throwable $e) {
+            // Never let diagnostic logging block webhook processing
+        }
+    }
+
+    /**
+     * Handle Steadfast Packzy live parcel status & tracking_update webhooks.
      */
     public function steadfast(Request $request)
     {
         $configuredToken = trim((string) Setting::get('steadfast_webhook_token', ''));
         if ($configuredToken !== '') {
-            $authHeader = (string) $request->header('Authorization', '');
+            $authHeader = trim((string) $request->header('Authorization', ''));
             $provided = '';
             if (preg_match('/^Bearer\s+(.+)$/i', $authHeader, $m)) {
                 $provided = trim($m[1]);
             } elseif ($request->hasHeader('X-Steadfast-Token')) {
                 $provided = trim((string) $request->header('X-Steadfast-Token'));
+            } elseif ($authHeader !== '') {
+                // Support Steadfast dashboards configured with raw token in Authorization header
+                $provided = $authHeader;
+            } elseif ($request->filled('token')) {
+                $provided = trim((string) $request->query('token'));
             }
+
             if ($provided === '' || !hash_equals($configuredToken, $provided)) {
+                $this->recordSteadfastDiagnostic(401, 'Rejected: Webhook Bearer Token mismatch or missing Authorization header.');
+                Log::warning('Steadfast webhook rejected (401 token mismatch)', [
+                    'has_auth_header' => $authHeader !== '',
+                    'ip' => $request->ip(),
+                ]);
                 return response()->json(['status' => 'error', 'message' => 'Unauthorized webhook token.'], 401);
             }
         }
 
         $payload = $request->all();
-        $consignmentId = isset($payload['consignment_id']) ? (string) $payload['consignment_id'] : null;
-        $invoice = isset($payload['invoice']) ? (string) $payload['invoice'] : null;
-        $trackingCode = isset($payload['tracking_code']) ? (string) $payload['tracking_code'] : null;
-        $rawStatus = (string) ($payload['status'] ?? $payload['delivery_status'] ?? '');
+        $nested = is_array($payload['data'] ?? null) ? $payload['data'] : [];
+
+        $notificationType = strtolower(trim((string) ($payload['notification_type'] ?? $nested['notification_type'] ?? '')));
+        $consignmentId = $payload['consignment_id'] ?? $nested['consignment_id'] ?? null;
+        $consignmentId = $consignmentId !== null && $consignmentId !== '' ? (string) $consignmentId : null;
+        $invoice = $payload['invoice'] ?? $nested['invoice'] ?? null;
+        $invoice = $invoice !== null && $invoice !== '' ? (string) $invoice : null;
+        $trackingCode = $payload['tracking_code'] ?? $nested['tracking_code'] ?? null;
+        $trackingCode = $trackingCode !== null && $trackingCode !== '' ? (string) $trackingCode : null;
+
+        $rawStatusCandidate = $payload['status'] ?? $payload['delivery_status'] ?? $nested['status'] ?? $nested['delivery_status'] ?? '';
+        $rawStatus = (is_string($rawStatusCandidate) && !is_numeric($rawStatusCandidate))
+            ? trim($rawStatusCandidate)
+            : '';
+
+        $trackingMessage = trim((string) (
+            $payload['tracking_message']
+            ?? $nested['tracking_message']
+            ?? ($notificationType === 'tracking_update' ? ($payload['message'] ?? $nested['message'] ?? '') : '')
+        ));
+
+        // Acknowledge empty/verification webhook pings cleanly
+        if ($consignmentId === null && $invoice === null && $trackingCode === null) {
+            $this->recordSteadfastDiagnostic(200, 'Verification/test ping acknowledged (no consignment ID in payload).', [
+                'notification_type' => $notificationType ?: 'ping',
+            ]);
+            return response()->json(['status' => 'success', 'message' => 'Webhook endpoint reachable.'], 200);
+        }
 
         $order = $this->findOrder($consignmentId, $invoice, $trackingCode);
         if (!$order) {
+            $ref = $invoice ?: ($consignmentId ?: $trackingCode);
+            $this->recordSteadfastDiagnostic(200, "Received webhook for unknown parcel ({$ref}) — no matching order in store.", [
+                'notification_type' => $notificationType ?: 'delivery_status',
+                'raw_status' => $rawStatus ?: null,
+            ]);
             Log::info('Steadfast webhook order not found', $payload);
             return response()->json(['status' => 'success', 'message' => 'Order not found; acknowledged.'], 200);
         }
 
+        // Determine effective courier_status (handles both delivery_status AND tracking_update events!)
+        $effectiveCourierStatus = $rawStatus !== '' ? $rawStatus : (string) ($order->courier_status ?? '');
+        if ($rawStatus === '' && $trackingMessage !== '') {
+            $currentLower = strtolower(trim($effectiveCourierStatus));
+            if ($currentLower === '' || $currentLower === 'in_review') {
+                $effectiveCourierStatus = 'in_transit';
+            }
+        }
+
+        $courierResponse = is_array($order->courier_response) ? $order->courier_response : [];
+        $history = is_array($courierResponse['tracking_updates'] ?? null) ? $courierResponse['tracking_updates'] : [];
+        $entryMessage = $trackingMessage !== ''
+            ? $trackingMessage
+            : ($rawStatus !== '' ? SteadfastService::formatStatusLabel($rawStatus) : null);
+
+        if ($entryMessage !== null) {
+            array_unshift($history, [
+                'message' => $entryMessage,
+                'status' => $effectiveCourierStatus ?: null,
+                'type' => $notificationType ?: 'delivery_status',
+                'time' => $payload['updated_at'] ?? now('Asia/Dhaka')->format('Y-m-d H:i:s'),
+            ]);
+            $courierResponse['tracking_updates'] = array_slice($history, 0, 25);
+            $courierResponse['latest_tracking_message'] = $entryMessage;
+        }
+        $courierResponse['last_webhook_payload'] = $payload;
+
         $update = [
             'courier_provider' => 'steadfast',
-            'courier_status' => $rawStatus !== '' ? $rawStatus : $order->courier_status,
+            'courier_status' => $effectiveCourierStatus !== '' ? $effectiveCourierStatus : $order->courier_status,
             'courier_status_updated_at' => now(),
+            'courier_response' => $courierResponse,
         ];
         if ($consignmentId && empty($order->courier_consignment_id)) {
             $update['courier_consignment_id'] = $consignmentId;
@@ -58,15 +149,26 @@ class CourierWebhookController extends Controller
 
         $order->update($update);
 
-        $mapped = SteadfastService::mapToOrderStatus($rawStatus);
+        $mapped = $rawStatus !== '' ? SteadfastService::mapToOrderStatus($rawStatus) : null;
         if ($mapped !== null) {
             $this->applyFinalOrderStatus($order, $mapped, 'Steadfast Webhook');
-        } elseif (in_array($order->status, ['pending', 'processing', 'confirm'], true) && str_contains(strtolower($rawStatus), 'pending')) {
-            // Leave order in shipped state if parcel is actively with courier
-            if (str_contains(strtolower($rawStatus), 'approval_pending')) {
-                $order->update(['status' => 'shipped']);
-            }
+        } elseif (
+            in_array($order->status, ['pending', 'processing', 'confirm'], true)
+            && (SteadfastService::isActiveTransitStatus($effectiveCourierStatus) || $notificationType === 'tracking_update')
+        ) {
+            $order->update(['status' => 'shipped']);
         }
+
+        $summaryStatus = $effectiveCourierStatus !== '' ? $effectiveCourierStatus : 'updated';
+        $this->recordSteadfastDiagnostic(
+            200,
+            "Order #{$order->order_number} → {$summaryStatus}" . ($trackingMessage !== '' ? " ({$trackingMessage})" : ''),
+            [
+                'notification_type' => $notificationType ?: 'delivery_status',
+                'order_number' => $order->order_number,
+                'raw_status' => $effectiveCourierStatus,
+            ]
+        );
 
         return response()->json(['status' => 'success', 'message' => 'Webhook processed.'], 200);
     }
@@ -193,53 +295,22 @@ class CourierWebhookController extends Controller
             return;
         }
 
-        $order->load('items.product', 'user');
+        $order->load('items.product.category', 'user');
         $order->update(['status' => $newStatus]);
 
-        $contents = [];
-        $contentIds = [];
-        foreach ($order->items as $item) {
-            $cid = $item->product_id ? (string) $item->product_id : ('custom_combo_' . $item->id);
-            $contentIds[] = $cid;
-            $contents[] = [
-                'id' => $cid,
-                'quantity' => (int) $item->quantity,
-                'item_price' => (float) $item->price,
-            ];
-        }
-
-        $offlineUserData = [
-            '_offline' => true,
-            'phone' => $order->phone,
-            'email' => $order->email,
-            'name' => $order->name,
-            'city' => $order->city,
-            'address' => $order->address,
-            'external_id' => $order->external_id ?: ($order->user_id ? ('user_' . $order->user_id) : null),
-            'ip_address' => $order->ip_address,
-            'user_agent' => $order->user_agent,
-            'fbp' => $order->fbp,
-            'fbc' => $order->fbc,
-            'event_source_url' => route('order.confirmation', $order->order_number),
-        ];
+        $orderCapi = SendFacebookCapiEvent::buildOrderPayload($order, [], true, true);
 
         if ($newStatus === 'delivered' && !$order->capi_purchase_sent_at) {
-            SendFacebookCapiEvent::send(
+            $sentOk = SendFacebookCapiEvent::sendReliable(
                 'Purchase',
-                [
-                    'value' => (float) $order->total,
-                    'currency' => 'BDT',
-                    'content_ids' => $contentIds,
-                    'contents' => $contents,
-                    'content_type' => 'product',
-                    'num_items' => (int) $order->items->sum('quantity'),
-                    'order_id' => $order->order_number,
-                ],
-                $offlineUserData,
+                $orderCapi['custom_data'],
+                $orderCapi['user_data'],
                 $order->order_number,
                 time()
             );
-            $order->update(['capi_purchase_sent_at' => now()]);
+            if ($sentOk) {
+                $order->update(['capi_purchase_sent_at' => now()]);
+            }
         }
 
         if ($newStatus === 'cancelled' && $oldStatus !== 'cancelled') {
@@ -249,20 +320,15 @@ class CourierWebhookController extends Controller
                 }
             }
 
-            SendFacebookCapiEvent::dispatchSync(
+            $cancelPayload = SendFacebookCapiEvent::buildOrderPayload($order, [
+                'status' => 'cancelled',
+                'cancel_source' => $source,
+            ], true, false);
+
+            SendFacebookCapiEvent::sendReliable(
                 'CancelOrder',
-                [
-                    'value' => (float) $order->total,
-                    'currency' => 'BDT',
-                    'content_ids' => $contentIds,
-                    'contents' => $contents,
-                    'content_type' => 'product',
-                    'num_items' => (int) $order->items->sum('quantity'),
-                    'order_id' => $order->order_number,
-                    'status' => 'cancelled',
-                    'cancel_source' => $source,
-                ],
-                $offlineUserData,
+                $cancelPayload['custom_data'],
+                $cancelPayload['user_data'],
                 $order->order_number . '_cancel',
                 time()
             );

@@ -568,50 +568,294 @@ class SteadfastService
     }
 
     /**
-     * Poll current parcel status by consignment ID or invoice number.
+     * Fetch full step-by-step parcel tracking updates via /trackings_by_invoice/{invoice}.
      */
-    public function syncOrderStatus(Order $order): array
+    public function getTrackingsByInvoice(string $invoice): array
+    {
+        $cfg = $this->getConfig();
+        $cleanInvoice = trim($invoice);
+        if ($cfg['api_key'] === '' || $cfg['secret_key'] === '' || $cleanInvoice === '') {
+            return ['available' => false, 'updates' => [], 'latest_message' => null];
+        }
+
+        try {
+            $res = Http::withHeaders($this->authHeaders($cfg))
+                ->timeout(5)
+                ->connectTimeout(3)
+                ->get($cfg['base_url'] . '/trackings_by_invoice/' . urlencode($cleanInvoice));
+
+            if (!$res->successful()) {
+                return ['available' => false, 'updates' => [], 'latest_message' => null];
+            }
+
+            $json = $res->json() ?? [];
+            $rawList = [];
+            foreach (['data', 'trackings', 'tracking_updates', 'history'] as $listKey) {
+                if (isset($json[$listKey]) && is_array($json[$listKey])) {
+                    $rawList = $json[$listKey];
+                    break;
+                }
+            }
+            if (empty($rawList) && array_is_list($json)) {
+                $rawList = $json;
+            }
+
+            $updates = [];
+            foreach ($rawList as $entry) {
+                if (!is_array($entry)) {
+                    continue;
+                }
+                $msg = trim((string) ($entry['tracking_message'] ?? $entry['message'] ?? $entry['description'] ?? $entry['status'] ?? ''));
+                $ts = $entry['created_at'] ?? $entry['updated_at'] ?? $entry['timestamp'] ?? $entry['time'] ?? null;
+                if ($msg !== '') {
+                    $updates[] = [
+                        'message' => $msg,
+                        'status' => isset($entry['status']) && is_string($entry['status']) ? trim($entry['status']) : null,
+                        'time' => $ts ? (string) $ts : null,
+                    ];
+                }
+            }
+
+            $latestMessage = !empty($updates) ? ($updates[0]['message'] ?? null) : null;
+            // If list is chronological (oldest first), prefer the last entry when timestamps increase
+            if (count($updates) >= 2 && !empty($updates[0]['time']) && !empty($updates[count($updates) - 1]['time'])) {
+                $firstTs = strtotime($updates[0]['time']);
+                $lastTs = strtotime($updates[count($updates) - 1]['time']);
+                if ($firstTs !== false && $lastTs !== false && $lastTs > $firstTs) {
+                    $updates = array_reverse($updates);
+                    $latestMessage = $updates[0]['message'] ?? $latestMessage;
+                }
+            }
+
+            return [
+                'available' => !empty($updates),
+                'updates' => array_slice($updates, 0, 20),
+                'latest_message' => $latestMessage,
+            ];
+        } catch (\Throwable $e) {
+            Log::debug('Steadfast getTrackingsByInvoice skipped: ' . $e->getMessage());
+            return ['available' => false, 'updates' => [], 'latest_message' => null];
+        }
+    }
+
+    /**
+     * Poll current parcel status by consignment ID, invoice number, or tracking code,
+     * and optionally pull step-by-step tracking history.
+     */
+    public function syncOrderStatus(Order $order, bool $includeTrackings = true): array
     {
         $cfg = $this->getConfig();
         if ($cfg['api_key'] === '' || $cfg['secret_key'] === '') {
             return ['success' => false, 'message' => 'Steadfast API credentials are not configured.'];
         }
 
-        $endpoint = !empty($order->courier_consignment_id)
-            ? '/status_by_cid/' . urlencode($order->courier_consignment_id)
-            : '/status_by_invoice/' . urlencode($order->order_number);
+        $endpoints = [];
+        if (!empty($order->courier_consignment_id)) {
+            $endpoints[] = '/status_by_cid/' . urlencode((string) $order->courier_consignment_id);
+        }
+        if (!empty($order->order_number)) {
+            $endpoints[] = '/status_by_invoice/' . urlencode((string) $order->order_number);
+        }
+        if (!empty($order->courier_tracking_code)) {
+            $endpoints[] = '/status_by_trackingcode/' . urlencode((string) $order->courier_tracking_code);
+        }
+
+        if (empty($endpoints)) {
+            return ['success' => false, 'message' => 'Order has no Steadfast Consignment ID, Invoice, or Tracking Code.'];
+        }
+
+        $lastError = 'Steadfast did not return a delivery status.';
+        $courierStatus = null;
 
         try {
-            $res = Http::withHeaders($this->authHeaders($cfg))
-                ->timeout(8)
-                ->connectTimeout(4)
-                ->get($cfg['base_url'] . $endpoint);
+            foreach ($endpoints as $endpoint) {
+                $res = Http::withHeaders($this->authHeaders($cfg))
+                    ->timeout(6)
+                    ->connectTimeout(3)
+                    ->get($cfg['base_url'] . $endpoint);
 
-            $data = $res->json() ?? [];
-            if ($res->successful() && isset($data['delivery_status'])) {
-                $courierStatus = (string) $data['delivery_status'];
-                $order->update([
-                    'courier_provider' => 'steadfast',
-                    'courier_status' => $courierStatus,
-                    'courier_status_updated_at' => now(),
-                ]);
+                $data = $res->json() ?? [];
+                $candidate = null;
+                if ($res->successful()) {
+                    if (!empty($data['delivery_status']) && is_string($data['delivery_status'])) {
+                        $candidate = trim($data['delivery_status']);
+                    } elseif (!empty($data['data']['delivery_status']) && is_string($data['data']['delivery_status'])) {
+                        $candidate = trim($data['data']['delivery_status']);
+                    } elseif (!empty($data['status']) && is_string($data['status']) && !is_numeric($data['status'])) {
+                        $candidate = trim($data['status']);
+                    }
+                }
 
-                $mapped = self::mapToOrderStatus($courierStatus);
-                return [
-                    'success' => true,
-                    'courier_status' => $courierStatus,
-                    'mapped_status' => $mapped,
-                    'message' => "Steadfast status synced: {$courierStatus}",
-                ];
+                if ($candidate !== null && $candidate !== '') {
+                    $courierStatus = $candidate;
+                    break;
+                }
+
+                $lastError = $data['message'] ?? ('Steadfast returned HTTP ' . $res->status());
+                if ($res->status() === 401 || $res->status() === 403 || $res->status() === 429) {
+                    break;
+                }
             }
 
+            if ($courierStatus === null) {
+                return ['success' => false, 'message' => $lastError];
+            }
+
+            $existingResponse = is_array($order->courier_response) ? $order->courier_response : [];
+            $latestTrackingMsg = $existingResponse['latest_tracking_message'] ?? null;
+
+            if ($includeTrackings && !empty($order->order_number)) {
+                $trackingInfo = $this->getTrackingsByInvoice((string) $order->order_number);
+                if (!empty($trackingInfo['updates'])) {
+                    $existingResponse['tracking_updates'] = $trackingInfo['updates'];
+                    $existingResponse['latest_tracking_message'] = $trackingInfo['latest_message'];
+                    $latestTrackingMsg = $trackingInfo['latest_message'];
+                }
+            }
+
+            $order->update([
+                'courier_provider' => 'steadfast',
+                'courier_status' => $courierStatus,
+                'courier_status_updated_at' => now(),
+                'courier_response' => $existingResponse,
+            ]);
+
+            $mapped = self::mapToOrderStatus($courierStatus);
+            if ($mapped === null && self::isActiveTransitStatus($courierStatus)) {
+                $mapped = 'shipped';
+            }
+
+            $label = self::formatStatusLabel($courierStatus);
             return [
-                'success' => false,
-                'message' => $data['message'] ?? ('Steadfast returned HTTP ' . $res->status()),
+                'success' => true,
+                'courier_status' => $courierStatus,
+                'status_label' => $label,
+                'latest_tracking_message' => $latestTrackingMsg,
+                'mapped_status' => $mapped,
+                'message' => "Steadfast status synced: {$label}" . ($latestTrackingMsg ? " — {$latestTrackingMsg}" : ''),
             ];
         } catch (\Throwable $e) {
             return ['success' => false, 'message' => 'Sync error: ' . $e->getMessage()];
         }
+    }
+
+    /**
+     * Sync active (non-final) Steadfast parcels in batch so missed webhooks never leave orders stuck on in_review.
+     */
+    public function syncActiveOrders(int $limit = 30, int $staleMinutes = 0): array
+    {
+        $cfg = $this->getConfig();
+        if ($cfg['api_key'] === '' || $cfg['secret_key'] === '') {
+            return [
+                'synced' => 0,
+                'updated' => 0,
+                'failed' => 0,
+                'results' => [],
+                'errors' => ['Steadfast API credentials are not configured.'],
+            ];
+        }
+
+        $query = Order::where('courier_provider', 'steadfast')
+            ->whereNotNull('courier_consignment_id')
+            ->whereNotIn('status', ['delivered', 'cancelled']);
+
+        if ($staleMinutes > 0) {
+            $cutoff = now()->subMinutes($staleMinutes);
+            $query->where(function ($q) use ($cutoff) {
+                $q->whereNull('courier_status_updated_at')
+                    ->orWhere('courier_status_updated_at', '<=', $cutoff);
+            });
+        }
+
+        $orders = $query->orderByRaw('courier_status_updated_at IS NOT NULL')
+            ->orderBy('courier_status_updated_at', 'asc')
+            ->latest('id')
+            ->take($limit)
+            ->get();
+
+        $synced = 0;
+        $updated = 0;
+        $failed = 0;
+        $results = [];
+        $errors = [];
+
+        foreach ($orders as $order) {
+            $oldCourierStatus = (string) ($order->courier_status ?? '');
+            $res = $this->syncOrderStatus($order, false);
+            if ($res['success']) {
+                $synced++;
+                if (strtolower($oldCourierStatus) !== strtolower((string) $res['courier_status'])) {
+                    $updated++;
+                }
+                $results[] = [
+                    'order' => $order->fresh(),
+                    'mapped_status' => $res['mapped_status'] ?? null,
+                    'courier_status' => $res['courier_status'],
+                    'changed' => strtolower($oldCourierStatus) !== strtolower((string) $res['courier_status']),
+                ];
+            } else {
+                $failed++;
+                $errors[] = "#{$order->order_number}: " . $res['message'];
+                if (str_contains((string) $res['message'], '401') || str_contains((string) $res['message'], '429')) {
+                    break;
+                }
+            }
+        }
+
+        return compact('synced', 'updated', 'failed', 'results', 'errors');
+    }
+
+    /**
+     * Whether a Steadfast raw status indicates the parcel is actively with Steadfast / in transit.
+     */
+    public static function isActiveTransitStatus(string $deliveryStatus): bool
+    {
+        $norm = strtolower(trim($deliveryStatus));
+        if ($norm === '' || $norm === 'in_review') {
+            return false;
+        }
+        return in_array($norm, [
+            'pending',
+            'in_transit',
+            'picked_up',
+            'on_the_way',
+            'assigned_to_rider',
+            'out_for_delivery',
+            'hold',
+        ], true) || str_contains($norm, 'approval_pending');
+    }
+
+    /**
+     * Human-readable label for Steadfast delivery statuses.
+     */
+    public static function formatStatusLabel(?string $deliveryStatus): string
+    {
+        $norm = strtolower(trim((string) $deliveryStatus));
+        if ($norm === '') {
+            return 'Pending';
+        }
+        return match ($norm) {
+            'in_review' => 'In Review (Awaiting Approval)',
+            'pending' => 'With Courier / On The Way',
+            'in_transit', 'on_the_way' => 'In Transit / On The Way',
+            'picked_up' => 'Picked Up by Steadfast',
+            'hold' => 'On Hold (Contact Support)',
+            'delivered_approval_pending' => 'Delivered (Awaiting Confirmation)',
+            'partial_delivered_approval_pending' => 'Partially Delivered (Pending Confirmation)',
+            'cancelled_approval_pending' => 'Cancelled (Pending Confirmation)',
+            'unknown_approval_pending' => 'Awaiting Confirmation',
+            'delivered' => 'Delivered (Confirmed)',
+            'partial_delivered' => 'Partially Delivered',
+            'cancelled', 'canceled' => 'Cancelled',
+            'cancelled_return_proccessing', 'cancelled_return_processing' => 'Return Processing',
+            'cancelled_return_rider_assigned' => 'Return Rider Assigned',
+            'cancelled_return_received' => 'Return Received',
+            'partial_delivered_return_proccessing', 'partial_delivered_return_processing' => 'Partial Return Processing',
+            'partial_delivered_return_rider_assigned' => 'Partial Return Rider Assigned',
+            'partial_delivered_return_received' => 'Partial Return Received',
+            'exceptional' => 'Exceptional / Issue',
+            default => ucwords(str_replace('_', ' ', $norm)),
+        };
     }
 
     /**

@@ -42,6 +42,7 @@ Route::get('/privacy-policy', [HomeController::class, 'privacyPolicy'])->name('p
 Route::get('/api/products/search', [ShopController::class, 'liveSearch'])->name('api.products.search');
 Route::post('/api/visitor/ping', [ShopController::class, 'pingVisitorLog'])->name('api.visitor.ping');
 Route::post('/api/meta/match', [CheckoutController::class, 'captureMetaMatch'])->name('api.meta.match');
+Route::post('/api/meta/chat-order', [CheckoutController::class, 'trackChatOrder'])->name('api.meta.chat-order');
 Route::get('/facebook-catalog.xml', [ShopController::class, 'facebookCatalogFeed'])->name('facebook.catalog.feed');
 Route::get('/sitemap.xml', [\App\Http\Controllers\SeoController::class, 'sitemap'])->name('sitemap');
 
@@ -177,11 +178,13 @@ Route::middleware(['auth', \App\Http\Middleware\AdminMiddleware::class])
         Route::post('/orders/bulk-status', [OrderController::class, 'bulkStatus'])->name('orders.bulk-status');
         Route::post('/orders/bulk-delete', [OrderController::class, 'bulkDelete'])->name('orders.bulk-delete');
         Route::post('/orders/bulk-courier', [OrderController::class, 'bulkCourier'])->name('orders.bulk-courier');
+        Route::post('/orders/sync-all-courier', [OrderController::class, 'syncAllCourierStatuses'])->name('orders.sync-all-courier');
         Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
         Route::put('/orders/{order}', [OrderController::class, 'update'])->name('orders.update');
         Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.update-status');
         Route::post('/orders/{order}/send-courier', [OrderController::class, 'sendCourier'])->name('orders.send-courier');
         Route::post('/orders/{order}/sync-courier-status', [OrderController::class, 'syncCourierStatus'])->name('orders.sync-courier-status');
+        Route::post('/orders/{order}/send-capi-purchase', [OrderController::class, 'sendCapiPurchase'])->name('orders.send-capi-purchase');
         Route::post('/orders/{order}/fraud-check', [OrderController::class, 'checkFraud'])->name('orders.fraud-check');
         Route::delete('/orders/{order}', [OrderController::class, 'destroy'])->name('orders.destroy');
 

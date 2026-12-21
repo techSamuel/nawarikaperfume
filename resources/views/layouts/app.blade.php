@@ -215,6 +215,17 @@
                             window.__metaMatchData = Object.assign({}, window.__metaMatchData || {}, data.match);
                             fbq('init', window.__metaPixelId, window.__metaMatchData);
                         }
+                        if (data && data.add_payment_info && data.add_payment_info.event_id && typeof fbq === 'function') {
+                            const api = data.add_payment_info;
+                            fbq('track', 'AddPaymentInfo', {
+                                value: Number(api.value || 0),
+                                currency: api.currency || 'BDT',
+                                content_ids: api.content_ids || [],
+                                contents: api.contents || [],
+                                content_type: api.content_type || 'product',
+                                num_items: Number(api.num_items || 1)
+                            }, { eventID: api.event_id });
+                        }
                     })
                     .catch(() => {});
                 };
@@ -956,6 +967,20 @@
             .then(r => r.json())
             .then(data => {
                 if (data.success) {
+                    if (typeof fbq === 'function' && data.product) {
+                        const eventOptions = data.event_id ? { eventID: data.event_id } : {};
+                        const qty = Number(data.product.quantity || 1);
+                        const unitPrice = Number(data.product.price || 0);
+                        fbq('track', 'AddToCart', {
+                            content_name: data.product.name,
+                            content_ids: [String(data.product.id)],
+                            contents: [{ id: String(data.product.id), quantity: qty, item_price: unitPrice }],
+                            content_type: 'product',
+                            num_items: qty,
+                            value: data.product.total,
+                            currency: 'BDT'
+                        }, eventOptions);
+                    }
                     refreshNavCartCount();
                     openCheckoutSidebar(true);
                     if (typeof showToast === 'function') showToast('Added to your order!', 'success');
@@ -1105,12 +1130,15 @@
             });
         }
     </script>
+    @if(!auth()->check() || !auth()->user()->isAdmin())
     <script>
         (function() {
             const pingUrl = '{{ route("api.visitor.ping") }}';
             const csrfToken = '{{ csrf_token() }}';
             let lastPingAt = Date.now();
             let maxScrollPct = 0;
+            let pingStopped = false;
+            let pingTimer = null;
 
             function measureScroll() {
                 const docH = Math.max(document.documentElement.scrollHeight - window.innerHeight, 1);
@@ -1120,10 +1148,19 @@
             window.addEventListener('scroll', measureScroll, { passive: true });
             measureScroll();
 
+            function stopPings() {
+                pingStopped = true;
+                if (pingTimer) {
+                    clearInterval(pingTimer);
+                    pingTimer = null;
+                }
+            }
+
             function flushVisitPing(useBeacon) {
+                if (pingStopped) return;
                 const now = Date.now();
                 const elapsed = Math.round((now - lastPingAt) / 1000);
-                if (elapsed < 2) return;
+                if (elapsed < 3) return;
                 lastPingAt = now;
                 const clamped = Math.min(120, elapsed);
 
@@ -1143,14 +1180,18 @@
                         'X-CSRF-TOKEN': csrfToken
                     },
                     body: JSON.stringify({ duration: clamped, scroll_depth: maxScrollPct })
+                }).then(function(res) {
+                    if (res && (res.status === 429 || res.status === 419 || res.status === 403)) {
+                        stopPings();
+                    }
                 }).catch(function() {});
             }
 
-            setInterval(function() {
-                if (!document.hidden) {
+            pingTimer = setInterval(function() {
+                if (!document.hidden && !pingStopped) {
                     flushVisitPing(false);
                 }
-            }, 15000);
+            }, 30000);
 
             document.addEventListener('visibilitychange', function() {
                 if (document.hidden) {
@@ -1164,6 +1205,7 @@
             });
         })();
     </script>
+    @endif
 
     {{-- FULL PAGE SEARCH OVERLAY --}}
     <div id="globalSearchOverlay" class="global-search-overlay">

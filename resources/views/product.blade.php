@@ -500,6 +500,39 @@
                                     .replace(/\{total\}/g, total)
                                     .replace(/\{product_url\}/g, window.location.href);
 
+                                // Track deduplicated Meta Pixel + Server CAPI Contact event for WhatsApp/Messenger buyers
+                                try {
+                                    const chatEventId = 'chat_' + channel + '_{{ $product->id }}_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+                                    if (typeof fbq === 'function') {
+                                        fbq('track', 'Contact', {
+                                            content_name: @json($product->name),
+                                            content_ids: ['{{ $product->id }}'],
+                                            contents: [{ id: '{{ $product->id }}', quantity: qty, item_price: unitPrice }],
+                                            content_type: 'product',
+                                            value: Number(total),
+                                            currency: 'BDT',
+                                            contact_channel: channel
+                                        }, { eventID: chatEventId });
+                                    }
+                                    fetch('{{ route("api.meta.chat-order") }}', {
+                                        method: 'POST',
+                                        keepalive: true,
+                                        headers: Object.assign({
+                                            'Content-Type': 'application/json',
+                                            'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                                            'Accept': 'application/json'
+                                        }, window.sendMetaHeaders ? window.sendMetaHeaders() : {}),
+                                        body: JSON.stringify({
+                                            channel: channel,
+                                            event_id: chatEventId,
+                                            product_id: '{{ $product->id }}',
+                                            product_name: @json($product->name),
+                                            value: Number(total),
+                                            quantity: qty
+                                        })
+                                    }).catch(() => {});
+                                } catch (e) {}
+
                                 if (channel === 'whatsapp') {
                                     const waUrl = 'https://wa.me/{{ $buyWaDigits }}?text=' + encodeURIComponent(message);
                                     window.open(waUrl, '_blank', 'noopener');

@@ -115,39 +115,86 @@
 @endsection
 
 @push('scripts')
+@php
+    $order->loadMissing('items.product.category');
+    $confirmContents = $order->items->map(fn($item) => [
+        'id' => $item->product_id ? (string) $item->product_id : ('custom_combo_' . $item->id),
+        'quantity' => (int) $item->quantity,
+        'item_price' => (float) $item->price,
+    ])->values()->toArray();
+    $confirmContentIds = array_column($confirmContents, 'id');
+    $confirmNumItems = (int) $order->items->sum('quantity');
+    $confirmContentName = mb_substr($order->items->pluck('product_name')->filter()->implode(', '), 0, 250);
+    $confirmCategory = $order->items->first()?->product?->category?->name;
+
+    // Build order-specific SHA-256 Advanced Matching payload for maximum Browser Purchase EMQ
+    $orderAdvancedMatching = array_filter(array_merge(
+        ['country' => hash('sha256', 'bd')],
+        \App\Jobs\SendFacebookCapiEvent::buildHashedCustomerData([
+            'email' => $order->email,
+            'phone' => $order->phone,
+            'name' => $order->name,
+            'city' => $order->city,
+            'state' => $order->state,
+            'zip' => $order->zip,
+            'address' => $order->address,
+        ]),
+        [
+            'external_id' => \App\Jobs\SendFacebookCapiEvent::hashExternalId(
+                $order->external_id ?: ($order->user_id ? ('user_' . $order->user_id) : null)
+            ),
+        ]
+    ));
+
+    $purchaseTriggerMode = $settings['meta_purchase_trigger_mode'] ?? 'confirm_only';
+    $isHighRiskOrder = strtolower((string) $order->fraud_risk_level) === 'high';
+    $shouldFirePixelPurchase = $order->capi_purchase_sent_at !== null
+        || in_array($order->status, ['confirm', 'shipped', 'delivered'], true)
+        || ($purchaseTriggerMode === 'all_checkout')
+        || ($purchaseTriggerMode === 'smart_checkout' && !$isHighRiskOrder);
+@endphp
 <script>
     if (typeof fbq === 'function') {
-        @php
-            $confirmContents = $order->items->map(fn($item) => [
-                'id' => $item->product_id ? (string) $item->product_id : ('custom_combo_' . $item->id),
-                'quantity' => (int) $item->quantity,
-                'item_price' => (float) $item->price,
-            ])->values()->toArray();
-            $confirmContentIds = array_column($confirmContents, 'id');
-            $confirmNumItems = (int) $order->items->sum('quantity');
-        @endphp
-        @if($order->status === 'confirm' || $order->capi_purchase_sent_at !== null)
-            fbq('track', 'Purchase', {
-                value: {{ (float) $order->total }},
-                currency: 'BDT',
-                content_ids: {!! json_encode($confirmContentIds) !!},
-                contents: {!! json_encode($confirmContents) !!},
-                content_type: 'product',
-                num_items: {{ $confirmNumItems }},
-                order_id: '{{ $order->order_number }}'
-            }, { eventID: '{{ $order->order_number }}' });
-        @else
-            // Purchase is held pending manual admin confirmation to prevent fraud/fake order tracking
-            fbq('trackCustom', 'OrderSubmitted', {
-                value: {{ (float) $order->total }},
-                currency: 'BDT',
-                content_ids: {!! json_encode($confirmContentIds) !!},
-                contents: {!! json_encode($confirmContents) !!},
-                content_type: 'product',
-                num_items: {{ $confirmNumItems }},
-                order_id: '{{ $order->order_number }}'
-            }, { eventID: '{{ $order->order_number }}' });
+        @if(!empty($settings['fb_pixel_id']) && !empty($orderAdvancedMatching))
+            // Re-init Pixel with order customer hashes so Browser Purchase carries maximum Advanced Matching
+            window.__metaMatchData = Object.assign({}, window.__metaMatchData || {}, {!! json_encode($orderAdvancedMatching) !!});
+            fbq('init', '{{ $settings['fb_pixel_id'] }}', window.__metaMatchData);
         @endif
+
+        (function() {
+            const orderKey = 'meta_order_tracked_{{ $order->order_number }}';
+            let alreadyTracked = false;
+            try {
+                alreadyTracked = sessionStorage.getItem(orderKey) === '1';
+                sessionStorage.setItem(orderKey, '1');
+            } catch (e) {}
+
+            const payload = {
+                value: {{ (float) $order->total }},
+                currency: 'BDT',
+                content_ids: {!! json_encode($confirmContentIds) !!},
+                contents: {!! json_encode($confirmContents) !!},
+                content_type: 'product',
+                @if($confirmContentName !== '')
+                content_name: {!! json_encode($confirmContentName) !!},
+                @endif
+                @if(!empty($confirmCategory))
+                content_category: {!! json_encode($confirmCategory) !!},
+                @endif
+                delivery_category: 'home_delivery',
+                num_items: {{ $confirmNumItems }},
+                order_id: '{{ $order->order_number }}'
+            };
+
+            if (!alreadyTracked) {
+                @if($shouldFirePixelPurchase)
+                    fbq('track', 'Purchase', payload, { eventID: '{{ $order->order_number }}' });
+                @else
+                    // Purchase is held pending manual admin confirmation (strict confirm_only or high-risk order)
+                    fbq('trackCustom', 'OrderSubmitted', payload, { eventID: '{{ $order->order_number }}' });
+                @endif
+            }
+        })();
     }
 </script>
 @endpush

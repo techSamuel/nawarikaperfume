@@ -58,9 +58,47 @@ class OrderController extends Controller
 
     public function show(Order $order)
     {
-        $order->load('items.product', 'user');
         $enabledCouriers = $this->getEnabledCouriers();
+
+        // Auto-refresh stale live courier status when admin opens an active booked order
+        if (
+            !empty($order->courier_consignment_id)
+            && !empty($order->courier_provider)
+            && !in_array($order->status, ['delivered', 'cancelled'], true)
+            && !empty($enabledCouriers[$order->courier_provider])
+            && ($order->courier_status_updated_at === null || $order->courier_status_updated_at->lte(now()->subMinutes(2)))
+        ) {
+            try {
+                $syncRes = match ($order->courier_provider) {
+                    'steadfast' => app(\App\Services\SteadfastService::class)->syncOrderStatus($order, true),
+                    'pathao' => app(\App\Services\PathaoService::class)->syncOrderStatus($order),
+                    default => ['success' => false],
+                };
+                if (!empty($syncRes['success'])) {
+                    $this->applyMappedCourierStatus($order->fresh(), $syncRes['mapped_status'] ?? null);
+                    $order = $order->fresh();
+                }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::debug('Auto courier status sync skipped on order view: ' . $e->getMessage());
+            }
+        }
+
+        $order->load('items.product', 'user');
         return view('admin.orders.show', compact('order', 'enabledCouriers'));
+    }
+
+    private function applyMappedCourierStatus(Order $order, ?string $mapped): void
+    {
+        if ($mapped === 'delivered' && $order->status !== 'delivered') {
+            $order->update(['status' => 'delivered']);
+            $this->handleCapiPurchase($order);
+        } elseif ($mapped === 'cancelled' && $order->status !== 'cancelled') {
+            $order->update(['status' => 'cancelled']);
+            $this->handleStockAndCapiCancel($order);
+        } elseif ($mapped === 'shipped' && in_array($order->status, ['pending', 'processing', 'confirm'], true)) {
+            $order->update(['status' => 'shipped']);
+            $this->handleCapiPurchase($order);
+        }
     }
 
     public function update(Request $request, Order $order)
@@ -154,7 +192,7 @@ class OrderController extends Controller
             $this->handleStockAndCapiCancel($order);
         }
 
-        if ($request->status === 'confirm' && $oldStatus !== 'confirm') {
+        if (in_array($request->status, ['confirm', 'shipped', 'delivered'], true) && $oldStatus !== $request->status) {
             $this->handleCapiPurchase($order);
         }
 
@@ -183,7 +221,7 @@ class OrderController extends Controller
             $this->handleStockAndCapiCancel($order);
         }
 
-        if ($request->status === 'confirm' && $oldStatus !== 'confirm') {
+        if (in_array($request->status, ['confirm', 'shipped', 'delivered'], true) && $oldStatus !== $request->status) {
             $this->handleCapiPurchase($order);
         }
 
@@ -208,6 +246,7 @@ class OrderController extends Controller
 
     private function handleStockAndCapiCancel(Order $order): void
     {
+        $order->loadMissing('items.product');
         foreach ($order->items as $item) {
             if ($item->product) {
                 $item->product->increment('stock', $item->quantity);
@@ -215,92 +254,49 @@ class OrderController extends Controller
         }
 
         // Dispatch Meta CAPI CancelOrder event
-        $order->load('items');
-        $contents = [];
-        foreach ($order->items as $item) {
-            $contents[] = [
-                'id' => $item->product_id ? (string) $item->product_id : ('custom_combo_' . $item->id),
-                'quantity' => (int) $item->quantity,
-                'item_price' => (float) $item->price,
-            ];
-        }
+        $cancelPayload = \App\Jobs\SendFacebookCapiEvent::buildOrderPayload($order, [
+            'status' => 'cancelled',
+        ], true, false);
 
         \App\Jobs\SendFacebookCapiEvent::send(
             'CancelOrder',
-            [
-                'value' => (float) $order->total,
-                'currency' => 'BDT',
-                'content_ids' => $order->items->map(fn($item) => $item->product_id ? (string) $item->product_id : ('custom_combo_' . $item->id))->values()->toArray(),
-                'contents' => $contents,
-                'content_type' => 'product',
-                'num_items' => $order->items->sum('quantity'),
-                'order_id' => $order->order_number,
-                'status' => 'cancelled',
-            ],
-            [
-                '_offline' => true,
-                'phone' => $order->phone,
-                'email' => $order->email,
-                'name' => $order->name,
-                'city' => $order->city,
-                'address' => $order->address,
-                'external_id' => $order->external_id ?: ($order->user_id ? ('user_' . $order->user_id) : null),
-                'ip_address' => $order->ip_address,
-                'user_agent' => $order->user_agent,
-                'fbp' => $order->fbp,
-                'fbc' => $order->fbc,
-                'event_source_url' => route('order.confirmation', $order->order_number),
-            ],
+            $cancelPayload['custom_data'],
+            $cancelPayload['user_data'],
             $order->order_number . '_cancel',
             time()
         );
     }
 
-    private function handleCapiPurchase(Order $order): void
+    private function handleCapiPurchase(Order $order, bool $force = false): bool
     {
-        if (!$order->capi_purchase_sent_at) {
-            $order->load('items');
+        if (!$force && $order->capi_purchase_sent_at) {
+            return true;
+        }
 
-            $contents = [];
-            foreach ($order->items as $item) {
-                $contents[] = [
-                    'id' => $item->product_id ? (string) $item->product_id : ('custom_combo_' . $item->id),
-                    'quantity' => (int) $item->quantity,
-                    'item_price' => (float) $item->price,
-                ];
-            }
+        $orderCapi = \App\Jobs\SendFacebookCapiEvent::buildOrderPayload($order, [], true, true);
 
-            \App\Jobs\SendFacebookCapiEvent::dispatchSync(
-                'Purchase',
-                [
-                    'value' => (float) $order->total,
-                    'currency' => 'BDT',
-                    'content_ids' => $order->items->map(fn($item) => $item->product_id ? (string) $item->product_id : ('custom_combo_' . $item->id))->values()->toArray(),
-                    'contents' => $contents,
-                    'content_type' => 'product',
-                    'num_items' => $order->items->sum('quantity'),
-                    'order_id' => $order->order_number,
-                ],
-                [
-                    '_offline' => true,
-                    'phone' => $order->phone,
-                    'email' => $order->email,
-                    'name' => $order->name,
-                    'city' => $order->city,
-                    'address' => $order->address,
-                    'external_id' => $order->external_id ?: ($order->user_id ? ('user_' . $order->user_id) : null),
-                    'ip_address' => $order->ip_address,
-                    'user_agent' => $order->user_agent,
-                    'fbp' => $order->fbp,
-                    'fbc' => $order->fbc,
-                    'event_source_url' => route('order.confirmation', $order->order_number),
-                ],
-                $order->order_number,
-                time()
-            );
+        $sentOk = \App\Jobs\SendFacebookCapiEvent::sendReliable(
+            'Purchase',
+            $orderCapi['custom_data'],
+            $orderCapi['user_data'],
+            $order->order_number,
+            time()
+        );
 
+        if ($sentOk) {
             $order->update(['capi_purchase_sent_at' => now()]);
         }
+
+        return $sentOk;
+    }
+
+    public function sendCapiPurchase(Order $order)
+    {
+        $ok = $this->handleCapiPurchase($order, true);
+        if ($ok) {
+            return back()->with('success', "Meta CAPI Purchase event sent successfully for Order #{$order->order_number}!");
+        }
+        return back()->with('error', 'Failed to send Meta CAPI Purchase event. Please verify your Pixel ID and CAPI Access Token in Settings → Tracking & API.');
     }
 
     public function destroy(Order $order)
@@ -335,7 +331,7 @@ class OrderController extends Controller
                 $this->handleStockAndCapiCancel($order);
             }
 
-            if ($request->status === 'confirm' && $oldStatus !== 'confirm') {
+            if (in_array($request->status, ['confirm', 'shipped', 'delivered'], true) && $oldStatus !== $request->status) {
                 $this->handleCapiPurchase($order);
             }
 
@@ -405,6 +401,7 @@ class OrderController extends Controller
         $result = $service->createOrder($order);
 
         if ($result['success']) {
+            $this->handleCapiPurchase($order->fresh());
             return back()->with('success', $result['message']);
         }
 
@@ -431,6 +428,14 @@ class OrderController extends Controller
             : app(\App\Services\SteadfastService::class);
 
         $summary = $service->createBulkOrders($orders);
+        if (($summary['booked'] ?? 0) > 0) {
+            foreach ($orders as $bookedOrder) {
+                $freshOrder = $bookedOrder->fresh();
+                if ($freshOrder && !empty($freshOrder->courier_consignment_id) && !$freshOrder->capi_purchase_sent_at) {
+                    $this->handleCapiPurchase($freshOrder);
+                }
+            }
+        }
         $label = ucfirst($provider);
 
         $msg = "{$label} bulk entry: {$summary['booked']} booked";
@@ -450,6 +455,69 @@ class OrderController extends Controller
         return back()->with($flashType, $msg);
     }
 
+    public function syncAllCourierStatuses()
+    {
+        $enabledCouriers = $this->getEnabledCouriers();
+        $totalSynced = 0;
+        $totalUpdated = 0;
+        $totalFailed = 0;
+        $errors = [];
+
+        if (!empty($enabledCouriers['steadfast'])) {
+            $sf = app(\App\Services\SteadfastService::class)->syncActiveOrders(40, 0);
+            $totalSynced += (int) ($sf['synced'] ?? 0);
+            $totalUpdated += (int) ($sf['updated'] ?? 0);
+            $totalFailed += (int) ($sf['failed'] ?? 0);
+            $errors = array_merge($errors, $sf['errors'] ?? []);
+
+            foreach (($sf['results'] ?? []) as $row) {
+                if (!empty($row['order'])) {
+                    $this->applyMappedCourierStatus($row['order'], $row['mapped_status'] ?? null);
+                }
+            }
+        }
+
+        if (!empty($enabledCouriers['pathao'])) {
+            $pathaoService = app(\App\Services\PathaoService::class);
+            $pathaoOrders = Order::where('courier_provider', 'pathao')
+                ->whereNotNull('courier_consignment_id')
+                ->whereNotIn('status', ['delivered', 'cancelled'])
+                ->latest('id')
+                ->take(20)
+                ->get();
+
+            foreach ($pathaoOrders as $po) {
+                $oldStatus = (string) ($po->courier_status ?? '');
+                $res = $pathaoService->syncOrderStatus($po);
+                if (!empty($res['success'])) {
+                    $totalSynced++;
+                    if (strtolower($oldStatus) !== strtolower((string) ($res['courier_status'] ?? ''))) {
+                        $totalUpdated++;
+                    }
+                    $this->applyMappedCourierStatus($po->fresh(), $res['mapped_status'] ?? null);
+                } else {
+                    $totalFailed++;
+                    $errors[] = "#{$po->order_number}: " . ($res['message'] ?? 'Pathao sync failed');
+                }
+            }
+        }
+
+        if ($totalSynced === 0 && $totalFailed === 0) {
+            return back()->with('success', 'No active booked courier parcels needed syncing.');
+        }
+
+        $msg = "Courier sync complete: {$totalSynced} parcel(s) checked, {$totalUpdated} status(es) updated";
+        if ($totalFailed > 0) {
+            $msg .= ", {$totalFailed} failed";
+        }
+        $msg .= '.';
+        if (!empty($errors)) {
+            $msg .= ' ' . implode(' | ', array_slice($errors, 0, 3));
+        }
+
+        return back()->with($totalSynced > 0 ? 'success' : 'error', $msg);
+    }
+
     public function syncCourierStatus(Order $order)
     {
         if (empty($order->courier_provider)) {
@@ -457,7 +525,7 @@ class OrderController extends Controller
         }
 
         $result = match ($order->courier_provider) {
-            'steadfast' => app(\App\Services\SteadfastService::class)->syncOrderStatus($order),
+            'steadfast' => app(\App\Services\SteadfastService::class)->syncOrderStatus($order, true),
             'pathao' => app(\App\Services\PathaoService::class)->syncOrderStatus($order),
             default => ['success' => false, 'message' => 'Live sync is not supported for ' . ucfirst($order->courier_provider) . '.'],
         };
@@ -466,17 +534,7 @@ class OrderController extends Controller
             return back()->with('error', $result['message']);
         }
 
-        // Apply final mapped status if reached
-        $mapped = $result['mapped_status'] ?? null;
-        if ($mapped === 'delivered' && $order->status !== 'delivered') {
-            $order->update(['status' => 'delivered']);
-            $this->handleCapiPurchase($order);
-        } elseif ($mapped === 'cancelled' && $order->status !== 'cancelled') {
-            $order->update(['status' => 'cancelled']);
-            $this->handleStockAndCapiCancel($order);
-        } elseif ($mapped === 'shipped' && in_array($order->status, ['pending', 'processing', 'confirm'], true)) {
-            $order->update(['status' => 'shipped']);
-        }
+        $this->applyMappedCourierStatus($order->fresh(), $result['mapped_status'] ?? null);
 
         return back()->with('success', $result['message']);
     }

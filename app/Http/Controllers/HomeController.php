@@ -26,7 +26,26 @@ class HomeController extends Controller
         $comboPacks = ComboPack::active()->ordered()->get();
         $comboPerfumes = ComboPerfume::active()->with('stickers')->ordered()->get();
 
-        return view('custom-combo', compact('comboVariations', 'comboPacks', 'comboPerfumes'));
+        $comboEventId = null;
+        $firstPack = $comboPacks->first();
+        if ($firstPack) {
+            $comboEventId = 'vc_combo_' . bin2hex(random_bytes(6));
+            \App\Jobs\SendFacebookCapiEvent::send('ViewContent', [
+                'content_name' => 'Customise Perfume Combo Builder',
+                'content_category' => 'Custom Perfume Combo',
+                'content_ids' => $comboPacks->map(fn($p) => 'combo_' . $p->id)->values()->all(),
+                'contents' => $comboPacks->map(fn($p) => [
+                    'id' => 'combo_' . $p->id,
+                    'quantity' => 1,
+                    'item_price' => (float) $p->price,
+                ])->values()->all(),
+                'content_type' => 'product',
+                'value' => (float) $firstPack->price,
+                'currency' => 'BDT',
+            ], [], $comboEventId);
+        }
+
+        return view('custom-combo', compact('comboVariations', 'comboPacks', 'comboPerfumes', 'comboEventId'));
     }
 
     public function trackPage()

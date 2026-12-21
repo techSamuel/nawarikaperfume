@@ -61,48 +61,270 @@
 @endpush
 
 @section('content')
+@php
+    $activeFilterCount = (request()->filled('category') ? 1 : 0)
+        + (request()->filled('gender') ? 1 : 0)
+        + (request()->filled('size') ? 1 : 0)
+        + count($activeFamilies)
+        + count($activeNotes)
+        + count($activeOccasions)
+        + ($activeOnSale ? 1 : 0)
+        + (request()->filled('min_price') || request()->filled('max_price') ? 1 : 0);
+@endphp
 <style>
     .shop-filter-form { display: flex; flex-direction: column; gap: 16px; }
     .shop-filter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    .shop-chip-label { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-secondary); font-size: 0.78rem; font-weight: 600; cursor: pointer; transition: all 0.18s ease; user-select: none; }
+    .shop-chip-label { display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-secondary); font-size: 0.78rem; font-weight: 600; cursor: pointer; transition: all 0.18s ease; user-select: none; }
     .shop-chip-label:hover { border-color: var(--accent-primary); color: var(--text-primary); }
     .shop-chip-label input { display: none; }
     .shop-chip-label.is-active { background: var(--accent-primary); border-color: var(--accent-primary); color: #fff; }
-    .shop-active-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
-    .shop-active-tag { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.4); color: var(--accent-primary); font-size: 0.76rem; font-weight: 700; }
-    .shop-active-tag button { background: none; border: none; color: inherit; cursor: pointer; font-weight: 800; padding: 0 2px; line-height: 1; }
+    .shop-active-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 14px; }
+    .shop-active-tag { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.4); color: var(--accent-primary); font-size: 0.74rem; font-weight: 700; }
     .shop-price-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .shop-price-row input { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); font-size: 0.82rem; }
+    .shop-price-row input { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); font-size: 0.85rem; }
     .shop-price-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-    .shop-preset-btn { padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-secondary); font-size: 0.72rem; cursor: pointer; font-weight: 600; }
+    .shop-preset-btn { padding: 5px 9px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-secondary); font-size: 0.74rem; cursor: pointer; font-weight: 600; }
     .shop-preset-btn:hover { border-color: var(--accent-primary); color: var(--text-primary); }
-    .shop-card-meta-row { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
-    .shop-card-pill { font-size: 0.66rem; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: var(--bg-secondary); border: 1px solid var(--border-color); color: var(--text-secondary); }
-    .shop-card-notes { font-size: 0.74rem; color: var(--text-muted); margin: 0 0 10px; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-    .shop-mobile-filter-toggle { display: none; width: 100%; margin-bottom: 14px; justify-content: space-between; align-items: center; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary); font-weight: 700; font-size: 0.9rem; cursor: pointer; }
+    .shop-card-meta-row { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+    .shop-card-notes { font-size: 0.73rem; color: var(--text-muted); margin: 0 0 10px; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+    #shopResultsRoot { min-width: 0; width: 100%; }
     #shopResultsRoot.is-loading { opacity: 0.55; pointer-events: none; transition: opacity 0.15s ease; }
+
+    /* Mobile / Tablet Native-Style Shop Toolbar & Slide-Over Filter Drawer */
+    .shop-mobile-bar { display: none; }
+    .shop-drawer-backdrop { display: none; }
+    .shop-drawer-header, .shop-drawer-footer { display: none; }
+
     @media (max-width: 1024px) {
-        .shop-mobile-filter-toggle { display: flex; }
-        .shop-sidebar-collapsible { display: none; margin-bottom: 16px; }
-        .shop-sidebar-collapsible.is-open { display: flex; }
+        .shop-mobile-bar {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+        .shop-mobile-search-wrap {
+            position: relative;
+            width: 100%;
+        }
+        .shop-mobile-search-wrap svg {
+            position: absolute;
+            left: 13px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 17px;
+            height: 17px;
+            color: var(--text-muted);
+            pointer-events: none;
+        }
+        .shop-mobile-search-wrap input {
+            width: 100%;
+            padding: 11px 14px 11px 40px;
+            border-radius: 10px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-card);
+            color: var(--text-primary);
+            font-size: 16px;
+            outline: none;
+        }
+        .shop-mobile-search-wrap input:focus {
+            border-color: var(--accent-primary);
+        }
+        .shop-mobile-controls-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+        .shop-mobile-filter-trigger {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 10px 12px;
+            border-radius: 10px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-card);
+            color: var(--text-primary);
+            font-weight: 700;
+            font-size: 0.86rem;
+            cursor: pointer;
+            width: 100%;
+        }
+        .shop-mobile-sort-select {
+            width: 100%;
+            padding: 10px 12px;
+            border-radius: 10px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-card);
+            color: var(--text-primary);
+            font-weight: 600;
+            font-size: 0.86rem;
+            outline: none;
+        }
+        .shop-quick-strip {
+            display: flex;
+            gap: 6px;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            padding: 2px 0 4px;
+            scrollbar-width: none;
+        }
+        .shop-quick-strip::-webkit-scrollbar { display: none; }
+        .shop-quick-pill {
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 7px 12px;
+            border-radius: 999px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-card);
+            color: var(--text-secondary);
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+            text-decoration: none;
+        }
+        .shop-quick-pill.is-active {
+            background: var(--accent-primary);
+            border-color: var(--accent-primary);
+            color: #fff;
+        }
+
+        /* Hide duplicate desktop sort dropdown & search inside drawer on mobile */
+        .shop-header .shop-sort { display: none; }
+        .shop-header { margin-bottom: 12px; gap: 6px; }
+        .shop-header h1 { font-size: 1.35rem; margin-bottom: 2px; }
+
+        /* Off-canvas Slide-Over Filter Drawer */
+        .shop-drawer-backdrop.is-open {
+            display: block;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.55);
+            backdrop-filter: blur(3px);
+            z-index: 10010;
+        }
+        .shop-sidebar-collapsible {
+            position: fixed;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            width: min(360px, 90vw);
+            height: 100vh;
+            height: 100dvh;
+            background: var(--bg-primary);
+            z-index: 10011;
+            transform: translateX(-105%);
+            transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex !important;
+            flex-direction: column;
+            gap: 0;
+            box-shadow: 4px 0 28px rgba(0, 0, 0, 0.3);
+        }
+        .shop-sidebar-collapsible.is-open {
+            transform: translateX(0);
+        }
+        .shop-drawer-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 14px 16px;
+            border-bottom: 1px solid var(--border-color);
+            background: var(--bg-secondary);
+            flex-shrink: 0;
+        }
+        .shop-drawer-body {
+            flex: 1;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding: 14px 14px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .shop-drawer-body .filter-card {
+            padding: 14px;
+            margin-bottom: 0;
+        }
+        .shop-drawer-body .filter-card h3 {
+            margin-bottom: 10px;
+            padding-bottom: 8px;
+        }
+        .shop-drawer-footer {
+            display: grid;
+            grid-template-columns: auto 1fr;
+            gap: 10px;
+            padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+            border-top: 1px solid var(--border-color);
+            background: var(--bg-secondary);
+            flex-shrink: 0;
+        }
+        .shop-desktop-reset-link, .shop-desktop-search-card { display: none; }
+    }
+    @media (min-width: 1025px) {
+        .shop-drawer-body {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
     }
 </style>
 
+<div class="shop-drawer-backdrop" id="shopDrawerBackdrop" onclick="closeShopFilterDrawer()"></div>
+
 <div class="container">
     <div class="shop-layout">
-        {{-- SIDEBAR --}}
+        {{-- SIDEBAR / MOBILE FILTER DRAWER --}}
         <aside class="shop-sidebar">
-            <button type="button" class="shop-mobile-filter-toggle" id="shopMobileFilterBtn" aria-expanded="false" onclick="const f=document.getElementById('shopFilterForm'); const open=f.classList.toggle('is-open'); this.setAttribute('aria-expanded', open ? 'true' : 'false'); const a=this.querySelector('.filter-toggle-arrow'); if(a) a.textContent=open ? '▲' : '▼';">
-                <span>🎛️ Filters (Gender, Notes, Size, Price) @if($hasAnyFilter)<span class="pill-badge pill-combo" style="margin-left:6px; font-size:0.68rem; padding:2px 7px;">Active</span>@endif</span>
-                <span class="filter-toggle-arrow">▼</span>
-            </button>
+            {{-- MOBILE / TABLET ALWAYS-VISIBLE SEARCH + FILTER + SORT + QUICK CHIPS --}}
+            <div class="shop-mobile-bar">
+                <div class="shop-mobile-search-wrap">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.35-4.35"></path></svg>
+                    <input type="search" id="shopMobileSearchInput" value="{{ request('search') }}" placeholder="Search perfume, note (vanilla, oud, rose)..." autocomplete="off">
+                </div>
+
+                <div class="shop-mobile-controls-row">
+                    <button type="button" class="shop-mobile-filter-trigger" id="shopMobileFilterBtn" onclick="openShopFilterDrawer()">
+                        <span>🎛️ Filters</span>
+                        <span id="shopMobileFilterBadge" class="pill-badge pill-combo" style="font-size:0.68rem; padding:2px 7px; {{ $activeFilterCount > 0 ? '' : 'display:none;' }}">{{ $activeFilterCount }}</span>
+                    </button>
+                    <select id="shopMobileSortSelect" class="shop-mobile-sort-select" aria-label="Sort products">
+                        <option value="latest" {{ request('sort', 'latest') === 'latest' ? 'selected' : '' }}>Sort: Recommended</option>
+                        <option value="newest" {{ request('sort') === 'newest' ? 'selected' : '' }}>Sort: Newest</option>
+                        <option value="price_low" {{ request('sort') === 'price_low' ? 'selected' : '' }}>Price: Low → High</option>
+                        <option value="price_high" {{ request('sort') === 'price_high' ? 'selected' : '' }}>Price: High → Low</option>
+                        <option value="discount" {{ request('sort') === 'discount' ? 'selected' : '' }}>Biggest Discount</option>
+                        <option value="name" {{ request('sort') === 'name' ? 'selected' : '' }}>Name: A–Z</option>
+                    </select>
+                </div>
+
+                <div class="shop-quick-strip" aria-label="Quick filters">
+                    <button type="button" class="shop-quick-pill {{ !$hasAnyFilter ? 'is-active' : '' }}" data-quick-reset="1" onclick="applyQuickShopFilter('reset', '')">All</button>
+                    <button type="button" class="shop-quick-pill {{ $activeGender === 'male' ? 'is-active' : '' }}" data-quick-type="gender" data-quick-val="male" onclick="applyQuickShopFilter('gender', 'male')">♂ Male</button>
+                    <button type="button" class="shop-quick-pill {{ $activeGender === 'female' ? 'is-active' : '' }}" data-quick-type="gender" data-quick-val="female" onclick="applyQuickShopFilter('gender', 'female')">♀ Female</button>
+                    <button type="button" class="shop-quick-pill {{ $activeGender === 'unisex' ? 'is-active' : '' }}" data-quick-type="gender" data-quick-val="unisex" onclick="applyQuickShopFilter('gender', 'unisex')">⚧ Unisex</button>
+                    <button type="button" class="shop-quick-pill {{ strtolower((string) $activeSize) === 'combo' ? 'is-active' : '' }}" data-quick-type="size" data-quick-val="combo" onclick="applyQuickShopFilter('size', 'combo')">🎁 Combo</button>
+                    <button type="button" class="shop-quick-pill {{ strtolower((string) $activeSize) === '5ml' ? 'is-active' : '' }}" data-quick-type="size" data-quick-val="5ml" onclick="applyQuickShopFilter('size', '5ml')">5ml</button>
+                    <button type="button" class="shop-quick-pill {{ strtolower((string) $activeSize) === '6ml' ? 'is-active' : '' }}" data-quick-type="size" data-quick-val="6ml" onclick="applyQuickShopFilter('size', '6ml')">6ml</button>
+                    <button type="button" class="shop-quick-pill {{ strtolower((string) $activeSize) === '15ml' ? 'is-active' : '' }}" data-quick-type="size" data-quick-val="15ml" onclick="applyQuickShopFilter('size', '15ml')">15ml</button>
+                    <button type="button" class="shop-quick-pill {{ strtolower((string) $activeSize) === '30ml' ? 'is-active' : '' }}" data-quick-type="size" data-quick-val="30ml" onclick="applyQuickShopFilter('size', '30ml')">30ml</button>
+                    <button type="button" class="shop-quick-pill {{ $activeOnSale ? 'is-active' : '' }}" data-quick-type="on_sale" data-quick-val="1" onclick="applyQuickShopFilter('on_sale', '1')">🔥 On Sale</button>
+                </div>
+            </div>
 
             <form action="{{ route('shop') }}" method="GET" id="shopFilterForm" class="shop-filter-form shop-sidebar-collapsible">
+                <div class="shop-drawer-header">
+                    <strong style="font-size: 1rem; color: var(--text-primary);">🎛️ Filter Perfumes</strong>
+                    <button type="button" onclick="closeShopFilterDrawer()" aria-label="Close filters" style="background:none; border:none; color:var(--text-primary); font-size:1.6rem; line-height:1; cursor:pointer; padding:2px 6px;">&times;</button>
+                </div>
+
+                <div class="shop-drawer-body">
                 <input type="hidden" name="category" id="shopCategoryInput" value="{{ request('category') }}">
                 <input type="hidden" name="sort" id="shopSortHidden" value="{{ request('sort', 'latest') }}">
 
-                {{-- LIVE TYPE-AND-SEARCH --}}
-                <div class="filter-card">
+                {{-- LIVE TYPE-AND-SEARCH (DESKTOP SIDEBAR) --}}
+                <div class="filter-card shop-desktop-search-card">
                     <h3>Search</h3>
                     <div class="search-bar" style="max-width:100%;">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.35-4.35"></path></svg>
@@ -218,7 +440,15 @@
                     </ul>
                 </div>
 
-                <a href="{{ route('shop') }}" class="btn btn-outline btn-block" style="text-align: center;">✕ Reset All Filters</a>
+                <a href="{{ route('shop') }}" class="btn btn-outline btn-block shop-desktop-reset-link" style="text-align: center;">✕ Reset All Filters</a>
+                </div>
+
+                <div class="shop-drawer-footer">
+                    <a href="{{ route('shop') }}" class="btn btn-outline" style="padding: 11px 14px; font-size: 0.85rem;">Reset</a>
+                    <button type="button" class="btn btn-primary" onclick="closeShopFilterDrawer()" style="padding: 11px 16px; font-weight: 800; font-size: 0.9rem;">
+                        Apply &amp; View Results
+                    </button>
+                </div>
             </form>
         </aside>
 
@@ -408,11 +638,33 @@
         const form = document.getElementById('shopFilterForm');
         const resultsRoot = document.getElementById('shopResultsRoot');
         const searchInput = document.getElementById('shopLiveSearchInput');
+        const mobileSearchInput = document.getElementById('shopMobileSearchInput');
+        const mobileSortSelect = document.getElementById('shopMobileSortSelect');
+        const filterBadge = document.getElementById('shopMobileFilterBadge');
+        const drawerBackdrop = document.getElementById('shopDrawerBackdrop');
         const minInput = document.getElementById('shopMinPrice');
         const maxInput = document.getElementById('shopMaxPrice');
         const catInput = document.getElementById('shopCategoryInput');
         const sortHidden = document.getElementById('shopSortHidden');
         if (!form || !resultsRoot) return;
+
+        window.openShopFilterDrawer = function () {
+            form.classList.add('is-open');
+            if (drawerBackdrop) drawerBackdrop.classList.add('is-open');
+            document.body.style.overflow = 'hidden';
+        };
+
+        window.closeShopFilterDrawer = function () {
+            form.classList.remove('is-open');
+            if (drawerBackdrop) drawerBackdrop.classList.remove('is-open');
+            document.body.style.overflow = '';
+        };
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && form.classList.contains('is-open')) {
+                closeShopFilterDrawer();
+            }
+        });
 
         let debounceTimer = null;
         let activeController = null;
@@ -422,7 +674,67 @@
                 const inp = lbl.querySelector('input');
                 if (inp) lbl.classList.toggle('is-active', !!inp.checked);
             });
+
+            // Sync quick-filter mobile pills & active count badge
+            const activeGender = form.querySelector('input[name="gender"]:checked')?.value || '';
+            const activeSize = form.querySelector('input[name="size"]:checked')?.value || '';
+            const activeSale = !!form.querySelector('input[name="on_sale"]')?.checked;
+            let count = 0;
+            if (catInput && catInput.value) count++;
+            if (activeGender) count++;
+            if (activeSize) count++;
+            if (activeSale) count++;
+            if ((minInput && minInput.value) || (maxInput && maxInput.value)) count++;
+            count += form.querySelectorAll('input[name="family[]"]:checked, input[name="note[]"]:checked, input[name="occasion[]"]:checked').length;
+
+            if (filterBadge) {
+                filterBadge.textContent = String(count);
+                filterBadge.style.display = count > 0 ? 'inline-flex' : 'none';
+            }
+
+            document.querySelectorAll('.shop-quick-pill').forEach(btn => {
+                if (btn.dataset.quickReset) {
+                    btn.classList.toggle('is-active', count === 0 && (!searchInput || !searchInput.value.trim()));
+                } else if (btn.dataset.quickType === 'gender') {
+                    btn.classList.toggle('is-active', activeGender === btn.dataset.quickVal);
+                } else if (btn.dataset.quickType === 'size') {
+                    btn.classList.toggle('is-active', activeSize.toLowerCase() === btn.dataset.quickVal);
+                } else if (btn.dataset.quickType === 'on_sale') {
+                    btn.classList.toggle('is-active', activeSale);
+                }
+            });
         }
+
+        window.applyQuickShopFilter = function (type, val) {
+            if (type === 'reset') {
+                if (catInput) catInput.value = '';
+                if (searchInput) searchInput.value = '';
+                if (mobileSearchInput) mobileSearchInput.value = '';
+                if (minInput) minInput.value = '';
+                if (maxInput) maxInput.value = '';
+                const gAll = form.querySelector('input[name="gender"][value=""]');
+                if (gAll) gAll.checked = true;
+                const sAll = form.querySelector('input[name="size"][value=""]');
+                if (sAll) sAll.checked = true;
+                form.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = false);
+                form.querySelectorAll('.shop-cat-link').forEach(a => a.classList.toggle('active', a.dataset.catSlug === ''));
+            } else if (type === 'gender') {
+                const curr = form.querySelector('input[name="gender"]:checked')?.value || '';
+                const targetVal = curr === val ? '' : val;
+                const target = form.querySelector(`input[name="gender"][value="${targetVal}"]`);
+                if (target) target.checked = true;
+            } else if (type === 'size') {
+                const curr = form.querySelector('input[name="size"]:checked')?.value || '';
+                const targetVal = curr.toLowerCase() === val ? '' : val;
+                const target = form.querySelector(`input[name="size"][value="${targetVal}"]`);
+                if (target) target.checked = true;
+            } else if (type === 'on_sale') {
+                const cb = form.querySelector('input[name="on_sale"]');
+                if (cb) cb.checked = !cb.checked;
+            }
+            syncChipClasses();
+            fetchShopResults();
+        };
 
         function buildQueryUrl(pageUrl) {
             if (pageUrl) return pageUrl;
@@ -493,15 +805,41 @@
             });
         }
 
-        // Instant type-and-search (no Enter needed)
+        // Instant type-and-search (sync desktop + mobile search inputs, no Enter needed)
         if (searchInput) {
-            searchInput.addEventListener('input', () => scheduleFetch(250));
+            searchInput.addEventListener('input', () => {
+                if (mobileSearchInput) mobileSearchInput.value = searchInput.value;
+                syncChipClasses();
+                scheduleFetch(250);
+            });
             searchInput.addEventListener('keydown', e => {
                 if (e.key === 'Enter') {
                     e.preventDefault();
                     clearTimeout(debounceTimer);
                     fetchShopResults();
                 }
+            });
+        }
+        if (mobileSearchInput) {
+            mobileSearchInput.addEventListener('input', () => {
+                if (searchInput) searchInput.value = mobileSearchInput.value;
+                syncChipClasses();
+                scheduleFetch(250);
+            });
+            mobileSearchInput.addEventListener('keydown', e => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    clearTimeout(debounceTimer);
+                    fetchShopResults();
+                }
+            });
+        }
+        if (mobileSortSelect) {
+            mobileSortSelect.addEventListener('change', function () {
+                if (sortHidden) sortHidden.value = this.value;
+                const desktopSort = document.getElementById('shopSortSelect');
+                if (desktopSort) desktopSort.value = this.value;
+                fetchShopResults();
             });
         }
         [minInput, maxInput].forEach(el => {
@@ -521,7 +859,9 @@
                 if (catInput) catInput.value = this.dataset.catSlug || '';
                 form.querySelectorAll('.shop-cat-link').forEach(a => a.classList.remove('active'));
                 this.classList.add('active');
+                syncChipClasses();
                 fetchShopResults();
+                if (window.innerWidth <= 1024) closeShopFilterDrawer();
             });
         });
 

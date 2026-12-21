@@ -316,8 +316,24 @@
     <!-- End Google Tag Manager (noscript) -->
     @endif
     {{-- NAVBAR --}}
+    <style>
+        .top-announcement-bar {
+            background: #000;
+            color: #fff;
+            text-align: center;
+            padding: 8px 0;
+            font-size: 0.85rem;
+            font-weight: 500;
+            width: 100%;
+            letter-spacing: 0.5px;
+        }
+        [data-theme="light"] .top-announcement-bar {
+            background: #fff;
+            color: #000;
+        }
+    </style>
     <nav class="navbar" id="navbar">
-        <div style="background: #000; color: #fff; text-align: center; padding: 8px 0; font-size: 0.85rem; font-weight: 500; width: 100%; letter-spacing: 0.5px;">
+        <div class="top-announcement-bar">
             {{ $settings['announcement_text'] ?? 'Bangladesh\'s Most Trusted E-Commerce Brand' }}
         </div>
         <div class="navbar-inner">

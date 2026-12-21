@@ -736,4 +736,21 @@ tr.row-selected {
     opacity: 1;
 }
 
+/* ── Theme-Aware Sidebar Logo Visibility ── */
+.logo-light {
+    display: none !important;
+}
+[data-theme="dark"] .logo-light {
+    display: none !important;
+}
+[data-theme="dark"] .logo-dark {
+    display: inline-block !important;
+}
+[data-theme="light"] .logo-dark {
+    display: none !important;
+}
+[data-theme="light"] .logo-light {
+    display: inline-block !important;
+}
+
 

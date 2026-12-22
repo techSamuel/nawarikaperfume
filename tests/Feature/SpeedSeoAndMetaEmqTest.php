@@ -101,9 +101,30 @@ class SpeedSeoAndMetaEmqTest extends TestCase
         $res->assertSee('OfferShippingDetails', false);
         $res->assertSee('aggregateRating', false);
         $res->assertSee('BreadcrumbList', false);
+        $res->assertSee('"validFrom":', false);
+        $res->assertSee('"returnFees":"https://schema.org/FreeReturn"', false);
         $res->assertSee('fetchpriority="high"', false);
         $res->assertDontSee('swiper-bundle.min.js', false);
         $res->assertDontSee('swiper-bundle.min.css', false);
+
+        // Verify valid Merchant listings JSON-LD structure on product Offer
+        preg_match_all('/<script type="application\/ld\+json">\s*(\{.*?\})\s*<\/script>/s', $res->getContent(), $jsonLdMatches);
+        $productNode = null;
+        foreach ($jsonLdMatches[1] ?? [] as $rawJson) {
+            $decoded = json_decode($rawJson, true);
+            if (!is_array($decoded)) {
+                continue;
+            }
+            foreach ($decoded['@graph'] ?? [$decoded] as $node) {
+                if (($node['@type'] ?? null) === 'Product') {
+                    $productNode = $node;
+                    break 2;
+                }
+            }
+        }
+        $this->assertNotNull($productNode, 'Product JSON-LD node must be present');
+        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/', (string) ($productNode['offers']['validFrom'] ?? ''));
+        $this->assertSame('https://schema.org/FreeReturn', $productNode['offers']['hasMerchantReturnPolicy']['returnFees'] ?? null);
     }
 
     public function test_home_page_has_h1_global_schema_faq_schema_non_blocking_fonts_and_no_legacy_brand(): void

@@ -61,6 +61,9 @@
     $brandName = !empty($settings['site_name']) ? $settings['site_name'] : 'Nawarika';
     $deliveryFee = (float) ($product->delivery_charge ?? ($settings['global_delivery_charge'] ?? 50));
     $unitDisplayPrice = number_format((float) $product->display_price, 2, '.', '');
+    $offerValidFrom = ($product->updated_at && $product->updated_at->lte(now()))
+        ? $product->updated_at->copy()->startOfDay()->toIso8601String()
+        : now()->startOfDay()->toIso8601String();
 
     $productSchema = array_filter([
         '@type' => 'Product',
@@ -80,6 +83,7 @@
             'url' => route('product.show', $product->slug),
             'priceCurrency' => 'BDT',
             'price' => $unitDisplayPrice,
+            'validFrom' => $offerValidFrom,
             'priceValidUntil' => now()->addYear()->format('Y-m-d'),
             'itemCondition' => 'https://schema.org/NewCondition',
             'availability' => $product->isInStock() ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
@@ -116,6 +120,7 @@
                 'returnPolicyCategory' => 'https://schema.org/MerchantReturnFiniteReturnWindow',
                 'merchantReturnDays' => 2,
                 'returnMethod' => 'https://schema.org/ReturnByMail',
+                'returnFees' => 'https://schema.org/FreeReturn',
             ],
         ],
     ]);

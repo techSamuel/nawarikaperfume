@@ -6,20 +6,24 @@
 @php
     $enabledCouriers = $enabledCouriers ?? ['steadfast' => false, 'pathao' => false, 'redx' => false];
     $hasDispatchCourier = !empty($enabledCouriers['steadfast']) || !empty($enabledCouriers['pathao']);
+    $sourceCounts = $sourceCounts ?? ['website' => 0, 'whatsapp' => 0, 'messenger' => 0, 'phone' => 0];
 @endphp
 <div class="admin-toolbar">
     <div class="admin-toolbar-left">
         <div class="admin-filters">
-            <a href="{{ route('admin.orders.index') }}" class="filter-btn {{ !request('status') ? 'active' : '' }}">All <span class="count">({{ $statusCounts['all'] }})</span></a>
-            <a href="{{ route('admin.orders.index', ['status' => 'pending']) }}" class="filter-btn {{ request('status') === 'pending' ? 'active' : '' }}">Pending <span class="count">({{ $statusCounts['pending'] }})</span></a>
-            <a href="{{ route('admin.orders.index', ['status' => 'processing']) }}" class="filter-btn {{ request('status') === 'processing' ? 'active' : '' }}">Processing <span class="count">({{ $statusCounts['processing'] }})</span></a>
-            <a href="{{ route('admin.orders.index', ['status' => 'confirm']) }}" class="filter-btn {{ request('status') === 'confirm' ? 'active' : '' }}">Confirm <span class="count">({{ $statusCounts['confirm'] ?? 0 }})</span></a>
-            <a href="{{ route('admin.orders.index', ['status' => 'shipped']) }}" class="filter-btn {{ request('status') === 'shipped' ? 'active' : '' }}">Shipped <span class="count">({{ $statusCounts['shipped'] }})</span></a>
-            <a href="{{ route('admin.orders.index', ['status' => 'delivered']) }}" class="filter-btn {{ request('status') === 'delivered' ? 'active' : '' }}">Delivered <span class="count">({{ $statusCounts['delivered'] }})</span></a>
-            <a href="{{ route('admin.orders.index', ['status' => 'cancelled']) }}" class="filter-btn {{ request('status') === 'cancelled' ? 'active' : '' }}">Cancelled <span class="count">({{ $statusCounts['cancelled'] }})</span></a>
+            <a href="{{ route('admin.orders.index', array_filter(['source' => request('source'), 'search' => request('search')])) }}" class="filter-btn {{ !request('status') ? 'active' : '' }}">All <span class="count">({{ $statusCounts['all'] }})</span></a>
+            <a href="{{ route('admin.orders.index', array_filter(['status' => 'pending', 'source' => request('source'), 'search' => request('search')])) }}" class="filter-btn {{ request('status') === 'pending' ? 'active' : '' }}">Pending <span class="count">({{ $statusCounts['pending'] }})</span></a>
+            <a href="{{ route('admin.orders.index', array_filter(['status' => 'processing', 'source' => request('source'), 'search' => request('search')])) }}" class="filter-btn {{ request('status') === 'processing' ? 'active' : '' }}">Processing <span class="count">({{ $statusCounts['processing'] }})</span></a>
+            <a href="{{ route('admin.orders.index', array_filter(['status' => 'confirm', 'source' => request('source'), 'search' => request('search')])) }}" class="filter-btn {{ request('status') === 'confirm' ? 'active' : '' }}">Confirm <span class="count">({{ $statusCounts['confirm'] ?? 0 }})</span></a>
+            <a href="{{ route('admin.orders.index', array_filter(['status' => 'shipped', 'source' => request('source'), 'search' => request('search')])) }}" class="filter-btn {{ request('status') === 'shipped' ? 'active' : '' }}">Shipped <span class="count">({{ $statusCounts['shipped'] }})</span></a>
+            <a href="{{ route('admin.orders.index', array_filter(['status' => 'delivered', 'source' => request('source'), 'search' => request('search')])) }}" class="filter-btn {{ request('status') === 'delivered' ? 'active' : '' }}">Delivered <span class="count">({{ $statusCounts['delivered'] }})</span></a>
+            <a href="{{ route('admin.orders.index', array_filter(['status' => 'cancelled', 'source' => request('source'), 'search' => request('search')])) }}" class="filter-btn {{ request('status') === 'cancelled' ? 'active' : '' }}">Cancelled <span class="count">({{ $statusCounts['cancelled'] }})</span></a>
         </div>
     </div>
     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <a href="{{ route('admin.orders.create') }}" class="btn btn-primary btn-sm" style="background:linear-gradient(135deg, #25D366, #0084FF); border:none; font-weight:700; white-space:nowrap;">
+            ➕ Add WhatsApp / Messenger Order
+        </a>
         @if($hasDispatchCourier)
             <form action="{{ route('admin.orders.sync-all-courier') }}" method="POST" style="margin:0;">
                 @csrf
@@ -32,12 +36,25 @@
             @if(request('status'))
                 <input type="hidden" name="status" value="{{ request('status') }}">
             @endif
+            @if(request('source'))
+                <input type="hidden" name="source" value="{{ request('source') }}">
+            @endif
             <div class="search-bar">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.35-4.35"></path></svg>
                 <input type="text" name="search" value="{{ request('search') }}" placeholder="Search orders...">
             </div>
         </form>
     </div>
+</div>
+
+{{-- Channel Filter Strip --}}
+<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+    <span style="font-size:0.76rem; color:var(--text-muted); font-weight:700; text-transform:uppercase; letter-spacing:0.6px;">Channel:</span>
+    <a href="{{ route('admin.orders.index', array_filter(['status' => request('status'), 'search' => request('search')])) }}" class="filter-btn {{ !request('source') ? 'active' : '' }}" style="padding:4px 10px; font-size:0.76rem;">All</a>
+    <a href="{{ route('admin.orders.index', array_filter(['source' => 'website', 'status' => request('status'), 'search' => request('search')])) }}" class="filter-btn {{ request('source') === 'website' ? 'active' : '' }}" style="padding:4px 10px; font-size:0.76rem;">🌐 Website ({{ $sourceCounts['website'] ?? 0 }})</a>
+    <a href="{{ route('admin.orders.index', array_filter(['source' => 'whatsapp', 'status' => request('status'), 'search' => request('search')])) }}" class="filter-btn {{ request('source') === 'whatsapp' ? 'active' : '' }}" style="padding:4px 10px; font-size:0.76rem; border-color:rgba(37,211,102,0.35);">💬 WhatsApp ({{ $sourceCounts['whatsapp'] ?? 0 }})</a>
+    <a href="{{ route('admin.orders.index', array_filter(['source' => 'messenger', 'status' => request('status'), 'search' => request('search')])) }}" class="filter-btn {{ request('source') === 'messenger' ? 'active' : '' }}" style="padding:4px 10px; font-size:0.76rem; border-color:rgba(0,132,255,0.35);">💙 Messenger ({{ $sourceCounts['messenger'] ?? 0 }})</a>
+    <a href="{{ route('admin.orders.index', array_filter(['source' => 'phone', 'status' => request('status'), 'search' => request('search')])) }}" class="filter-btn {{ request('source') === 'phone' ? 'active' : '' }}" style="padding:4px 10px; font-size:0.76rem; border-color:rgba(245,158,11,0.35);">📞 Phone ({{ $sourceCounts['phone'] ?? 0 }})</a>
 </div>
 
 @if($orders->count() > 0)
@@ -179,7 +196,18 @@
                                        data-copy-comma="{{ $orderCopyComma }}"
                                        data-copy-tab="{{ $orderCopyTab }}">
                             </td>
-                            <td><a href="{{ route('admin.orders.show', $order) }}" style="font-weight:600;">{{ $order->order_number }}</a></td>
+                            <td>
+                                @php $srcMeta = $order->order_source_meta; @endphp
+                                <a href="{{ route('admin.orders.show', $order) }}" style="font-weight:600; display:block;">{{ $order->order_number }}</a>
+                                <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap; margin-top:4px;">
+                                    <span style="display:inline-flex; align-items:center; gap:3px; padding:1px 6px; border-radius:999px; font-size:0.66rem; font-weight:700; background:{{ $srcMeta['bg'] }}; color:{{ $srcMeta['color'] }}; border:1px solid {{ $srcMeta['border'] }};">
+                                        {{ $srcMeta['icon'] }} {{ $srcMeta['label'] }}
+                                    </span>
+                                    @if($order->capi_purchase_sent_at)
+                                        <span style="font-size:0.64rem; font-weight:700; padding:1px 5px; border-radius:999px; background:rgba(16,185,129,0.14); color:#34d399; border:1px solid rgba(16,185,129,0.35);" title="Meta CAPI Purchase sent {{ $order->capi_purchase_sent_at->format('M d, h:i A') }}">CAPI ✓</span>
+                                    @endif
+                                </div>
+                            </td>
                             <td>
                                 <div>
                                     <div style="font-weight:600;">{{ $order->name }}</div>

@@ -34,9 +34,11 @@ class SendFacebookCapiEvent implements ShouldQueue
     public $fbc;
     public $eventId;
     public $eventTime;
+    public string $actionSource = 'website';
     public int $timeoutSeconds = 3;
     public bool $lastSucceeded = false;
     public ?string $lastError = null;
+    public array $lastMatchedSignals = [];
 
     /**
      * Create a new job instance.
@@ -55,6 +57,10 @@ class SendFacebookCapiEvent implements ShouldQueue
         $this->eventTime = $eventTime ?? time();
 
         $isOffline = !empty($userData['_offline']);
+        $allowedSources = ['website', 'app', 'phone_call', 'chat', 'email', 'physical_store', 'system_generated', 'other'];
+        if (!empty($userData['_action_source']) && in_array(strtolower((string) $userData['_action_source']), $allowedSources, true)) {
+            $this->actionSource = strtolower((string) $userData['_action_source']);
+        }
         $resolvedCity = null;
 
         // 1. Apply any explicit customer data passed by caller
@@ -303,8 +309,14 @@ class SendFacebookCapiEvent implements ShouldQueue
         );
     }
 
-    public static function hashPhone(string $phone): ?string
+    /**
+     * Normalize a Bangladesh (or international) phone number to canonical digits (e.g. 8801XXXXXXXXX).
+     */
+    public static function normalizePhoneDigits(?string $phone): ?string
     {
+        if ($phone === null || trim($phone) === '') {
+            return null;
+        }
         $raw = preg_replace('/[^0-9]/', '', self::normalizeBengaliDigits($phone));
         if ($raw === '') {
             return null;
@@ -316,7 +328,13 @@ class SendFacebookCapiEvent implements ShouldQueue
         } elseif (str_starts_with($raw, '1') && strlen($raw) === 10) {
             $raw = '880' . $raw;
         }
-        return hash('sha256', $raw);
+        return $raw;
+    }
+
+    public static function hashPhone(string $phone): ?string
+    {
+        $raw = self::normalizePhoneDigits($phone);
+        return $raw ? hash('sha256', $raw) : null;
     }
 
     /**
@@ -604,6 +622,11 @@ class SendFacebookCapiEvent implements ShouldQueue
             }
         }
 
+        $orderSource = strtolower((string) ($order->order_source ?: 'website'));
+        $actionSource = method_exists($order, 'resolveCapiActionSource')
+            ? $order->resolveCapiActionSource()
+            : 'website';
+
         $customData = array_filter(array_merge([
             'value' => (float) $order->total,
             'currency' => 'BDT',
@@ -615,14 +638,24 @@ class SendFacebookCapiEvent implements ShouldQueue
             'num_items' => (int) $order->items->sum('quantity'),
             'order_id' => $order->order_number,
             'delivery_category' => $includeDeliveryCategory ? 'home_delivery' : null,
+            'order_channel' => $orderSource !== 'website' ? $orderSource : null,
         ], $extraCustom), fn($v) => $v !== null && $v !== '');
 
         $resolvedCity = $order->city ?: self::extractCityFromAddress($order->address);
         $resolvedState = $order->state ?: self::deriveDivisionFromCity($resolvedCity);
         $resolvedZip = $order->zip ?: self::extractZipFromAddress($order->address);
 
+        $fallbackExternalId = $order->external_id ?: ($order->user_id ? ('user_' . $order->user_id) : null);
+        if (!$fallbackExternalId && $orderSource !== 'website') {
+            $normPhone = self::normalizePhoneDigits($order->phone);
+            if ($normPhone) {
+                $fallbackExternalId = 'cust_' . $normPhone;
+            }
+        }
+
         $userData = [
             '_offline' => $isOffline,
+            '_action_source' => $actionSource,
             'phone' => $order->phone,
             'email' => $order->email,
             'name' => $order->name,
@@ -630,12 +663,12 @@ class SendFacebookCapiEvent implements ShouldQueue
             'state' => $resolvedState,
             'zip' => $resolvedZip,
             'address' => $order->address,
-            'external_id' => $order->external_id ?: ($order->user_id ? ('user_' . $order->user_id) : null),
+            'external_id' => $fallbackExternalId,
             'ip_address' => $order->ip_address,
             'user_agent' => $order->user_agent,
             'fbp' => $order->fbp,
             'fbc' => $order->fbc,
-            'event_source_url' => route('order.confirmation', $order->order_number),
+            'event_source_url' => $actionSource === 'website' ? route('order.confirmation', $order->order_number) : null,
         ];
 
         return [
@@ -825,14 +858,34 @@ class SendFacebookCapiEvent implements ShouldQueue
      */
     public static function sendReliable(string $eventName, array $customData = [], array $userData = [], ?string $eventId = null, ?int $eventTime = null): bool
     {
+        return self::sendReliableWithDetails($eventName, $customData, $userData, $eventId, $eventTime)['ok'];
+    }
+
+    /**
+     * Send a high-priority conversion event synchronously and return full delivery diagnostics.
+     *
+     * @return array{ok: bool, error: ?string, action_source: string, signals: array}
+     */
+    public static function sendReliableWithDetails(string $eventName, array $customData = [], array $userData = [], ?string $eventId = null, ?int $eventTime = null): array
+    {
         try {
             $job = new self($eventName, $customData, $userData, $eventId, $eventTime);
             $job->timeoutSeconds = 8;
             $job->handle();
-            return $job->lastSucceeded;
+            return [
+                'ok' => $job->lastSucceeded,
+                'error' => $job->lastError,
+                'action_source' => $job->actionSource,
+                'signals' => $job->lastMatchedSignals,
+            ];
         } catch (\Throwable $e) {
             Log::error("SendFacebookCapiEvent::sendReliable({$eventName}) error: " . $e->getMessage());
-            return false;
+            return [
+                'ok' => false,
+                'error' => $e->getMessage(),
+                'action_source' => (string) ($userData['_action_source'] ?? 'website'),
+                'signals' => [],
+            ];
         }
     }
 
@@ -863,9 +916,12 @@ class SendFacebookCapiEvent implements ShouldQueue
                 }
             }
 
+            $this->lastMatchedSignals = $presentSignals;
+
             $entry = [
                 'event_name' => $this->eventName,
                 'event_id' => $this->eventId,
+                'action_source' => $this->actionSource,
                 'ok' => $ok,
                 'http_status' => $httpStatus,
                 'signal_count' => count($presentSignals),
@@ -913,7 +969,7 @@ class SendFacebookCapiEvent implements ShouldQueue
             $eventData = [
                 'event_name' => $this->eventName,
                 'event_time' => $this->eventTime,
-                'action_source' => 'website',
+                'action_source' => $this->actionSource,
                 'user_data' => $userDataPayload,
             ];
 
@@ -929,7 +985,7 @@ class SendFacebookCapiEvent implements ShouldQueue
                 }
             }
 
-            if ($this->eventSourceUrl) {
+            if ($this->actionSource === 'website' && $this->eventSourceUrl) {
                 $eventData['event_source_url'] = $this->eventSourceUrl;
             }
 

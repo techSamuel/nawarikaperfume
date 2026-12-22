@@ -175,6 +175,8 @@ Route::middleware(['auth', \App\Http\Middleware\AdminMiddleware::class])
         Route::delete('/custom-combos/variations/{variation}', [CustomComboController::class, 'destroyVariation'])->name('custom-combos.variations.destroy');
 
         Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
+        Route::get('/orders/create', [OrderController::class, 'create'])->name('orders.create');
+        Route::post('/orders', [OrderController::class, 'store'])->name('orders.store');
         Route::post('/orders/bulk-status', [OrderController::class, 'bulkStatus'])->name('orders.bulk-status');
         Route::post('/orders/bulk-delete', [OrderController::class, 'bulkDelete'])->name('orders.bulk-delete');
         Route::post('/orders/bulk-courier', [OrderController::class, 'bulkCourier'])->name('orders.bulk-courier');

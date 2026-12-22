@@ -9,9 +9,10 @@ class Order extends Model
     protected $fillable = [
         'user_id', 'order_number', 'name', 'email', 'phone',
         'address', 'city', 'state', 'zip', 'subtotal', 'shipping',
-        'total', 'status', 'payment_method', 'notes',
+        'total', 'status', 'payment_method', 'order_source', 'notes',
         'ip_address', 'user_agent', 'device_type', 'browser',
-        'platform', 'timezone', 'country', 'fbp', 'fbc', 'external_id', 'capi_purchase_sent_at',
+        'platform', 'timezone', 'country', 'fbp', 'fbc', 'external_id',
+        'capi_purchase_sent_at', 'capi_action_source',
         'courier_provider', 'courier_consignment_id', 'courier_tracking_code',
         'courier_status', 'courier_booked_at', 'courier_status_updated_at',
         'courier_response', 'fraud_risk_score', 'fraud_risk_level',
@@ -128,5 +129,65 @@ class Order extends Model
             'cancelled' => 'badge-danger',
             default => 'badge-secondary',
         };
+    }
+
+    public function getOrderSourceLabelAttribute(): string
+    {
+        return $this->order_source_meta['label'];
+    }
+
+    public function getOrderSourceMetaAttribute(): array
+    {
+        return match (strtolower((string) ($this->order_source ?: 'website'))) {
+            'whatsapp' => [
+                'key' => 'whatsapp',
+                'label' => 'WhatsApp',
+                'icon' => '💬',
+                'bg' => 'rgba(37, 211, 102, 0.16)',
+                'color' => '#4ade80',
+                'border' => 'rgba(37, 211, 102, 0.42)',
+                'default_capi_action_source' => 'chat',
+            ],
+            'messenger' => [
+                'key' => 'messenger',
+                'label' => 'Messenger',
+                'icon' => '💙',
+                'bg' => 'rgba(0, 132, 255, 0.16)',
+                'color' => '#60a5fa',
+                'border' => 'rgba(0, 132, 255, 0.42)',
+                'default_capi_action_source' => 'chat',
+            ],
+            'phone' => [
+                'key' => 'phone',
+                'label' => 'Phone',
+                'icon' => '📞',
+                'bg' => 'rgba(245, 158, 11, 0.16)',
+                'color' => '#fbbf24',
+                'border' => 'rgba(245, 158, 11, 0.42)',
+                'default_capi_action_source' => 'phone_call',
+            ],
+            default => [
+                'key' => 'website',
+                'label' => 'Website',
+                'icon' => '🌐',
+                'bg' => 'rgba(148, 163, 184, 0.14)',
+                'color' => '#cbd5e1',
+                'border' => 'rgba(148, 163, 184, 0.32)',
+                'default_capi_action_source' => 'website',
+            ],
+        };
+    }
+
+    /**
+     * Resolve the Meta CAPI action_source for this order.
+     */
+    public function resolveCapiActionSource(): string
+    {
+        $valid = ['website', 'app', 'phone_call', 'chat', 'email', 'physical_store', 'system_generated', 'other'];
+        $explicit = strtolower(trim((string) ($this->capi_action_source ?? '')));
+        if ($explicit !== '' && in_array($explicit, $valid, true)) {
+            return $explicit;
+        }
+        return $this->order_source_meta['default_capi_action_source'];
     }
 }

@@ -116,7 +116,14 @@
     {{-- ORDER INFO --}}
     <div class="order-info-card">
         <h3>Order Information</h3>
+        @php $srcMeta = $order->order_source_meta; @endphp
         <div class="order-info-row"><span>Order Number</span><span>{{ $order->order_number }}</span></div>
+        <div class="order-info-row">
+            <span>Order Channel</span>
+            <span style="display:inline-flex; align-items:center; gap:4px; padding:2px 10px; border-radius:999px; font-size:0.78rem; font-weight:700; background:{{ $srcMeta['bg'] }}; color:{{ $srcMeta['color'] }}; border:1px solid {{ $srcMeta['border'] }};">
+                {{ $srcMeta['icon'] }} {{ $srcMeta['label'] }}
+            </span>
+        </div>
         <div class="order-info-row"><span>Date</span><span>{{ $order->created_at->format('M d, Y h:i A') }}</span></div>
         <div class="order-info-row"><span>Payment</span><span style="color:var(--success);">Cash on Delivery</span></div>
         <div class="order-info-row"><span>Subtotal</span><span>৳{{ number_format($order->subtotal, 2) }}</span></div>
@@ -400,10 +407,18 @@
             <div class="order-info-row" style="margin-bottom:0;"><span>Browser</span><span>{{ $order->browser ?? 'N/A' }}</span></div>
             <div class="order-info-row" style="margin-bottom:0;"><span>Timezone</span><span>{{ $order->timezone ?? 'N/A' }}</span></div>
             <div class="order-info-row" style="margin-bottom:0;">
+                <span>CAPI Action Source</span>
+                <span style="font-family:monospace; font-size:0.8rem; color:#93c5fd;">{{ $order->resolveCapiActionSource() }}</span>
+            </div>
+            <div class="order-info-row" style="margin-bottom:0;">
                 <span>Meta CAPI Purchase</span>
                 <span style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
                     @if($order->capi_purchase_sent_at)
                         <span class="badge badge-success" style="font-size:0.75rem;">✓ Sent ({{ $order->capi_purchase_sent_at->format('M d, h:i A') }})</span>
+                        <form action="{{ route('admin.orders.send-capi-purchase', $order) }}" method="POST" style="margin:0;">
+                            @csrf
+                            <button type="submit" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:0.7rem;" title="Resend deduplicated Purchase event to Meta CAPI">🔁 Resend</button>
+                        </form>
                     @else
                         <span class="badge badge-warning" style="font-size:0.75rem;">⏳ Not Sent Yet</span>
                         <form action="{{ route('admin.orders.send-capi-purchase', $order) }}" method="POST" style="margin:0;">

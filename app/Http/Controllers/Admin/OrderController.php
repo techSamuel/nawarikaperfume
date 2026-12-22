@@ -27,8 +27,13 @@ class OrderController extends Controller
     {
         $query = Order::with(['user', 'items']);
 
+        $hasSourceCol = \Illuminate\Support\Facades\Schema::hasColumn('orders', 'order_source');
+
         if ($request->filled('status')) {
             $query->where('status', $request->status);
+        }
+        if ($hasSourceCol && $request->filled('source')) {
+            $query->where('order_source', $request->source);
         }
         if ($request->filled('search')) {
             $search = $request->search;
@@ -51,9 +56,295 @@ class OrderController extends Controller
             'cancelled' => Order::where('status', 'cancelled')->count(),
         ];
 
+        $sourceCounts = $hasSourceCol ? [
+            'website' => Order::where(function ($q) {
+                $q->where('order_source', 'website')->orWhereNull('order_source');
+            })->count(),
+            'whatsapp' => Order::where('order_source', 'whatsapp')->count(),
+            'messenger' => Order::where('order_source', 'messenger')->count(),
+            'phone' => Order::where('order_source', 'phone')->count(),
+        ] : ['website' => $statusCounts['all'], 'whatsapp' => 0, 'messenger' => 0, 'phone' => 0];
+
         $enabledCouriers = $this->getEnabledCouriers();
 
-        return view('admin.orders.index', compact('orders', 'statusCounts', 'enabledCouriers'));
+        return view('admin.orders.index', compact('orders', 'statusCounts', 'sourceCounts', 'enabledCouriers'));
+    }
+
+    public function create(Request $request)
+    {
+        $products = \App\Models\Product::with('category')
+            ->orderBy('sort_order', 'asc')
+            ->orderBy('name', 'asc')
+            ->get(['id', 'category_id', 'name', 'price', 'sale_price', 'delivery_charge', 'stock', 'is_active', 'image']);
+
+        $comboPacks = \Illuminate\Support\Facades\Schema::hasTable('combo_packs')
+            ? \App\Models\ComboPack::active()->ordered()->get()
+            : collect();
+
+        $settings = \App\Models\Setting::whereIn('key', [
+            'global_delivery_charge',
+            'fb_pixel_id',
+            'capi_token',
+            'capi_test_code',
+            'steadfast_enabled',
+        ])->pluck('value', 'key')->toArray();
+
+        $defaultShipping = (float) ($settings['global_delivery_charge'] ?? 70);
+        $capiConfigured = !empty(trim((string) ($settings['fb_pixel_id'] ?? '')))
+            && !empty(trim((string) ($settings['capi_token'] ?? '')));
+        $capiTestMode = !empty(trim((string) ($settings['capi_test_code'] ?? '')));
+        $steadfastEnabled = ($settings['steadfast_enabled'] ?? '0') === '1';
+        $defaultSource = in_array($request->query('source'), ['whatsapp', 'messenger', 'phone'], true)
+            ? $request->query('source')
+            : 'whatsapp';
+
+        return view('admin.orders.create', compact(
+            'products',
+            'comboPacks',
+            'defaultShipping',
+            'capiConfigured',
+            'capiTestMode',
+            'steadfastEnabled',
+            'defaultSource'
+        ));
+    }
+
+    public function store(Request $request)
+    {
+        $validated = $request->validate([
+            'order_source' => 'required|in:whatsapp,messenger,phone,website',
+            'name' => 'required|string|max:255',
+            'phone' => 'required|string|max:30',
+            'email' => 'nullable|email|max:255',
+            'address' => 'required|string|max:1000',
+            'city' => 'nullable|string|max:100',
+            'state' => 'nullable|string|max:100',
+            'zip' => 'nullable|string|max:20',
+            'status' => 'required|in:pending,processing,confirm,shipped,delivered',
+            'shipping' => 'required|numeric|min:0',
+            'notes' => 'nullable|string|max:2000',
+            'capi_action_source' => 'nullable|in:chat,website,phone_call,other',
+            'send_capi_purchase' => 'nullable|boolean',
+            'decrement_stock' => 'nullable|boolean',
+            'run_fraud_check' => 'nullable|boolean',
+            'order_date' => 'nullable|date',
+            'fbp' => 'nullable|string|max:255',
+            'fbc' => 'nullable|string|max:255',
+            'items' => 'required|array|min:1',
+            'items.*.product_id' => 'nullable|integer|exists:products,id',
+            'items.*.product_name' => 'nullable|string|max:255',
+            'items.*.price' => 'required|numeric|min:0',
+            'items.*.quantity' => 'required|integer|min:1|max:999',
+        ]);
+
+        // Resolve and validate items
+        $productIds = collect($validated['items'])->pluck('product_id')->filter()->unique()->values()->all();
+        $productsById = !empty($productIds)
+            ? \App\Models\Product::whereIn('id', $productIds)->get()->keyBy('id')
+            : collect();
+
+        $resolvedItems = [];
+        $subtotal = 0.0;
+        foreach ($validated['items'] as $idx => $row) {
+            $pid = !empty($row['product_id']) ? (int) $row['product_id'] : null;
+            $product = $pid ? $productsById->get($pid) : null;
+            $itemName = trim((string) ($row['product_name'] ?? ''));
+            if ($itemName === '' && $product) {
+                $itemName = $product->name;
+            }
+            if ($itemName === '') {
+                return back()->withInput()->withErrors([
+                    "items.{$idx}.product_name" => 'Please select a product or enter a custom item name.',
+                ]);
+            }
+            $unitPrice = round((float) $row['price'], 2);
+            $qty = max(1, (int) $row['quantity']);
+            $subtotal += ($unitPrice * $qty);
+
+            $resolvedItems[] = [
+                'product' => $product,
+                'product_id' => $product?->id,
+                'product_name' => $itemName,
+                'price' => $unitPrice,
+                'quantity' => $qty,
+            ];
+        }
+
+        $cleanPhone = trim(\App\Jobs\SendFacebookCapiEvent::normalizeBengaliDigits((string) $validated['phone']));
+        $normPhoneDigits = \App\Jobs\SendFacebookCapiEvent::normalizePhoneDigits($cleanPhone);
+        $phoneSuffix = $normPhoneDigits && strlen($normPhoneDigits) >= 10 ? substr($normPhoneDigits, -10) : null;
+
+        $resolvedCity = trim((string) ($validated['city'] ?? '')) ?: \App\Jobs\SendFacebookCapiEvent::extractCityFromAddress($validated['address']);
+        $resolvedState = trim((string) ($validated['state'] ?? '')) ?: \App\Jobs\SendFacebookCapiEvent::deriveDivisionFromCity($resolvedCity);
+        $resolvedZip = trim((string) ($validated['zip'] ?? '')) ?: \App\Jobs\SendFacebookCapiEvent::extractZipFromAddress($validated['address']);
+
+        // Auto-enrich Meta attribution from any prior Order or AbandonedCheckout sharing this phone number
+        $matchedFbp = trim((string) ($validated['fbp'] ?? '')) ?: null;
+        $rawFbc = trim((string) ($validated['fbc'] ?? ''));
+        $matchedFbc = null;
+        if ($rawFbc !== '') {
+            $matchedFbc = str_starts_with($rawFbc, 'fb.')
+                ? $rawFbc
+                : ('fb.1.' . ((int) round(microtime(true) * 1000)) . '.' . $rawFbc);
+        }
+        $matchedExternalId = null;
+        $matchedIp = null;
+        $matchedUa = null;
+        $matchedEmail = trim((string) ($validated['email'] ?? '')) ?: null;
+
+        if ($phoneSuffix) {
+            $priorOrder = Order::where('phone', 'like', '%' . $phoneSuffix)
+                ->latest('id')
+                ->first();
+            if ($priorOrder) {
+                $matchedFbp = $matchedFbp ?: $priorOrder->fbp;
+                $matchedFbc = $matchedFbc ?: $priorOrder->fbc;
+                $matchedExternalId = $priorOrder->external_id;
+                $matchedIp = $priorOrder->ip_address;
+                $matchedUa = $priorOrder->user_agent;
+                $matchedEmail = $matchedEmail ?: $priorOrder->email;
+            }
+        }
+
+        $matchedAbandoned = null;
+        if ($phoneSuffix && \Illuminate\Support\Facades\Schema::hasTable('abandoned_checkouts')) {
+            $matchedAbandoned = \App\Models\AbandonedCheckout::where('phone', 'like', '%' . $phoneSuffix)
+                ->whereIn('status', ['open', 'contacted'])
+                ->latest('last_activity_at')
+                ->first();
+            if ($matchedAbandoned && !$matchedIp && !empty($matchedAbandoned->ip_address)) {
+                $matchedIp = $matchedAbandoned->ip_address;
+            }
+        }
+
+        if (!$matchedExternalId && $normPhoneDigits) {
+            $matchedExternalId = 'cust_' . $normPhoneDigits;
+        }
+
+        $orderSource = $validated['order_source'];
+        $defaultActionSource = match ($orderSource) {
+            'whatsapp', 'messenger' => 'chat',
+            'phone' => 'phone_call',
+            default => 'website',
+        };
+        $capiActionSource = !empty($validated['capi_action_source'])
+            ? $validated['capi_action_source']
+            : $defaultActionSource;
+
+        $shipping = round((float) $validated['shipping'], 2);
+        $total = round($subtotal + $shipping, 2);
+        $orderTime = !empty($validated['order_date'])
+            ? \Carbon\Carbon::parse($validated['order_date'], config('app.timezone', 'Asia/Dhaka'))
+            : now();
+
+        $hasSourceCol = \Illuminate\Support\Facades\Schema::hasColumn('orders', 'order_source');
+        $hasActionSourceCol = \Illuminate\Support\Facades\Schema::hasColumn('orders', 'capi_action_source');
+
+        $orderData = [
+            'order_number' => Order::generateOrderNumber(),
+            'name' => trim($validated['name']),
+            'email' => $matchedEmail,
+            'phone' => $cleanPhone,
+            'address' => trim($validated['address']),
+            'city' => $resolvedCity ? ucfirst($resolvedCity) : null,
+            'state' => $resolvedState ? ucfirst($resolvedState) : null,
+            'zip' => $resolvedZip,
+            'subtotal' => $subtotal,
+            'shipping' => $shipping,
+            'total' => $total,
+            'status' => $validated['status'],
+            'payment_method' => 'cod',
+            'notes' => trim((string) ($validated['notes'] ?? '')) ?: null,
+            'ip_address' => $matchedIp,
+            'user_agent' => $matchedUa,
+            'country' => 'Bangladesh',
+            'timezone' => config('app.timezone', 'Asia/Dhaka'),
+            'fbp' => $matchedFbp,
+            'fbc' => $matchedFbc,
+            'external_id' => $matchedExternalId,
+        ];
+        if ($hasSourceCol) {
+            $orderData['order_source'] = $orderSource;
+        }
+        if ($hasActionSourceCol) {
+            $orderData['capi_action_source'] = $capiActionSource;
+        }
+
+        $decrementStock = $request->boolean('decrement_stock', true);
+
+        $order = \Illuminate\Support\Facades\DB::transaction(function () use ($orderData, $resolvedItems, $decrementStock, $orderTime) {
+            $created = Order::create($orderData);
+            if ($orderTime->lt(now()->subMinute())) {
+                $created->created_at = $orderTime;
+                $created->saveQuietly();
+            }
+
+            foreach ($resolvedItems as $item) {
+                $created->items()->create([
+                    'product_id' => $item['product_id'],
+                    'product_name' => $item['product_name'],
+                    'price' => $item['price'],
+                    'quantity' => $item['quantity'],
+                ]);
+
+                if ($decrementStock && $item['product'] && $item['product']->stock > 0) {
+                    $deduct = min((int) $item['product']->stock, (int) $item['quantity']);
+                    if ($deduct > 0) {
+                        $item['product']->decrement('stock', $deduct);
+                    }
+                }
+            }
+
+            return $created;
+        });
+
+        // Mark any matching abandoned checkout as recovered
+        if ($matchedAbandoned) {
+            try {
+                $matchedAbandoned->update([
+                    'status' => 'recovered',
+                    'recovered_order_id' => $order->id,
+                ]);
+            } catch (\Throwable $e) {
+                // Non-blocking
+            }
+        }
+
+        // Optional Steadfast / Store fraud risk check
+        if ($request->boolean('run_fraud_check')) {
+            try {
+                app(\App\Services\CourierFraudCheckService::class)->checkOrder($order, 8);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::debug('Manual order fraud check skipped: ' . $e->getMessage());
+            }
+        }
+
+        // Send Meta CAPI Purchase event if enabled
+        $sourceLabel = $order->order_source_label;
+        $flashMessages = ["{$sourceLabel} Order #{$order->order_number} created (৳" . number_format($order->total, 2) . ")."];
+        $flashType = 'success';
+
+        if ($request->boolean('send_capi_purchase', true)) {
+            // Meta CAPI accepts event_time up to 7 days in the past (and never in the future)
+            $eventTs = $orderTime->timestamp;
+            $nowTs = time();
+            if ($eventTs > $nowTs || $eventTs < ($nowTs - 6 * 86400)) {
+                $eventTs = $nowTs;
+            }
+
+            $capiRes = $this->handleCapiPurchaseWithDetails($order->fresh('items.product.category'), true, $eventTs);
+            if ($capiRes['ok']) {
+                $sigList = !empty($capiRes['signals']) ? ' (' . count($capiRes['signals']) . ' match signals: ' . implode(', ', $capiRes['signals']) . ')' : '';
+                $flashMessages[] = "Meta CAPI Purchase sent via action_source={$capiRes['action_source']}{$sigList}.";
+            } else {
+                $flashType = 'warning';
+                $flashMessages[] = 'Meta CAPI Purchase failed: ' . ($capiRes['error'] ?: 'Check Pixel ID & CAPI Token in Settings → Tracking & API.') . ' You can retry from this order page.';
+            }
+        }
+
+        return redirect()
+            ->route('admin.orders.show', $order)
+            ->with($flashType, implode(' ', $flashMessages));
     }
 
     public function show(Order $order)
@@ -267,36 +558,50 @@ class OrderController extends Controller
         );
     }
 
-    private function handleCapiPurchase(Order $order, bool $force = false): bool
+    private function handleCapiPurchase(Order $order, bool $force = false, ?int $eventTime = null): bool
+    {
+        return $this->handleCapiPurchaseWithDetails($order, $force, $eventTime)['ok'];
+    }
+
+    /**
+     * @return array{ok: bool, error: ?string, action_source: string, signals: array}
+     */
+    private function handleCapiPurchaseWithDetails(Order $order, bool $force = false, ?int $eventTime = null): array
     {
         if (!$force && $order->capi_purchase_sent_at) {
-            return true;
+            return [
+                'ok' => true,
+                'error' => null,
+                'action_source' => $order->resolveCapiActionSource(),
+                'signals' => [],
+            ];
         }
 
         $orderCapi = \App\Jobs\SendFacebookCapiEvent::buildOrderPayload($order, [], true, true);
 
-        $sentOk = \App\Jobs\SendFacebookCapiEvent::sendReliable(
+        $result = \App\Jobs\SendFacebookCapiEvent::sendReliableWithDetails(
             'Purchase',
             $orderCapi['custom_data'],
             $orderCapi['user_data'],
             $order->order_number,
-            time()
+            $eventTime ?? time()
         );
 
-        if ($sentOk) {
+        if ($result['ok']) {
             $order->update(['capi_purchase_sent_at' => now()]);
         }
 
-        return $sentOk;
+        return $result;
     }
 
     public function sendCapiPurchase(Order $order)
     {
-        $ok = $this->handleCapiPurchase($order, true);
-        if ($ok) {
-            return back()->with('success', "Meta CAPI Purchase event sent successfully for Order #{$order->order_number}!");
+        $res = $this->handleCapiPurchaseWithDetails($order, true);
+        if ($res['ok']) {
+            $sigInfo = !empty($res['signals']) ? ' (' . count($res['signals']) . ' signals: ' . implode(', ', $res['signals']) . ')' : '';
+            return back()->with('success', "Meta CAPI Purchase event sent successfully for Order #{$order->order_number} via action_source={$res['action_source']}{$sigInfo}!");
         }
-        return back()->with('error', 'Failed to send Meta CAPI Purchase event. Please verify your Pixel ID and CAPI Access Token in Settings → Tracking & API.');
+        return back()->with('error', 'Failed to send Meta CAPI Purchase event' . (!empty($res['error']) ? ': ' . $res['error'] : '. Please verify your Pixel ID and CAPI Access Token in Settings → Tracking & API.'));
     }
 
     public function destroy(Order $order)

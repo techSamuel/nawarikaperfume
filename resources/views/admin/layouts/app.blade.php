@@ -87,12 +87,15 @@
                 </div>
                 <div class="sidebar-section">
                     <div class="sidebar-section-title">Sales</div>
-                    <a href="{{ route('admin.orders.index') }}" class="sidebar-link {{ request()->routeIs('admin.orders.*') ? 'active' : '' }}">
+                    <a href="{{ route('admin.orders.index') }}" class="sidebar-link {{ request()->routeIs('admin.orders.index', 'admin.orders.show') ? 'active' : '' }}">
                         <span class="icon">🛒</span> Orders
                         @php $pendingCount = \App\Models\Order::where('status', 'pending')->count(); @endphp
                         @if($pendingCount > 0)
                             <span class="sidebar-badge">{{ $pendingCount }}</span>
                         @endif
+                    </a>
+                    <a href="{{ route('admin.orders.create') }}" class="sidebar-link {{ request()->routeIs('admin.orders.create') ? 'active' : '' }}" style="padding-left: 20px;">
+                        <span class="icon">💬</span> + WhatsApp / Messenger
                     </a>
                 </div>
                 <div class="sidebar-section">
@@ -200,6 +203,9 @@
                 {{-- ALERTS --}}
                 @if(session('success'))
                     <div class="alert alert-success">✓ {{ session('success') }}</div>
+                @endif
+                @if(session('warning'))
+                    <div class="alert" style="background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.4); color:#fbbf24; padding:12px 16px; border-radius:10px; margin-bottom:16px; font-size:0.9rem;">⚠️ {{ session('warning') }}</div>
                 @endif
                 @if(session('error'))
                     <div class="alert alert-error">✕ {{ session('error') }}</div>

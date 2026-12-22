@@ -1087,6 +1087,9 @@
                                                     <td style="padding:6px 4px; color:var(--text-muted); white-space:nowrap;">{{ $ev['sent_at'] ?? '' }}</td>
                                                     <td style="padding:6px 4px; font-weight:700;">
                                                         {{ $ev['event_name'] ?? '' }}
+                                                        @if(!empty($ev['action_source']))
+                                                            <span style="font-size:0.65rem; font-weight:700; padding:1px 5px; border-radius:4px; margin-left:4px; background:rgba(99,102,241,0.16); color:#c4b5fd; font-family:monospace;">{{ $ev['action_source'] }}</span>
+                                                        @endif
                                                         @if(!empty($ev['event_id']))
                                                             <div style="font-size:0.68rem; color:var(--text-muted); font-family:monospace;">{{ Str::limit($ev['event_id'], 22) }}</div>
                                                         @endif

@@ -63,6 +63,78 @@ class SpeedSeoAndMetaEmqTest extends TestCase
         $res->assertDontSee('hidden-inactive-perfume', false);
     }
 
+    public function test_google_merchant_feed_xml_outputs_valid_gmc_attributes_and_shipping(): void
+    {
+        $this->configureMeta();
+        Setting::updateOrCreate(['key' => 'global_delivery_charge'], ['value' => '70']);
+        Cache::forget('site_settings');
+
+        $cat = Category::create(['name' => '15ml', 'slug' => '15ml-gmc', 'is_active' => true]);
+        $active = Product::create([
+            'category_id' => $cat->id,
+            'name' => 'Nawarika Azure Woods & Citrus 15ml',
+            'perfume_name' => 'Azure Woods',
+            'gender' => 'male',
+            'bottle_size' => '15ml',
+            'slug' => 'nawarika-azure-woods-15ml-gmc',
+            'description' => "Long lasting fresh & woody perfume.\nCash on Delivery across Bangladesh.",
+            'price' => 450,
+            'sale_price' => 349,
+            'delivery_charge' => 70,
+            'stock' => 12,
+            'image' => 'products/azure-main.jpg',
+            'gallery' => ['products/azure-extra.jpg'],
+            'is_active' => true,
+        ]);
+        Product::create([
+            'category_id' => $cat->id,
+            'name' => 'Inactive Hidden GMC Item',
+            'slug' => 'inactive-hidden-gmc-item',
+            'price' => 299,
+            'stock' => 5,
+            'is_active' => false,
+        ]);
+
+        $res = $this->get('/google-merchant-feed.xml');
+        $res->assertOk();
+        $this->assertStringContainsString('application/xml', (string) $res->headers->get('Content-Type'));
+
+        $xml = @simplexml_load_string($res->getContent());
+        $this->assertNotFalse($xml, 'Google Merchant feed must be well-formed UTF-8 XML');
+
+        $gNs = 'http://base.google.com/ns/1.0';
+        $found = null;
+        foreach ($xml->channel->item as $item) {
+            $g = $item->children($gNs);
+            $this->assertNotSame('Inactive Hidden GMC Item', (string) $g->title);
+            if ((string) $g->id === (string) $active->id) {
+                $found = $g;
+            }
+        }
+
+        $this->assertNotNull($found, 'Active product must appear in Google Merchant feed');
+        $this->assertSame('Nawarika Azure Woods & Citrus 15ml', (string) $found->title);
+        $this->assertSame(route('product.show', $active->slug), (string) $found->link);
+        $this->assertSame(asset('uploads/products/azure-main.jpg'), (string) $found->image_link);
+        $this->assertSame(asset('uploads/products/azure-extra.jpg'), (string) $found->additional_image_link);
+        $this->assertSame('in_stock', (string) $found->availability);
+        $this->assertSame('450.00 BDT', (string) $found->price);
+        $this->assertSame('349.00 BDT', (string) $found->sale_price);
+        $this->assertNotEmpty((string) $found->sale_price_effective_date);
+        $this->assertSame('Nawarika', (string) $found->brand);
+        $this->assertSame('new', (string) $found->condition);
+        $this->assertSame('no', (string) $found->identifier_exists);
+        $this->assertSame('479', (string) $found->google_product_category);
+        $this->assertSame('male', (string) $found->gender);
+        $this->assertSame('adult', (string) $found->age_group);
+        $this->assertSame('15ml', (string) $found->size);
+        $this->assertSame('azure-woods-male', (string) $found->item_group_id);
+
+        $shipG = $found->shipping->children($gNs);
+        $this->assertSame('BD', (string) $shipG->country);
+        $this->assertSame('70.00 BDT', (string) $shipG->price);
+    }
+
     public function test_robots_txt_blocks_private_paths_and_declares_sitemap(): void
     {
         $content = file_get_contents(public_path('robots.txt'));

@@ -371,4 +371,161 @@ class ShopController extends Controller
             'Content-Type' => 'application/xml; charset=utf-8'
         ]);
     }
+
+    /**
+     * Google Merchant Center RSS 2.0 XML Product Feed (/google-merchant-feed.xml).
+     * Ready for Google Merchant Center Next -> Add product source -> Enter a link to your file.
+     */
+    public function googleMerchantFeed()
+    {
+        $products = Product::active()
+            ->with(['category', 'comboItems'])
+            ->orderBy('sort_order', 'asc')
+            ->orderBy('id', 'asc')
+            ->get();
+
+        $settings = \Illuminate\Support\Facades\Cache::remember('site_settings', 60 * 24, function () {
+            return \App\Models\Setting::pluck('value', 'key')->toArray();
+        });
+
+        $siteName = !empty($settings['site_name']) ? trim((string) $settings['site_name']) : 'Nawarika';
+        $siteUrl = rtrim((string) config('app.url'), '/');
+        $globalDelivery = (float) ($settings['global_delivery_charge'] ?? 70);
+        $skuPrefix = !empty($settings['product_id_prefix']) ? trim((string) $settings['product_id_prefix']) : 'NAWARIKA';
+
+        $gNs = 'http://base.google.com/ns/1.0';
+        $dom = new \DOMDocument('1.0', 'UTF-8');
+        $dom->formatOutput = true;
+
+        $rss = $dom->createElement('rss');
+        $rss->setAttribute('version', '2.0');
+        $rss->setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:g', $gNs);
+        $dom->appendChild($rss);
+
+        $channel = $dom->createElement('channel');
+        $rss->appendChild($channel);
+
+        $cleanXmlText = static function (?string $text): string {
+            $cleaned = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', (string) $text);
+            return trim((string) $cleaned);
+        };
+
+        $addChildText = static function (\DOMElement $parent, string $name, string $value) use ($dom, $cleanXmlText): \DOMElement {
+            $el = $dom->createElement($name);
+            $el->appendChild($dom->createTextNode($cleanXmlText($value)));
+            $parent->appendChild($el);
+            return $el;
+        };
+
+        $addG = static function (\DOMElement $parent, string $name, string $value) use ($dom, $gNs, $cleanXmlText): \DOMElement {
+            $el = $dom->createElementNS($gNs, 'g:' . $name);
+            $el->appendChild($dom->createTextNode($cleanXmlText($value)));
+            $parent->appendChild($el);
+            return $el;
+        };
+
+        $addChildText($channel, 'title', $siteName . ' Product Feed');
+        $addChildText($channel, 'link', $siteUrl);
+        $addChildText($channel, 'description', $siteName . ' Google Merchant Center Product Catalog Feed');
+
+        $saleValidUntil = now()->addYear()->endOfDay()->toIso8601String();
+
+        foreach ($products as $product) {
+            $item = $dom->createElement('item');
+            $channel->appendChild($item);
+
+            $title = mb_substr(preg_replace('/\s+/u', ' ', trim((string) $product->name)), 0, 150, 'UTF-8');
+            $rawDesc = strip_tags((string) ($product->description ?: $product->name));
+            $desc = mb_substr(trim((string) preg_replace("/\r\n|\r/", "\n", $rawDesc)), 0, 5000, 'UTF-8');
+            $productUrl = route('product.show', $product->slug);
+
+            $mainImageUrl = $product->image ? asset('uploads/' . $product->image) : asset('images/placeholder.jpg');
+            $seenImages = [$mainImageUrl => true];
+            $additionalImages = [];
+
+            if (is_array($product->gallery)) {
+                foreach ($product->gallery as $gImg) {
+                    if (empty($gImg)) {
+                        continue;
+                    }
+                    $url = asset('uploads/' . $gImg);
+                    if (!isset($seenImages[$url])) {
+                        $seenImages[$url] = true;
+                        $additionalImages[] = $url;
+                    }
+                }
+            }
+            if ($product->relationLoaded('comboItems')) {
+                foreach ($product->comboItems as $cItem) {
+                    if (empty($cItem->image)) {
+                        continue;
+                    }
+                    $url = asset('uploads/' . $cItem->image);
+                    if (!isset($seenImages[$url])) {
+                        $seenImages[$url] = true;
+                        $additionalImages[] = $url;
+                    }
+                }
+            }
+
+            $addG($item, 'id', (string) $product->id);
+            $addG($item, 'title', $title);
+            $addG($item, 'description', $desc !== '' ? $desc : $title);
+            $addG($item, 'link', $productUrl);
+            $addG($item, 'image_link', $mainImageUrl);
+
+            foreach (array_slice($additionalImages, 0, 10) as $extraImg) {
+                $addG($item, 'additional_image_link', $extraImg);
+            }
+
+            $addG($item, 'availability', $product->isInStock() ? 'in_stock' : 'out_of_stock');
+            $addG($item, 'price', number_format((float) $product->price, 2, '.', '') . ' BDT');
+
+            if ($product->isOnSale()) {
+                $addG($item, 'sale_price', number_format((float) $product->sale_price, 2, '.', '') . ' BDT');
+                $saleValidFrom = ($product->updated_at && $product->updated_at->lte(now()))
+                    ? $product->updated_at->copy()->startOfDay()->toIso8601String()
+                    : now()->startOfDay()->toIso8601String();
+                $addG($item, 'sale_price_effective_date', $saleValidFrom . '/' . $saleValidUntil);
+            }
+
+            $addG($item, 'brand', $siteName);
+            $addG($item, 'condition', 'new');
+            $addG($item, 'identifier_exists', 'no');
+            $addG($item, 'mpn', $skuPrefix . '-' . str_pad((string) $product->id, 5, '0', STR_PAD_LEFT));
+            // Google Product Taxonomy ID 479: Health & Beauty > Personal Care > Cosmetics > Perfume & Cologne
+            $addG($item, 'google_product_category', '479');
+
+            $productType = $product->category ? ('Perfumes > ' . $product->category->name) : 'Perfumes';
+            $addG($item, 'product_type', $productType);
+
+            $gender = strtolower(trim((string) ($product->gender ?? '')));
+            $addG($item, 'gender', in_array($gender, ['male', 'female', 'unisex'], true) ? $gender : 'unisex');
+            $addG($item, 'age_group', 'adult');
+
+            $mlLabel = $product->ml_label;
+            if (!empty($mlLabel) && strtolower($mlLabel) !== 'combo') {
+                $addG($item, 'size', $mlLabel);
+            }
+
+            if (!empty($product->perfume_name)) {
+                $groupKey = \Illuminate\Support\Str::slug($product->perfume_name . '-' . ($gender ?: 'unisex'));
+                if ($groupKey !== '') {
+                    $addG($item, 'item_group_id', mb_substr($groupKey, 0, 50, 'UTF-8'));
+                }
+            }
+
+            $deliveryFee = $product->delivery_charge !== null ? (float) $product->delivery_charge : $globalDelivery;
+            $shippingEl = $dom->createElementNS($gNs, 'g:shipping');
+            $item->appendChild($shippingEl);
+            $addG($shippingEl, 'country', 'BD');
+            $addG($shippingEl, 'service', $deliveryFee <= 0 ? 'Free Home Delivery' : 'Standard Home Delivery');
+            $addG($shippingEl, 'price', number_format(max(0, $deliveryFee), 2, '.', '') . ' BDT');
+        }
+
+        return response($dom->saveXML(), 200, [
+            'Content-Type' => 'application/xml; charset=utf-8',
+            'Cache-Control' => 'public, max-age=900',
+        ]);
+    }
 }

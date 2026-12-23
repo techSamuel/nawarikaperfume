@@ -1166,6 +1166,24 @@
                             </div>
                         </div>
                     </div>
+
+                    {{-- GOOGLE MERCHANT CENTER PRODUCT FEED BOX --}}
+                    <div style="grid-column: span 2; padding: 16px; background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.28); border-radius: 10px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+                            <div>
+                                <strong style="color: #93c5fd; font-size: 0.95rem;">🛍️ Live Google Merchant Center Product Feed (XML)</strong>
+                                <p style="margin: 4px 0 0; color: var(--text-muted); font-size: 0.82rem;">
+                                    Paste this link into Google Merchant Center &rarr; Add product source &rarr; Add products from a file &rarr; Enter a link to your file. Includes BD shipping, sale price dates, gender, size, variant groups, and <code>identifier_exists=no</code>.
+                                </p>
+                            </div>
+                            <button type="button" onclick="navigator.clipboard.writeText('{{ url('/google-merchant-feed.xml') }}'); this.innerText='Copied!'; setTimeout(()=>this.innerText='Copy GMC Feed URL', 2000)" class="btn btn-outline" style="background: rgba(59, 130, 246, 0.16); border-color: rgba(59, 130, 246, 0.42); color: #93c5fd; font-weight: 600; padding: 8px 18px; border-radius: 6px; cursor: pointer;">
+                                Copy GMC Feed URL
+                            </button>
+                        </div>
+                        <div style="margin-top: 10px; background: rgba(0,0,0,0.3); padding: 8px 12px; border-radius: 6px; font-family: monospace; font-size: 0.85rem; color: #bfdbfe; word-break: break-all;">
+                            {{ url('/google-merchant-feed.xml') }}
+                        </div>
+                    </div>
                 </div>
 
                 <script>

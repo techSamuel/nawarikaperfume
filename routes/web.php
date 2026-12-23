@@ -44,6 +44,7 @@ Route::post('/api/visitor/ping', [ShopController::class, 'pingVisitorLog'])->nam
 Route::post('/api/meta/match', [CheckoutController::class, 'captureMetaMatch'])->name('api.meta.match');
 Route::post('/api/meta/chat-order', [CheckoutController::class, 'trackChatOrder'])->name('api.meta.chat-order');
 Route::get('/facebook-catalog.xml', [ShopController::class, 'facebookCatalogFeed'])->name('facebook.catalog.feed');
+Route::get('/google-merchant-feed.xml', [ShopController::class, 'googleMerchantFeed'])->name('google.merchant.feed');
 Route::get('/sitemap.xml', [\App\Http\Controllers\SeoController::class, 'sitemap'])->name('sitemap');
 
 // Live Courier Webhooks (CSRF-exempt)

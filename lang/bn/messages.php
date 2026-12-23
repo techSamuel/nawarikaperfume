@@ -140,6 +140,11 @@ return [
     'no_products_found' => 'কোনো প্রোডাক্ট পাওয়া যায়নি',
     'adjust_filters_hint' => 'জেন্ডার, পারফিউম নোট, সাইজ বা মূল্য ফিল্টার পরিবর্তন করে চেষ্টা করুন',
     'shop_search_placeholder' => 'পারফিউমের নাম বা নোট লিখুন (যেমন: vanilla, oud)...',
+    'load_more_products' => 'আরও প্রোডাক্ট দেখুন',
+    'loading_more_products' => 'আরও লোড হচ্ছে...',
+    'all_products_loaded' => 'সব প্রোডাক্ট দেখানো হয়েছে',
+    'showing_x_of_y' => ':totalটির মধ্যে :shownটি দেখানো হচ্ছে',
+    'tap_to_retry' => 'লোড হয়নি। আবার চেষ্টা করুন',
 
     // Product Detail Page (Note: product name & description stay untouched)
     'review_singular' => 'রিভিউ',

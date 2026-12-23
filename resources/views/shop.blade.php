@@ -269,6 +269,69 @@
             gap: 16px;
         }
     }
+
+    /* Mobile-only Load More & Auto-Load on Scroll (Desktop keeps classic pagination) */
+    .shop-mobile-load-more {
+        display: none;
+    }
+    @media (max-width: 768px) {
+        .shop-desktop-pagination {
+            display: none !important;
+        }
+        .shop-mobile-load-more {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            margin-top: 22px;
+            padding: 8px 0 16px;
+        }
+        .shop-load-more-status {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+        .shop-load-more-btn {
+            width: 100%;
+            max-width: 320px;
+            min-height: 44px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            border-radius: 12px;
+            font-weight: 700;
+            font-size: 0.88rem;
+        }
+        .shop-load-more-btn:disabled {
+            opacity: 0.75;
+            cursor: wait;
+        }
+        .load-more-spinner {
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba(16, 185, 129, 0.25);
+            border-top-color: var(--accent-primary);
+            border-radius: 50%;
+            animation: shopLoadSpin 0.7s linear infinite;
+            flex-shrink: 0;
+        }
+        .shop-load-more-end {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            padding: 6px 14px;
+            border-radius: 999px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+        }
+        .shop-infinite-sentinel {
+            width: 100%;
+            height: 1px;
+        }
+    }
+    @keyframes shopLoadSpin {
+        to { transform: rotate(360deg); }
+    }
 </style>
 
 <div class="shop-drawer-backdrop" id="shopDrawerBackdrop" onclick="closeShopFilterDrawer()"></div>
@@ -512,7 +575,7 @@
             @endif
 
             @if($products->count() > 0)
-                <div class="product-grid">
+                <div class="product-grid" id="shopProductGrid">
                     @foreach($products as $product)
                         <div class="product-card animate-fade-in-up">
                             <a href="{{ route('product.show', $product->slug) }}" class="product-card-image" onmouseenter="let v=this.querySelector('video'); if(v) v.play()" onmouseleave="let v=this.querySelector('video'); if(v) { v.pause(); v.currentTime = 0; }">
@@ -573,8 +636,26 @@
                     @endforeach
                 </div>
 
-                <div class="pagination-wrapper">
+                <div class="pagination-wrapper shop-desktop-pagination">
                     {{ $products->links() }}
+                </div>
+
+                <div class="shop-mobile-load-more" id="shopMobileLoadMore"
+                     data-next-url="{{ $products->nextPageUrl() ?? '' }}"
+                     data-shown="{{ $products->count() }}"
+                     data-total="{{ $products->total() }}">
+                    <div class="shop-load-more-status" id="shopLoadMoreStatus">
+                        {{ __('messages.showing_x_of_y', ['shown' => $products->count(), 'total' => $products->total()]) }}
+                    </div>
+                    @if($products->hasMorePages())
+                        <button type="button" id="shopLoadMoreBtn" class="btn btn-outline shop-load-more-btn">
+                            <span class="load-more-spinner" style="display:none;" aria-hidden="true"></span>
+                            <span class="load-more-label">{{ __('messages.load_more_products') }}</span>
+                        </button>
+                        <div id="shopInfiniteSentinel" class="shop-infinite-sentinel" aria-hidden="true"></div>
+                    @elseif($products->total() > 0)
+                        <div class="shop-load-more-end">{{ __('messages.all_products_loaded') }}</div>
+                    @endif
                 </div>
             @else
                 <div class="empty-state">
@@ -668,6 +749,37 @@
 
         let debounceTimer = null;
         let activeController = null;
+        let loadMoreController = null;
+        let isLoadingMore = false;
+        let infiniteObserver = null;
+
+        const mobileMediaQuery = window.matchMedia('(max-width: 768px)');
+        const SHOP_I18N = {
+            loadMore: @json(__('messages.load_more_products')),
+            loadingMore: @json(__('messages.loading_more_products')),
+            allLoaded: @json(__('messages.all_products_loaded')),
+            showingTpl: @json(__('messages.showing_x_of_y', ['shown' => '__SHOWN__', 'total' => '__TOTAL__'])),
+            tapRetry: @json(__('messages.tap_to_retry'))
+        };
+
+        function isMobileViewport() {
+            return mobileMediaQuery.matches;
+        }
+
+        function disconnectInfiniteObserver() {
+            if (infiniteObserver) {
+                try { infiniteObserver.disconnect(); } catch (e) {}
+                infiniteObserver = null;
+            }
+        }
+
+        function abortLoadMore() {
+            if (loadMoreController) {
+                try { loadMoreController.abort(); } catch (e) {}
+                loadMoreController = null;
+            }
+            isLoadingMore = false;
+        }
 
         function syncChipClasses() {
             form.querySelectorAll('.shop-chip-label').forEach(lbl => {
@@ -753,6 +865,8 @@
             const url = buildQueryUrl(customUrl);
             const fetchUrl = url + (url.includes('?') ? '&live=1' : '?live=1');
 
+            abortLoadMore();
+            disconnectInfiniteObserver();
             if (activeController) {
                 try { activeController.abort(); } catch (e) {}
             }
@@ -783,6 +897,121 @@
             });
         }
 
+        function loadMoreMobileProducts() {
+            if (!isMobileViewport() || isLoadingMore) return;
+            const wrap = document.getElementById('shopMobileLoadMore');
+            const grid = document.getElementById('shopProductGrid');
+            if (!wrap || !grid) return;
+
+            const nextUrl = (wrap.dataset.nextUrl || '').trim();
+            if (!nextUrl) {
+                disconnectInfiniteObserver();
+                return;
+            }
+
+            isLoadingMore = true;
+            loadMoreController = new AbortController();
+
+            const btn = document.getElementById('shopLoadMoreBtn');
+            const spinner = btn ? btn.querySelector('.load-more-spinner') : null;
+            const label = btn ? btn.querySelector('.load-more-label') : null;
+            if (btn) btn.disabled = true;
+            if (spinner) spinner.style.display = 'inline-block';
+            if (label) label.textContent = SHOP_I18N.loadingMore;
+
+            const fetchUrl = nextUrl + (nextUrl.includes('?') ? '&live=1' : '?live=1');
+
+            fetch(fetchUrl, {
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html' },
+                signal: loadMoreController.signal
+            })
+            .then(r => {
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.text();
+            })
+            .then(html => {
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                const nextGrid = doc.getElementById('shopProductGrid');
+                const nextWrap = doc.getElementById('shopMobileLoadMore');
+
+                if (nextGrid) {
+                    const newCards = Array.from(nextGrid.children);
+                    newCards.forEach(card => grid.appendChild(card));
+                }
+
+                const total = parseInt((nextWrap && nextWrap.dataset.total) || wrap.dataset.total || String(grid.children.length), 10);
+                const shown = grid.querySelectorAll('.product-card').length;
+                const upcomingUrl = nextWrap ? (nextWrap.dataset.nextUrl || '').trim() : '';
+
+                wrap.dataset.shown = String(shown);
+                wrap.dataset.total = String(total);
+                wrap.dataset.nextUrl = upcomingUrl;
+
+                const statusEl = document.getElementById('shopLoadMoreStatus');
+                if (statusEl) {
+                    statusEl.textContent = SHOP_I18N.showingTpl
+                        .replace('__SHOWN__', String(shown))
+                        .replace('__TOTAL__', String(total));
+                }
+
+                if (!upcomingUrl) {
+                    disconnectInfiniteObserver();
+                    if (btn) btn.remove();
+                    const sentinel = document.getElementById('shopInfiniteSentinel');
+                    if (sentinel) sentinel.remove();
+                    if (!wrap.querySelector('.shop-load-more-end')) {
+                        const endEl = document.createElement('div');
+                        endEl.className = 'shop-load-more-end';
+                        endEl.textContent = SHOP_I18N.allLoaded;
+                        wrap.appendChild(endEl);
+                    }
+                } else {
+                    if (btn) btn.disabled = false;
+                    if (spinner) spinner.style.display = 'none';
+                    if (label) label.textContent = SHOP_I18N.loadMore;
+                }
+            })
+            .catch(err => {
+                if (err.name === 'AbortError') return;
+                console.error('Mobile Load More failed:', err);
+                if (btn) btn.disabled = false;
+                if (spinner) spinner.style.display = 'none';
+                if (label) label.textContent = SHOP_I18N.tapRetry;
+            })
+            .finally(() => {
+                isLoadingMore = false;
+                loadMoreController = null;
+            });
+        }
+
+        function bindMobileInfiniteScroll() {
+            disconnectInfiniteObserver();
+            const wrap = document.getElementById('shopMobileLoadMore');
+            const btn = document.getElementById('shopLoadMoreBtn');
+            const sentinel = document.getElementById('shopInfiniteSentinel');
+
+            if (btn) {
+                btn.onclick = function () {
+                    loadMoreMobileProducts();
+                };
+            }
+
+            if (!isMobileViewport() || !wrap || !sentinel || !wrap.dataset.nextUrl) {
+                return;
+            }
+
+            if ('IntersectionObserver' in window) {
+                infiniteObserver = new IntersectionObserver(entries => {
+                    entries.forEach(entry => {
+                        if (entry.isIntersecting && isMobileViewport() && !isLoadingMore) {
+                            loadMoreMobileProducts();
+                        }
+                    });
+                }, { rootMargin: '0px 0px 260px 0px', threshold: 0.01 });
+                infiniteObserver.observe(sentinel);
+            }
+        }
+
         function scheduleFetch(delayMs) {
             clearTimeout(debounceTimer);
             debounceTimer = setTimeout(() => fetchShopResults(), delayMs);
@@ -803,6 +1032,22 @@
                     resultsRoot.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 });
             });
+            bindMobileInfiniteScroll();
+        }
+
+        // Scroll fallback for older mobile browsers without IntersectionObserver or rapid bottom flings
+        window.addEventListener('scroll', function () {
+            if (!isMobileViewport() || isLoadingMore) return;
+            const wrap = document.getElementById('shopMobileLoadMore');
+            if (!wrap || !wrap.dataset.nextUrl) return;
+            const rect = wrap.getBoundingClientRect();
+            if (rect.top <= window.innerHeight + 240) {
+                loadMoreMobileProducts();
+            }
+        }, { passive: true });
+
+        if (typeof mobileMediaQuery.addEventListener === 'function') {
+            mobileMediaQuery.addEventListener('change', bindMobileInfiniteScroll);
         }
 
         // Instant type-and-search (sync desktop + mobile search inputs, no Enter needed)

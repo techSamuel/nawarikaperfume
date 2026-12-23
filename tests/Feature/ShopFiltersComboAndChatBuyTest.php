@@ -330,4 +330,41 @@ class ShopFiltersComboAndChatBuyTest extends TestCase
             ->assertDontSee('btnBuyViaWhatsapp')
             ->assertDontSee('btnBuyViaMessenger');
     }
+
+    public function test_shop_page_renders_mobile_load_more_and_preserves_desktop_pagination(): void
+    {
+        $cat = Category::firstOrCreate(['slug' => 'mobile-load-more-cat'], ['name' => 'Mobile Test Cat', 'is_active' => true]);
+        for ($i = 1; $i <= 15; $i++) {
+            Product::create([
+                'category_id' => $cat->id,
+                'name' => "Scroll Scent #{$i}",
+                'slug' => "scroll-scent-{$i}",
+                'price' => 299,
+                'stock' => 10,
+                'is_active' => true,
+            ]);
+        }
+
+        $page1 = $this->get(route('shop', ['category' => 'mobile-load-more-cat']));
+        $page1->assertOk();
+        $page1->assertSee('shop-desktop-pagination', false);
+        $page1->assertSee('id="shopMobileLoadMore"', false);
+        $page1->assertSee('id="shopLoadMoreBtn"', false);
+        $page1->assertSee('id="shopInfiniteSentinel"', false);
+        $page1->assertSee('Load More Products');
+        $page1->assertSee('Showing 12 of 15');
+        $page1->assertSee('page=2', false);
+
+        // Page 2 live load-more request returns remaining 3 items with empty next-url and end state
+        $page2 = $this->get(route('shop', ['category' => 'mobile-load-more-cat', 'page' => 2, 'live' => 1]));
+        $page2->assertOk();
+        $page2->assertSee('data-next-url=""', false);
+        $page2->assertSee('All products loaded');
+
+        // Bangla locale renders localized mobile Load More label
+        $page1Bn = $this->withSession(['app_locale' => 'bn'])
+            ->get(route('shop', ['category' => 'mobile-load-more-cat']));
+        $page1Bn->assertOk();
+        $page1Bn->assertSee('আরও প্রোডাক্ট দেখুন');
+    }
 }

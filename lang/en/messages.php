@@ -140,6 +140,11 @@ return [
     'no_products_found' => 'No products found',
     'adjust_filters_hint' => 'Try adjusting your gender, perfume note, size, or price filters',
     'shop_search_placeholder' => 'Type perfume, note (e.g. vanilla, rose)...',
+    'load_more_products' => 'Load More Products',
+    'loading_more_products' => 'Loading more...',
+    'all_products_loaded' => 'All products loaded',
+    'showing_x_of_y' => 'Showing :shown of :total',
+    'tap_to_retry' => 'Failed to load. Tap to retry',
 
     // Product Detail Page (Note: product name & description stay untouched)
     'review_singular' => 'review',

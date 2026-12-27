@@ -196,5 +196,45 @@
             }
         })();
     }
+
+    if (typeof gtag === 'function') {
+        (function() {
+            const gaKey = 'ga_order_tracked_{{ $order->order_number }}';
+            let gaAlready = false;
+            try {
+                gaAlready = sessionStorage.getItem(gaKey) === '1';
+                sessionStorage.setItem(gaKey, '1');
+            } catch (e) {}
+            if (gaAlready) return;
+
+            const gaItems = {!! json_encode($order->items->map(fn($item) => [
+                'item_id' => $item->product_id ? (string) $item->product_id : ('custom_combo_' . $item->id),
+                'item_name' => $item->product_name,
+                'price' => (float) $item->price,
+                'quantity' => (int) $item->quantity,
+            ])->values()->all()) !!};
+
+            gtag('event', 'purchase', {
+                transaction_id: '{{ $order->order_number }}',
+                value: {{ (float) $order->total }},
+                shipping: {{ (float) $order->shipping }},
+                currency: 'BDT',
+                items: gaItems
+            });
+
+            @php
+                $gAdsId = trim((string) ($settings['google_ads_id'] ?? ''));
+                $gAdsLabel = trim((string) ($settings['google_ads_purchase_label'] ?? ''));
+            @endphp
+            @if($gAdsId !== '' && $gAdsLabel !== '')
+            gtag('event', 'conversion', {
+                send_to: '{{ e($gAdsId) }}/{{ e($gAdsLabel) }}',
+                value: {{ (float) $order->total }},
+                currency: 'BDT',
+                transaction_id: '{{ $order->order_number }}'
+            });
+            @endif
+        })();
+    }
 </script>
 @endpush

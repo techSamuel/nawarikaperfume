@@ -149,6 +149,13 @@
             num_items: {{ (int) collect($cartItems ?? [])->sum('quantity') }}
         }, { eventID: '{{ $eventId }}' });
     }
+    if (typeof gtag === 'function') {
+        gtag('event', 'begin_checkout', {
+            currency: 'BDT',
+            value: {{ (float) $total }},
+            items: {!! json_encode(array_map(fn($c) => ['item_id' => $c['id'], 'price' => $c['item_price'], 'quantity' => $c['quantity']], $checkoutContents)) !!}
+        });
+    }
     document.addEventListener('DOMContentLoaded', function () {
         const checkoutForm = document.querySelector('.checkout-page form[action*="/checkout"]');
         if (!checkoutForm) return;

@@ -30,6 +30,12 @@ class ProductReviewController extends Controller
         return back()->with('success', 'Review added successfully.');
     }
 
+    public function toggleApproval(ProductReview $review)
+    {
+        $review->update(['is_approved' => !$review->is_approved]);
+        return back()->with('success', $review->is_approved ? 'Review approved and published.' : 'Review hidden (pending approval).');
+    }
+
     public function destroy(ProductReview $review)
     {
         $review->delete();

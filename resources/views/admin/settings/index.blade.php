@@ -973,6 +973,23 @@
                         <input type="text" name="gtm_id" id="gtm_id" class="form-control" value="{{ $settings['gtm_id'] ?? '' }}" placeholder="e.g., GTM-XXXXXXX" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
                     </div>
 
+                    <div class="form-group">
+                        <label for="ga4_measurement_id" style="display:block; margin-bottom: 8px;">Google Analytics 4 (GA4) Measurement ID</label>
+                        <input type="text" name="ga4_measurement_id" id="ga4_measurement_id" class="form-control" value="{{ $settings['ga4_measurement_id'] ?? '' }}" placeholder="e.g., G-XXXXXXXXXX" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                        <small style="color: var(--text-muted); display:block; margin-top: 4px;">Auto-tracks <code>view_item</code>, <code>add_to_cart</code>, <code>begin_checkout</code>, and <code>purchase</code> (BDT).</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="google_ads_id" style="display:block; margin-bottom: 8px;">Google Ads Conversion ID (Optional)</label>
+                        <input type="text" name="google_ads_id" id="google_ads_id" class="form-control" value="{{ $settings['google_ads_id'] ?? '' }}" placeholder="e.g., AW-123456789" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                    </div>
+
+                    <div class="form-group" style="grid-column: span 2;">
+                        <label for="google_ads_purchase_label" style="display:block; margin-bottom: 8px;">Google Ads Purchase Conversion Label (Optional)</label>
+                        <input type="text" name="google_ads_purchase_label" id="google_ads_purchase_label" class="form-control" value="{{ $settings['google_ads_purchase_label'] ?? '' }}" placeholder="e.g., AbC-DEfGhIjkLmNoPQ" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                        <small style="color: var(--text-muted); display:block; margin-top: 4px;">Used with Google Ads Conversion ID to send deduplicated Purchase conversion value &amp; transaction ID on Order Confirmation.</small>
+                    </div>
+
                     <div class="form-group" style="grid-column: span 2;">
                         <label for="capi_token" style="display:block; margin-bottom: 8px;">Facebook Conversions API (CAPI) Token</label>
                         <input type="text" name="capi_token" id="capi_token" class="form-control" value="{{ $settings['capi_token'] ?? '' }}" placeholder="Long CAPI Token string..." style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
@@ -1182,6 +1199,24 @@
                         </div>
                         <div style="margin-top: 10px; background: rgba(0,0,0,0.3); padding: 8px 12px; border-radius: 6px; font-family: monospace; font-size: 0.85rem; color: #bfdbfe; word-break: break-all;">
                             {{ url('/google-merchant-feed.xml') }}
+                        </div>
+                    </div>
+
+                    {{-- GOOGLE PRODUCT REVIEWS XML FEED BOX --}}
+                    <div style="grid-column: span 2; padding: 16px; background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.28); border-radius: 10px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+                            <div>
+                                <strong style="color: #fcd34d; font-size: 0.95rem;">⭐ Live Google Product Reviews Feed (XML v2.3)</strong>
+                                <p style="margin: 4px 0 0; color: var(--text-muted); font-size: 0.82rem;">
+                                    Exports all approved genuine customer reviews for Google Merchant Center Product Ratings (matched by SKU &amp; MPN to your GMC feed). Customers can submit reviews directly on every product page for your approval.
+                                </p>
+                            </div>
+                            <button type="button" onclick="navigator.clipboard.writeText('{{ url('/google-product-reviews.xml') }}'); this.innerText='Copied!'; setTimeout(()=>this.innerText='Copy Reviews Feed URL', 2000)" class="btn btn-outline" style="background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.42); color: #fcd34d; font-weight: 600; padding: 8px 18px; border-radius: 6px; cursor: pointer;">
+                                Copy Reviews Feed URL
+                            </button>
+                        </div>
+                        <div style="margin-top: 10px; background: rgba(0,0,0,0.3); padding: 8px 12px; border-radius: 6px; font-family: monospace; font-size: 0.85rem; color: #fde68a; word-break: break-all;">
+                            {{ url('/google-product-reviews.xml') }}
                         </div>
                     </div>
                 </div>

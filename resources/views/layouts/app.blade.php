@@ -306,6 +306,27 @@
         [data-theme="light"] .logo-light { display: inline-block !important; }
     </style>
 
+    @php
+        $ga4Id = trim((string) ($settings['ga4_measurement_id'] ?? ''));
+        $gAdsId = trim((string) ($settings['google_ads_id'] ?? ''));
+        $primaryGtagId = $ga4Id !== '' ? $ga4Id : $gAdsId;
+    @endphp
+    @if($primaryGtagId !== '')
+    <!-- Google tag (GA4 / Google Ads) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id={{ urlencode($primaryGtagId) }}"></script>
+    <script>
+        window.dataLayer = window.dataLayer || [];
+        function gtag(){dataLayer.push(arguments);}
+        gtag('js', new Date());
+        @if($ga4Id !== '')
+        gtag('config', '{{ e($ga4Id) }}');
+        @endif
+        @if($gAdsId !== '')
+        gtag('config', '{{ e($gAdsId) }}');
+        @endif
+    </script>
+    @endif
+
     @if(isset($settings['gtm_id']) && $settings['gtm_id'])
     <!-- Google Tag Manager -->
     <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
@@ -906,6 +927,20 @@
                                 currency: 'BDT'
                             }, eventOptions);
                         }
+                        if (typeof gtag === 'function' && data.product) {
+                            const qty = Number(data.product.quantity || 1);
+                            const unitPrice = Number(data.product.price || 0);
+                            gtag('event', 'add_to_cart', {
+                                currency: 'BDT',
+                                value: Number(data.product.total || (unitPrice * qty)),
+                                items: [{
+                                    item_id: String(data.product.id),
+                                    item_name: data.product.name,
+                                    price: unitPrice,
+                                    quantity: qty
+                                }]
+                            });
+                        }
                         openCheckoutSidebar();
                     } else {
                         alert(data.message || 'Error adding to cart');
@@ -1077,20 +1112,37 @@
 
                 initSidebarInputs(sidebarContainer);
 
-                // Meta Pixel InitiateCheckout with identical deduplication eventID from CAPI
+                // Meta Pixel InitiateCheckout & GA4 begin_checkout
                 const meta = document.getElementById('sidebar-capi-meta');
-                if (meta && meta.dataset.eventId && typeof fbq === 'function') {
-                    try {
-                        fbq('track', 'InitiateCheckout', {
-                            value: parseFloat(meta.dataset.total || 0),
-                            currency: 'BDT',
-                            content_ids: JSON.parse(meta.dataset.contentIds || '[]'),
-                            contents: JSON.parse(meta.dataset.contents || '[]'),
-                            content_type: 'product',
-                            num_items: parseInt(meta.dataset.numItems || 0)
-                        }, { eventID: meta.dataset.eventId });
-                    } catch (e) {
-                        console.error('Meta Pixel InitiateCheckout error:', e);
+                if (meta && meta.dataset.eventId) {
+                    const sbTotal = parseFloat(meta.dataset.total || 0);
+                    const sbContents = JSON.parse(meta.dataset.contents || '[]');
+                    if (typeof fbq === 'function') {
+                        try {
+                            fbq('track', 'InitiateCheckout', {
+                                value: sbTotal,
+                                currency: 'BDT',
+                                content_ids: JSON.parse(meta.dataset.contentIds || '[]'),
+                                contents: sbContents,
+                                content_type: 'product',
+                                num_items: parseInt(meta.dataset.numItems || 0)
+                            }, { eventID: meta.dataset.eventId });
+                        } catch (e) {
+                            console.error('Meta Pixel InitiateCheckout error:', e);
+                        }
+                    }
+                    if (typeof gtag === 'function') {
+                        try {
+                            gtag('event', 'begin_checkout', {
+                                currency: 'BDT',
+                                value: sbTotal,
+                                items: sbContents.map(c => ({
+                                    item_id: String(c.id),
+                                    price: Number(c.item_price || 0),
+                                    quantity: Number(c.quantity || 1)
+                                }))
+                            });
+                        } catch (e) {}
                     }
                 }
             })

@@ -22,6 +22,7 @@ Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/shop', [ShopController::class, 'index'])->name('shop');
 Route::get('/custom-combo', [HomeController::class, 'customCombo'])->name('custom-combo.index');
 Route::get('/product/{slug}', [ShopController::class, 'show'])->name('product.show');
+Route::post('/product/{slug}/reviews', [ShopController::class, 'submitReview'])->middleware('throttle:6,1')->name('product.reviews.submit');
 Route::get('/track', [HomeController::class, 'trackPage'])->name('order.track.page');
 Route::get('/track-order', [HomeController::class, 'trackOrder'])->name('order.track');
 Route::get('/language/{locale}', [HomeController::class, 'switchLanguage'])->name('language.switch');
@@ -45,6 +46,7 @@ Route::post('/api/meta/match', [CheckoutController::class, 'captureMetaMatch'])-
 Route::post('/api/meta/chat-order', [CheckoutController::class, 'trackChatOrder'])->name('api.meta.chat-order');
 Route::get('/facebook-catalog.xml', [ShopController::class, 'facebookCatalogFeed'])->name('facebook.catalog.feed');
 Route::get('/google-merchant-feed.xml', [ShopController::class, 'googleMerchantFeed'])->name('google.merchant.feed');
+Route::get('/google-product-reviews.xml', [ShopController::class, 'googleProductReviewsFeed'])->name('google.product.reviews.feed');
 Route::get('/sitemap.xml', [\App\Http\Controllers\SeoController::class, 'sitemap'])->name('sitemap');
 
 // Live Courier Webhooks (CSRF-exempt)
@@ -149,6 +151,7 @@ Route::middleware(['auth', \App\Http\Middleware\AdminMiddleware::class])
         Route::post('/products/{product}/generate-ai-reviews', [ProductReviewController::class, 'generateAiReviews'])->name('products.generate-ai-reviews');
         Route::post('/products/{product}/save-ai-reviews', [ProductReviewController::class, 'saveAiReviews'])->name('products.save-ai-reviews');
         Route::post('/product-reviews', [ProductReviewController::class, 'store'])->name('product-reviews.store');
+        Route::patch('/product-reviews/{review}/toggle', [ProductReviewController::class, 'toggleApproval'])->name('product-reviews.toggle');
         Route::delete('/product-reviews/{review}', [ProductReviewController::class, 'destroy'])->name('product-reviews.destroy');
 
         Route::get('/screenshot-reviews', [ScreenshotReviewController::class, 'index'])->name('screenshot-reviews.index');

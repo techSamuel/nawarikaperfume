@@ -717,12 +717,50 @@
                             @endforeach
                         </div>
                     @else
-                        <div style="padding: 40px 0; text-align: center;">
-                            <div style="font-size: 3rem; margin-bottom: 12px;">⭐</div>
+                        <div style="padding: 28px 0 20px; text-align: center;">
+                            <div style="font-size: 2.5rem; margin-bottom: 10px;">⭐</div>
                             <h3 style="margin-bottom: 6px; font-weight: 700;">{{ __('messages.no_reviews_yet') }}</h3>
                             <p style="color: var(--text-muted);">{{ __('messages.be_first_review') }}</p>
                         </div>
                     @endif
+
+                    {{-- GENUINE CUSTOMER REVIEW SUBMISSION FORM --}}
+                    <div style="margin-top: 28px; padding: 22px; border-radius: 14px; background: var(--bg-secondary); border: 1px solid var(--border-color);">
+                        <h3 style="margin: 0 0 6px; font-size: 1.08rem; font-weight: 700; color: var(--text-primary);">✍️ {{ __('messages.write_a_review') }}</h3>
+                        <p style="margin: 0 0 16px; font-size: 0.82rem; color: var(--text-muted);">{{ __('messages.review_moderation_note') }}</p>
+                        <form action="{{ route('product.reviews.submit', $product->slug) }}" method="POST" style="display: flex; flex-direction: column; gap: 14px;">
+                            @csrf
+                            <div style="display:none;" aria-hidden="true">
+                                <input type="text" name="website" value="" tabindex="-1" autocomplete="off">
+                            </div>
+                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px;">
+                                <div>
+                                    <label for="revCustomerName" style="display:block; font-size:0.82rem; font-weight:600; margin-bottom:6px; color:var(--text-primary);">{{ __('messages.your_name') }} *</label>
+                                    <input type="text" id="revCustomerName" name="customer_name" required minlength="2" maxlength="80" value="{{ old('customer_name', auth()->user()->name ?? '') }}" placeholder="{{ __('messages.review_name_placeholder') }}" class="form-control">
+                                    @error('customer_name') <div class="form-error">{{ $message }}</div> @enderror
+                                </div>
+                                <div>
+                                    <label for="revRating" style="display:block; font-size:0.82rem; font-weight:600; margin-bottom:6px; color:var(--text-primary);">{{ __('messages.your_rating') }} *</label>
+                                    <select id="revRating" name="rating" required class="form-control">
+                                        <option value="5" {{ old('rating', '5') == '5' ? 'selected' : '' }}>★★★★★ (5/5)</option>
+                                        <option value="4" {{ old('rating') == '4' ? 'selected' : '' }}>★★★★☆ (4/5)</option>
+                                        <option value="3" {{ old('rating') == '3' ? 'selected' : '' }}>★★★☆☆ (3/5)</option>
+                                        <option value="2" {{ old('rating') == '2' ? 'selected' : '' }}>★★☆☆☆ (2/5)</option>
+                                        <option value="1" {{ old('rating') == '1' ? 'selected' : '' }}>★☆☆☆☆ (1/5)</option>
+                                    </select>
+                                    @error('rating') <div class="form-error">{{ $message }}</div> @enderror
+                                </div>
+                            </div>
+                            <div>
+                                <label for="revText" style="display:block; font-size:0.82rem; font-weight:600; margin-bottom:6px; color:var(--text-primary);">{{ __('messages.tab_reviews') }} *</label>
+                                <textarea id="revText" name="review_text" rows="3" required minlength="8" maxlength="1000" placeholder="{{ __('messages.review_text_placeholder') }}" class="form-control">{{ old('review_text') }}</textarea>
+                                @error('review_text') <div class="form-error">{{ $message }}</div> @enderror
+                            </div>
+                            <div>
+                                <button type="submit" class="btn btn-primary" style="padding: 10px 22px; font-weight: 700;">{{ __('messages.submit_review') }}</button>
+                            </div>
+                        </form>
+                    </div>
                 </div>
 
                 {{-- TAB 2.5: GLOBAL SCREENSHOT REVIEWS (GRID VIEW) --}}
@@ -1159,18 +1197,34 @@
     </script>
 
     <script>
-        if (typeof fbq === 'function') {
-            const viewOpts = '{{ $eventId ?? '' }}' ? { eventID: '{{ $eventId }}' } : {};
+        (function() {
             const vcPrice = {{ (float) ($product->sale_price ?? $product->price) }};
-            fbq('track', 'ViewContent', {
-                content_name: {{ json_encode($product->name) }},
-                content_category: {{ json_encode($product->category?->name) }},
-                content_ids: ['{{ $product->id }}'],
-                contents: [{ id: '{{ $product->id }}', quantity: 1, item_price: vcPrice }],
-                content_type: 'product',
-                value: vcPrice,
-                currency: 'BDT'
-            }, viewOpts);
-        }
+            if (typeof fbq === 'function') {
+                const viewOpts = '{{ $eventId ?? '' }}' ? { eventID: '{{ $eventId }}' } : {};
+                fbq('track', 'ViewContent', {
+                    content_name: {{ json_encode($product->name) }},
+                    content_category: {{ json_encode($product->category?->name) }},
+                    content_ids: ['{{ $product->id }}'],
+                    contents: [{ id: '{{ $product->id }}', quantity: 1, item_price: vcPrice }],
+                    content_type: 'product',
+                    value: vcPrice,
+                    currency: 'BDT'
+                }, viewOpts);
+            }
+            if (typeof gtag === 'function') {
+                gtag('event', 'view_item', {
+                    currency: 'BDT',
+                    value: vcPrice,
+                    items: [{
+                        item_id: '{{ $product->id }}',
+                        item_name: {{ json_encode($product->name) }},
+                        item_brand: {{ json_encode($settings['site_name'] ?? 'Nawarika') }},
+                        item_category: {{ json_encode($product->category?->name ?? 'Perfume') }},
+                        price: vcPrice,
+                        quantity: 1
+                    }]
+                });
+            }
+        })();
     </script>
 @endpush

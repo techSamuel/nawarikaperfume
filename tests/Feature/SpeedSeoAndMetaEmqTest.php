@@ -76,6 +76,9 @@ class SpeedSeoAndMetaEmqTest extends TestCase
             'perfume_name' => 'Azure Woods',
             'gender' => 'male',
             'bottle_size' => '15ml',
+            'scent_notes' => 'Grapefruit, Lemon, Mint, Cedarwood',
+            'fragrance_family' => 'Fresh Woody',
+            'occasion' => 'Daily & Office',
             'slug' => 'nawarika-azure-woods-15ml-gmc',
             'description' => "Long lasting fresh & woody perfume.\nCash on Delivery across Bangladesh.",
             'price' => 450,
@@ -128,11 +131,107 @@ class SpeedSeoAndMetaEmqTest extends TestCase
         $this->assertSame('male', (string) $found->gender);
         $this->assertSame('adult', (string) $found->age_group);
         $this->assertSame('15ml', (string) $found->size);
+        $this->assertSame('15 ml', (string) $found->unit_pricing_measure);
+        $this->assertSame('100 ml', (string) $found->unit_pricing_base_measure);
         $this->assertSame('azure-woods-male', (string) $found->item_group_id);
+        $this->assertGreaterThanOrEqual(3, count($found->product_highlight));
+        $this->assertGreaterThanOrEqual(2, count($found->product_detail));
 
         $shipG = $found->shipping->children($gNs);
         $this->assertSame('BD', (string) $shipG->country);
         $this->assertSame('70.00 BDT', (string) $shipG->price);
+    }
+
+    public function test_google_product_reviews_feed_customer_review_submission_moderation_and_ga4_gads_tracking(): void
+    {
+        $this->configureMeta();
+        Setting::updateOrCreate(['key' => 'ga4_measurement_id'], ['value' => 'G-NAWARIKA01']);
+        Setting::updateOrCreate(['key' => 'google_ads_id'], ['value' => 'AW-123456789']);
+        Setting::updateOrCreate(['key' => 'google_ads_purchase_label'], ['value' => 'PURCHASE_LBL_01']);
+        Cache::forget('site_settings');
+
+        $cat = Category::create(['name' => '15ml', 'slug' => '15ml-rev', 'is_active' => true]);
+        $product = Product::create([
+            'category_id' => $cat->id,
+            'name' => 'Nawarika Deep Marine 15ml',
+            'slug' => 'nawarika-deep-marine-15ml-rev',
+            'price' => 349,
+            'stock' => 20,
+            'is_active' => true,
+        ]);
+
+        // 1. Honeypot spam submission is ignored
+        $this->post(route('product.reviews.submit', $product->slug), [
+            'customer_name' => 'Spam Bot',
+            'rating' => 5,
+            'review_text' => 'Buy spam links here right now!',
+            'website' => 'https://spam.example',
+        ])->assertRedirect();
+        $this->assertSame(0, ProductReview::where('product_id', $product->id)->count());
+
+        // 2. Genuine customer submits review -> saved as pending (is_approved=false), excluded from feed
+        $this->post(route('product.reviews.submit', $product->slug), [
+            'customer_name' => 'Mahmudul Hasan',
+            'rating' => 5,
+            'review_text' => 'খুব সুন্দর ফ্রেশ ঘ্রাণ, অফিসে সারাদিন থাকে। ডেলিভারিও দ্রুত পেয়েছি।',
+        ])->assertRedirect(route('product.show', $product->slug) . '#tab-reviews');
+
+        $review = ProductReview::where('product_id', $product->id)->firstOrFail();
+        $this->assertFalse((bool) $review->is_approved);
+
+        $beforeApproveXml = $this->get('/google-product-reviews.xml');
+        $beforeApproveXml->assertOk();
+        $beforeApproveXml->assertDontSee('Mahmudul Hasan');
+
+        // 3. Admin approves review -> immediately appears in Google Product Reviews XML v2.3 feed
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)->patch(route('admin.product-reviews.toggle', $review))
+            ->assertRedirect();
+        $this->assertTrue((bool) $review->fresh()->is_approved);
+
+        $afterApproveRes = $this->get('/google-product-reviews.xml');
+        $afterApproveRes->assertOk();
+        $this->assertStringContainsString('application/xml', (string) $afterApproveRes->headers->get('Content-Type'));
+        $xml = @simplexml_load_string($afterApproveRes->getContent());
+        $this->assertNotFalse($xml, 'Google Product Reviews XML v2.3 must be well-formed');
+        $this->assertSame('2.3', (string) $xml->version);
+        $this->assertSame('Nawarika', (string) $xml->publisher->name);
+        $afterApproveRes->assertSee('Mahmudul Hasan');
+        $afterApproveRes->assertSee('<sku>' . $product->id . '</sku>', false);
+        $afterApproveRes->assertSee('overall min="1" max="5">5</overall>', false);
+
+        // 4. GA4 + Google Ads gtag.js loads once, fires view_item on product, and purchase + conversion on confirmation
+        $prodRes = $this->get(route('product.show', $product->slug));
+        $prodRes->assertOk();
+        $this->assertSame(1, substr_count($prodRes->getContent(), 'googletagmanager.com/gtag/js?id=G-NAWARIKA01'));
+        $prodRes->assertSee("gtag('config', 'G-NAWARIKA01')", false);
+        $prodRes->assertSee("gtag('config', 'AW-123456789')", false);
+        $prodRes->assertSee("gtag('event', 'view_item'", false);
+        $prodRes->assertSee('Write a Customer Review');
+
+        $order = Order::create([
+            'order_number' => 'ORD-GA4-999',
+            'name' => 'Mahmudul Hasan',
+            'phone' => '01711223344',
+            'address' => 'Dhanmondi, Dhaka',
+            'city' => 'Dhaka',
+            'subtotal' => 349,
+            'shipping' => 70,
+            'total' => 419,
+            'status' => 'confirm',
+            'payment_method' => 'cod',
+        ]);
+        $order->items()->create([
+            'product_id' => $product->id,
+            'product_name' => $product->name,
+            'price' => 349,
+            'quantity' => 1,
+        ]);
+
+        $confRes = $this->get(route('order.confirmation', $order->order_number));
+        $confRes->assertOk();
+        $confRes->assertSee("gtag('event', 'purchase'", false);
+        $confRes->assertSee("send_to: 'AW-123456789/PURCHASE_LBL_01'", false);
     }
 
     public function test_robots_txt_blocks_private_paths_and_declares_sitemap(): void

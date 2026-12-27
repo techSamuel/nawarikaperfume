@@ -508,8 +508,58 @@ class ShopController extends Controller
             $addG($item, 'age_group', 'adult');
 
             $mlLabel = $product->ml_label;
+            $mlNumber = null;
             if (!empty($mlLabel) && strtolower($mlLabel) !== 'combo') {
                 $addG($item, 'size', $mlLabel);
+                if (preg_match('/^(\d+)\s*ml$/i', trim($mlLabel), $mlMatch)) {
+                    $mlNumber = (int) $mlMatch[1];
+                }
+            } elseif (preg_match('/(\d+)\s*pcs.*?(\d+)\s*ml/i', (string) $product->name, $comboMlMatch)) {
+                $mlNumber = (int) $comboMlMatch[1] * (int) $comboMlMatch[2];
+            }
+
+            if ($mlNumber !== null && $mlNumber > 0) {
+                $addG($item, 'unit_pricing_measure', $mlNumber . ' ml');
+                $addG($item, 'unit_pricing_base_measure', '100 ml');
+            }
+
+            // Product highlights (concise Google Shopping bullet points)
+            $highlights = [];
+            if (!empty($product->scent_notes)) {
+                $highlights[] = mb_substr('Scent Notes: ' . trim((string) $product->scent_notes), 0, 150, 'UTF-8');
+            }
+            if (!empty($product->fragrance_family)) {
+                $highlights[] = mb_substr('Fragrance Family: ' . trim((string) $product->fragrance_family), 0, 150, 'UTF-8');
+            }
+            if ($mlNumber !== null && $mlNumber > 0) {
+                $highlights[] = (!empty($mlLabel) && strtolower($mlLabel) !== 'combo')
+                    ? "Portable {$mlLabel} fine-mist glass spray bottle"
+                    : "Multi-bottle discovery set ({$mlNumber}ml total volume)";
+            }
+            $highlights[] = 'Long-lasting inspired Eau de Parfum crafted for humid weather';
+
+            $deliveryFee = $product->delivery_charge !== null ? (float) $product->delivery_charge : $globalDelivery;
+            $highlights[] = $deliveryFee <= 0
+                ? 'Free Home Delivery across Bangladesh with Cash on Delivery'
+                : 'Fast nationwide home delivery in Bangladesh with Cash on Delivery';
+
+            foreach (array_slice($highlights, 0, 5) as $hl) {
+                $addG($item, 'product_highlight', $hl);
+            }
+
+            // Structured product_detail attributes for Google Shopping query matching
+            $details = array_filter([
+                'Fragrance Family' => !empty($product->fragrance_family) ? trim((string) $product->fragrance_family) : null,
+                'Scent Notes' => !empty($product->scent_notes) ? mb_substr(trim((string) $product->scent_notes), 0, 150, 'UTF-8') : null,
+                'Occasion' => !empty($product->occasion) ? trim((string) $product->occasion) : null,
+                'Bottle Volume' => $mlNumber ? ($mlNumber . ' ml') : null,
+            ]);
+            foreach ($details as $attrName => $attrVal) {
+                $detailEl = $dom->createElementNS($gNs, 'g:product_detail');
+                $item->appendChild($detailEl);
+                $addG($detailEl, 'section_name', 'Fragrance');
+                $addG($detailEl, 'attribute_name', $attrName);
+                $addG($detailEl, 'attribute_value', $attrVal);
             }
 
             if (!empty($product->perfume_name)) {
@@ -519,7 +569,6 @@ class ShopController extends Controller
                 }
             }
 
-            $deliveryFee = $product->delivery_charge !== null ? (float) $product->delivery_charge : $globalDelivery;
             $shippingEl = $dom->createElementNS($gNs, 'g:shipping');
             $item->appendChild($shippingEl);
             $addG($shippingEl, 'country', 'BD');
@@ -531,5 +580,140 @@ class ShopController extends Controller
             'Content-Type' => 'application/xml; charset=utf-8',
             'Cache-Control' => 'public, max-age=900',
         ]);
+    }
+
+    /**
+     * Google Merchant Center Product Reviews XML Feed v2.3 (/google-product-reviews.xml).
+     * Exports only approved, genuine customer reviews linked to active products.
+     */
+    public function googleProductReviewsFeed()
+    {
+        $settings = \Illuminate\Support\Facades\Cache::remember('site_settings', 60 * 24, function () {
+            return \App\Models\Setting::pluck('value', 'key')->toArray();
+        });
+
+        $siteName = !empty($settings['site_name']) ? trim((string) $settings['site_name']) : 'Nawarika';
+        $skuPrefix = !empty($settings['product_id_prefix']) ? trim((string) $settings['product_id_prefix']) : 'NAWARIKA';
+
+        $reviews = \App\Models\ProductReview::query()
+            ->where('is_approved', true)
+            ->whereHas('product', fn($q) => $q->active())
+            ->with('product')
+            ->latest('id')
+            ->take(5000)
+            ->get();
+
+        $dom = new \DOMDocument('1.0', 'UTF-8');
+        $dom->formatOutput = true;
+
+        $feed = $dom->createElement('feed');
+        $feed->setAttribute('xmlns:vc', 'http://www.w3.org/2007/XMLSchema-versioning');
+        $feed->setAttribute('xmlns:xsi', 'http://www.w3.org/2001/XMLSchema-instance');
+        $feed->setAttribute('xsi:noNamespaceSchemaLocation', 'http://www.google.com/shopping/reviews/schema/product/2.3/product_reviews.xsd');
+        $dom->appendChild($feed);
+
+        $clean = static function (?string $text): string {
+            return trim((string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', (string) $text));
+        };
+
+        $addEl = static function (\DOMElement $parent, string $name, ?string $value = null) use ($dom, $clean): \DOMElement {
+            $el = $dom->createElement($name);
+            if ($value !== null) {
+                $el->appendChild($dom->createTextNode($clean($value)));
+            }
+            $parent->appendChild($el);
+            return $el;
+        };
+
+        $addEl($feed, 'version', '2.3');
+        $publisher = $addEl($feed, 'publisher');
+        $addEl($publisher, 'name', $siteName);
+        if (!empty($settings['web_icon'])) {
+            $addEl($publisher, 'favicon', asset('uploads/' . $settings['web_icon']));
+        }
+
+        $reviewsNode = $addEl($feed, 'reviews');
+
+        foreach ($reviews as $review) {
+            $product = $review->product;
+            if (!$product || trim((string) $review->review_text) === '') {
+                continue;
+            }
+
+            $productUrl = route('product.show', $product->slug);
+            $mpn = $skuPrefix . '-' . str_pad((string) $product->id, 5, '0', STR_PAD_LEFT);
+
+            $revNode = $addEl($reviewsNode, 'review');
+            $addEl($revNode, 'review_id', 'rev_' . $review->id);
+
+            $reviewerNode = $addEl($revNode, 'reviewer');
+            $reviewerName = $addEl($reviewerNode, 'name', trim((string) $review->customer_name) ?: 'Verified Customer');
+            $reviewerName->setAttribute('is_anonymous', 'false');
+
+            $addEl($revNode, 'review_timestamp', ($review->created_at ?? now())->toIso8601String());
+            $addEl($revNode, 'content', mb_substr(strip_tags((string) $review->review_text), 0, 4000, 'UTF-8'));
+
+            $reviewUrlEl = $addEl($revNode, 'review_url', $productUrl . '#tab-reviews');
+            $reviewUrlEl->setAttribute('type', 'singleton');
+
+            $ratingsNode = $addEl($revNode, 'ratings');
+            $overall = $addEl($ratingsNode, 'overall', (string) max(1, min(5, (int) $review->rating)));
+            $overall->setAttribute('min', '1');
+            $overall->setAttribute('max', '5');
+
+            $productsNode = $addEl($revNode, 'products');
+            $prodNode = $addEl($productsNode, 'product');
+            $idsNode = $addEl($prodNode, 'product_ids');
+
+            $skusNode = $addEl($idsNode, 'skus');
+            $addEl($skusNode, 'sku', (string) $product->id);
+
+            $mpnsNode = $addEl($idsNode, 'mpns');
+            $addEl($mpnsNode, 'mpn', $mpn);
+
+            $brandsNode = $addEl($idsNode, 'brands');
+            $addEl($brandsNode, 'brand', $siteName);
+
+            $addEl($prodNode, 'product_name', $product->name);
+            $addEl($prodNode, 'product_url', $productUrl);
+
+            $addEl($revNode, 'is_spam', 'false');
+        }
+
+        return response($dom->saveXML(), 200, [
+            'Content-Type' => 'application/xml; charset=utf-8',
+            'Cache-Control' => 'public, max-age=1800',
+        ]);
+    }
+
+    /**
+     * Allow genuine customers to submit a review on a product page (queued for admin approval).
+     */
+    public function submitReview(Request $request, string $slug)
+    {
+        $product = Product::where('slug', $slug)->active()->firstOrFail();
+
+        // Silent honeypot drop for bots
+        if (trim((string) $request->input('website', '')) !== '') {
+            return redirect(route('product.show', $product->slug) . '#tab-reviews')
+                ->with('success', __('messages.review_submitted_pending'));
+        }
+
+        $validated = $request->validate([
+            'customer_name' => 'required|string|min:2|max:80',
+            'rating' => 'required|integer|min:1|max:5',
+            'review_text' => 'required|string|min:8|max:1000',
+        ]);
+
+        \App\Models\ProductReview::create([
+            'product_id' => $product->id,
+            'customer_name' => trim(strip_tags($validated['customer_name'])),
+            'rating' => (int) $validated['rating'],
+            'review_text' => trim(strip_tags($validated['review_text'])),
+            'is_approved' => false,
+        ]);
+
+        return redirect(route('product.show', $product->slug) . '#tab-reviews')
+            ->with('success', __('messages.review_submitted_pending'));
     }
 }

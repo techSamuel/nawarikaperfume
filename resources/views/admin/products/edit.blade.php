@@ -367,6 +367,7 @@
                             <tr style="border-bottom: 1px solid var(--border-color); text-align: left;">
                                 <th style="padding: 12px 8px; color: var(--text-muted); font-size: 0.85rem;">Customer</th>
                                 <th style="padding: 12px 8px; color: var(--text-muted); font-size: 0.85rem;">Rating</th>
+                                <th style="padding: 12px 8px; color: var(--text-muted); font-size: 0.85rem;">Status</th>
                                 <th style="padding: 12px 8px; color: var(--text-muted); font-size: 0.85rem;">Review Text</th>
                                 <th style="padding: 12px 8px; text-align: right; color: var(--text-muted); font-size: 0.85rem;">Action</th>
                             </tr>
@@ -376,10 +377,24 @@
                                 <tr style="border-bottom: 1px solid var(--border-color);" id="review-row-{{ $review->id }}">
                                     <td style="padding: 12px 8px;"><strong>{{ $review->customer_name }}</strong></td>
                                     <td style="padding: 12px 8px; color: #f59e0b; white-space: nowrap;">{{ str_repeat('⭐', $review->rating) }}</td>
+                                    <td style="padding: 12px 8px;">
+                                        @if($review->is_approved)
+                                            <span class="badge badge-success" style="font-size:0.7rem;">Approved</span>
+                                        @else
+                                            <span class="badge badge-warning" style="font-size:0.7rem;">Pending</span>
+                                        @endif
+                                    </td>
                                     <td style="padding: 12px 8px; color: var(--text-secondary); max-width: 340px; font-size: 0.9rem; line-height: 1.5;">
                                         {{ $review->review_text }}
                                     </td>
-                                    <td style="padding: 12px 8px; text-align: right;">
+                                    <td style="padding: 12px 8px; text-align: right; white-space: nowrap;">
+                                        <form action="{{ route('admin.product-reviews.toggle', $review) }}" method="POST" style="display:inline; margin-right: 4px;">
+                                            @csrf @method('PATCH')
+                                            <button type="submit" class="btn btn-outline btn-sm"
+                                                style="color: {{ $review->is_approved ? '#fbbf24' : '#34d399' }}; border-color: {{ $review->is_approved ? 'rgba(245,158,11,0.45)' : 'rgba(16,185,129,0.45)' }}; padding: 4px 8px; font-size: 0.75rem;">
+                                                {{ $review->is_approved ? 'Hide' : 'Approve' }}
+                                            </button>
+                                        </form>
                                         <form action="{{ route('admin.product-reviews.destroy', $review) }}" method="POST"
                                             onsubmit="return confirm('Delete this review?');" style="display:inline;">
                                             @csrf @method('DELETE')

@@ -321,4 +321,53 @@ class VisitorAnalyticsAndConversionTest extends TestCase
         $patchRes->assertRedirect();
         $this->assertSame('contacted', $lead->fresh()->status);
     }
+
+    public function test_visitor_log_accurately_detects_google_ads_tiktok_ads_instagram_ads_shopping_youtube_messenger_and_referrals(): void
+    {
+        $cases = [
+            // [query, referer, user_agent, expected_source, expected_utm_source]
+            ['?gclid=CjwKCAiA_TEST', '', 'Mozilla/5.0 Chrome/120', 'Google Ads', 'google'],
+            ['?gbraid=0AAAAAD_IOS_TEST&utm_campaign=pmax_bd', '', 'Mozilla/5.0 Safari/605', 'Google Ads', 'google'],
+            ['?wbraid=Ck8KCAiA_WBRAID', '', 'Mozilla/5.0 Safari/605', 'Google Ads', 'google'],
+            ['?gad_source=1', '', 'Mozilla/5.0 Chrome/120', 'Google Ads', 'google'],
+            ['?utm_source=google&utm_medium=cpc&utm_campaign=search_brand', '', 'Mozilla/5.0 Chrome/120', 'Google Ads', 'google'],
+            ['?srsltid=AfmBOoq_FREE_LISTING', '', 'Mozilla/5.0 Chrome/120', 'Google Shopping', 'google_shopping'],
+            ['', 'https://www.google.com/', 'Mozilla/5.0 Chrome/120', 'Google', 'google'],
+            ['?ttclid=E.C.P.TIKTOK_AD_123&utm_campaign=tt_perfume', '', 'Mozilla/5.0 Chrome/120', 'TikTok Ads', 'tiktok'],
+            ['', 'https://www.tiktok.com/@nawarika', 'Mozilla/5.0 Chrome/120', 'TikTok', 'tiktok'],
+            ['', '', 'Mozilla/5.0 BytedanceWebview/d8a21c6', 'TikTok', 'tiktok_app'],
+            ['?fbclid=IwAR_IG_AD&utm_source=ig', '', 'Mozilla/5.0 Chrome/120', 'Instagram Ads', 'ig'],
+            ['?fbclid=IwAR_IG_WEBVIEW', '', 'Mozilla/5.0 Instagram 310.0 Android', 'Instagram Ads', 'instagram'],
+            ['', 'https://l.instagram.com/', 'Mozilla/5.0 Chrome/120', 'Instagram', 'instagram'],
+            ['', 'https://youtu.be/abc123', 'Mozilla/5.0 Chrome/120', 'YouTube', 'youtube'],
+            ['?utm_source=youtube&utm_medium=cpc', '', 'Mozilla/5.0 Chrome/120', 'YouTube Ads', 'youtube'],
+            ['', 'https://l.messenger.com/', 'Mozilla/5.0 Chrome/120', 'Messenger', 'messenger'],
+            ['?msclkid=BING_CLICK_77', '', 'Mozilla/5.0 Edge/120', 'Bing Ads', 'bing'],
+            ['?utm_source=newsletter&utm_medium=email', '', 'Mozilla/5.0 Chrome/120', 'Email', 'newsletter'],
+            ['', 'https://www.prothomalo.com/lifestyle', 'Mozilla/5.0 Chrome/120', 'Referral', 'prothomalo.com'],
+        ];
+
+        foreach ($cases as $idx => [$query, $referer, $ua, $expectedSource, $expectedUtmSource]) {
+            $this->flushSession();
+            Cache::flush();
+            $this->withHeaders([
+                'User-Agent' => $ua,
+                'Referer' => $referer,
+            ])->get('/shop' . $query)->assertOk();
+
+            $log = VisitorLog::latest('id')->firstOrFail();
+            $this->assertSame($expectedSource, $log->traffic_source, "Case #{$idx} ({$query} | {$referer} | {$ua}) expected {$expectedSource}");
+            $this->assertSame($expectedUtmSource, $log->utm_source, "Case #{$idx} utm_source mismatch");
+        }
+
+        // Admin Visitor Dashboard renders new ad channel labels & external referral domain
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)->get(route('admin.visitors.index'))
+            ->assertOk()
+            ->assertSee('Google Ads')
+            ->assertSee('Google Shopping')
+            ->assertSee('TikTok Ads')
+            ->assertSee('Instagram Ads')
+            ->assertSee('prothomalo.com');
+    }
 }

@@ -76,9 +76,11 @@
         @if(!empty($sourceBreakdown))
             <div style="display:flex; flex-wrap:wrap; gap:6px;">
                 @foreach($sourceBreakdown as $src)
+                    @php $srcMeta = \App\Models\VisitorLog::trafficSourceMeta($src['source']); @endphp
                     <a href="{{ route('admin.visitors.index', array_merge($qBase, ['traffic_source' => $src['source']])) }}"
-                       style="font-size:0.74rem; padding:4px 9px; border-radius:999px; text-decoration:none; border:1px solid {{ request('traffic_source') === $src['source'] ? 'var(--accent-primary)' : 'var(--border-color)' }}; background:{{ request('traffic_source') === $src['source'] ? 'rgba(99,102,241,0.18)' : 'var(--bg-secondary)' }}; color:var(--text-primary); font-weight:600;">
-                        {{ $src['source'] }}: <strong>{{ $src['sessions'] }}</strong>
+                       style="font-size:0.74rem; padding:4px 10px; border-radius:999px; text-decoration:none; border:1px solid {{ request('traffic_source') === $src['source'] ? $srcMeta['color'] : $srcMeta['border'] }}; background:{{ request('traffic_source') === $src['source'] ? $srcMeta['bg'] : 'var(--bg-secondary)' }}; color:var(--text-primary); font-weight:600; display:inline-flex; align-items:center; gap:5px;">
+                        <span>{{ $srcMeta['icon'] }}</span>
+                        <span>{{ $src['source'] }}: <strong>{{ $src['sessions'] }}</strong></span>
                         @if($src['purchases'] > 0)
                             <span style="color:#34d399;">({{ $src['purchases'] }} sold)</span>
                         @endif
@@ -379,12 +381,18 @@
                                 </div>
                             </td>
                             <td>
-                                <span style="display:inline-block; font-size:0.76rem; font-weight:700; padding:3px 8px; border-radius:6px; background:rgba(99,102,241,0.14); color:#a5b4fc; border:1px solid rgba(99,102,241,0.3);">
-                                    {{ $group->traffic_source }}
+                                @php $sb = $group->source_badge ?? \App\Models\VisitorLog::trafficSourceMeta($group->traffic_source); @endphp
+                                <span style="display:inline-flex; align-items:center; gap:4px; font-size:0.75rem; font-weight:700; padding:3px 9px; border-radius:6px; background:{{ $sb['bg'] }}; color:{{ $sb['color'] }}; border:1px solid {{ $sb['border'] }}; white-space:nowrap;">
+                                    {{ $sb['icon'] }} {{ $group->traffic_source }}
                                 </span>
                                 @if($group->utm_campaign)
                                     <div style="font-size:0.71rem; color:var(--text-muted); margin-top:3px;" title="UTM Campaign">
                                         🎯 {{ Str::limit($group->utm_campaign, 26) }}
+                                    </div>
+                                @endif
+                                @if($group->utm_source && ($group->traffic_source === 'Referral' || $group->traffic_source === 'Paid Ads'))
+                                    <div style="font-size:0.71rem; color:#fbbf24; margin-top:2px;" title="Referring source / domain">
+                                        🔗 {{ Str::limit($group->utm_source, 28) }}
                                     </div>
                                 @endif
                             </td>

@@ -58,20 +58,26 @@ class TrackVisitorLog
             cache()->put($throttleKey, true, now()->addSeconds(30));
 
             $referer = (string) $request->header('referer', '');
-            [$trafficSource, $utmSource, $utmCampaign] = $this->resolveAttribution($request, $referer);
+            [$trafficSource, $utmSource, $utmCampaign, $isFreshAdClick] = $this->resolveAttribution($request, $referer, $userAgent);
 
-            // Persist first-touch attribution in session for multi-page journeys
+            // Persist attribution in session for multi-page journeys (fresh ad clicks override previous source)
             if ($request->hasSession()) {
-                if ($trafficSource !== 'Direct' || !$request->session()->has('visitor_traffic_source')) {
-                    if (!$request->session()->has('visitor_traffic_source') || $request->session()->get('visitor_traffic_source') === 'Direct') {
-                        $request->session()->put('visitor_traffic_source', $trafficSource);
+                $existingSource = $request->session()->get('visitor_traffic_source');
+                if ($isFreshAdClick || !$existingSource || ($existingSource === 'Direct' && $trafficSource !== 'Direct')) {
+                    $request->session()->put('visitor_traffic_source', $trafficSource);
+                    if ($utmSource) {
+                        $request->session()->put('visitor_utm_source', $utmSource);
                     }
-                }
-                if ($utmSource && !$request->session()->has('visitor_utm_source')) {
-                    $request->session()->put('visitor_utm_source', $utmSource);
-                }
-                if ($utmCampaign && !$request->session()->has('visitor_utm_campaign')) {
-                    $request->session()->put('visitor_utm_campaign', $utmCampaign);
+                    if ($utmCampaign) {
+                        $request->session()->put('visitor_utm_campaign', $utmCampaign);
+                    }
+                } else {
+                    if ($utmSource && !$request->session()->has('visitor_utm_source')) {
+                        $request->session()->put('visitor_utm_source', $utmSource);
+                    }
+                    if ($utmCampaign && !$request->session()->has('visitor_utm_campaign')) {
+                        $request->session()->put('visitor_utm_campaign', $utmCampaign);
+                    }
                 }
                 $trafficSource = $request->session()->get('visitor_traffic_source', $trafficSource);
                 $utmSource = $request->session()->get('visitor_utm_source', $utmSource);
@@ -132,43 +138,179 @@ class TrackVisitorLog
     }
 
     /**
-     * @return array{0: string, 1: ?string, 2: ?string}
+     * Detect paid ads, organic search/social, messaging apps, in-app webviews, and external referrals.
+     *
+     * @return array{0: string, 1: ?string, 2: ?string, 3: bool}
      */
-    private function resolveAttribution(Request $request, string $referer): array
+    private function resolveAttribution(Request $request, string $referer, string $userAgent = ''): array
     {
         $utmSource = trim((string) $request->query('utm_source', '')) ?: null;
+        $utmMedium = trim((string) $request->query('utm_medium', '')) ?: null;
         $utmCampaign = trim((string) $request->query('utm_campaign', '')) ?: null;
-        $fbclid = trim((string) $request->query('fbclid', ''));
+
+        // Ad platform click IDs (including iOS privacy-safe gbraid/wbraid & Google PMax gad_source)
         $gclid = trim((string) $request->query('gclid', ''));
+        $gbraid = trim((string) $request->query('gbraid', ''));
+        $wbraid = trim((string) $request->query('wbraid', ''));
+        $gadSource = trim((string) $request->query('gad_source', ''));
+        $srsltid = trim((string) $request->query('srsltid', ''));
+        $fbclid = trim((string) $request->query('fbclid', ''));
         $ttclid = trim((string) $request->query('ttclid', ''));
+        $msclkid = trim((string) $request->query('msclkid', ''));
+        $sccid = trim((string) ($request->query('sccid') ?? $request->query('ScCid', '')));
+        $twclid = trim((string) $request->query('twclid', ''));
+        $epik = trim((string) $request->query('epik', ''));
+        $liFatId = trim((string) $request->query('li_fat_id', ''));
 
         $srcLower = strtolower((string) $utmSource);
-        $refHost = strtolower((string) (parse_url($referer, PHP_URL_HOST) ?? ''));
-        $ownHost = strtolower((string) $request->getHost());
+        $medLower = strtolower((string) $utmMedium);
+        $uaLower = strtolower($userAgent);
+        $isPaidMedium = $medLower !== '' && (bool) preg_match(
+            '/^(cpc|ppc|paid|paidsocial|paid_social|paid-social|paidsearch|paid_search|paid-search|cpm|display|retargeting|shopping|pmax|ads|ad|sponsored|banner|video_ad)$/',
+            $medLower
+        );
 
-        if ($fbclid !== '' || str_contains($srcLower, 'fb') || str_contains($srcLower, 'facebook') || str_contains($srcLower, 'meta')) {
-            return ['Facebook Ads', $utmSource ?: 'facebook', $utmCampaign];
-        }
-        if (str_contains($srcLower, 'ig') || str_contains($srcLower, 'instagram') || str_contains($refHost, 'instagram.com')) {
-            return ['Instagram', $utmSource ?: 'instagram', $utmCampaign];
-        }
-        if ($gclid !== '' || str_contains($srcLower, 'google') || str_contains($refHost, 'google.')) {
-            return [$gclid !== '' ? 'Google Ads' : 'Google', $utmSource ?: 'google', $utmCampaign];
-        }
-        if ($ttclid !== '' || str_contains($srcLower, 'tiktok') || str_contains($refHost, 'tiktok.com')) {
-            return ['TikTok', $utmSource ?: 'tiktok', $utmCampaign];
-        }
-        if (str_contains($refHost, 'facebook.com') || str_contains($refHost, 'fb.com') || str_contains($refHost, 'fb.me')) {
-            return ['Facebook', $utmSource, $utmCampaign];
-        }
-        if (str_contains($refHost, 'whatsapp') || str_contains($refHost, 'wa.me') || str_contains($srcLower, 'whatsapp')) {
-            return ['WhatsApp', $utmSource ?: 'whatsapp', $utmCampaign];
-        }
-        if ($refHost !== '' && $refHost !== $ownHost) {
-            return ['Referral', $utmSource ?: $refHost, $utmCampaign];
+        $refHostRaw = strtolower((string) (parse_url($referer, PHP_URL_HOST) ?? ''));
+        $refHost = preg_replace('/^www\./', '', $refHostRaw);
+        $ownHost = preg_replace('/^www\./', '', strtolower((string) $request->getHost()));
+        $isExternalRef = $refHost !== '' && $refHost !== $ownHost && !str_ends_with($refHost, '.' . $ownHost);
+
+        // 1. Google Ads (gclid, iOS gbraid/wbraid, PMax/Search gad_source, or paid Google UTM)
+        $hasGoogleAdClick = $gclid !== '' || $gbraid !== '' || $wbraid !== '' || $gadSource !== '';
+        $isGoogleSource = str_contains($srcLower, 'google') || str_contains($srcLower, 'adwords') || $srcLower === 'gads' || str_contains($refHost, 'google.');
+        if (
+            $hasGoogleAdClick
+            || in_array($srcLower, ['google_ads', 'googleads', 'google-ads', 'adwords', 'gads'], true)
+            || ($isPaidMedium && $isGoogleSource)
+        ) {
+            return ['Google Ads', $utmSource ?: 'google', $utmCampaign, true];
         }
 
-        return ['Direct', $utmSource, $utmCampaign];
+        // 2. Google Shopping Free Product Listings (Merchant Center srsltid)
+        if ($srsltid !== '') {
+            return ['Google Shopping', $utmSource ?: 'google_shopping', $utmCampaign, true];
+        }
+
+        // 3. TikTok Ads vs Organic TikTok
+        $isTikTok = str_contains($srcLower, 'tiktok') || str_contains($refHost, 'tiktok.com');
+        if ($ttclid !== '' || in_array($srcLower, ['tiktok_ads', 'tiktokads', 'tiktok-ads'], true) || ($isPaidMedium && $isTikTok)) {
+            return ['TikTok Ads', $utmSource ?: 'tiktok', $utmCampaign, true];
+        }
+        if ($isTikTok) {
+            return ['TikTok', $utmSource ?: 'tiktok', $utmCampaign, false];
+        }
+
+        // 4. Instagram Ads vs Organic Instagram (checked before Facebook Ads so IG ads with fbclid credit Instagram Ads)
+        $isInstagram = $srcLower === 'ig'
+            || str_contains($srcLower, 'instagram')
+            || str_contains($refHost, 'instagram.com')
+            || str_contains($refHost, 'ig.me')
+            || str_contains($uaLower, 'instagram');
+        if ($isInstagram) {
+            $isIgPaid = $fbclid !== '' || $isPaidMedium || str_contains($srcLower, 'ig_ad') || str_contains($srcLower, 'instagram_ad');
+            return [$isIgPaid ? 'Instagram Ads' : 'Instagram', $utmSource ?: 'instagram', $utmCampaign, $isIgPaid];
+        }
+
+        // 5. Facebook Ads vs Organic Facebook
+        $isFbUtm = $srcLower === 'fb' || str_contains($srcLower, 'facebook') || str_contains($srcLower, 'meta');
+        $isFbRef = str_contains($refHost, 'facebook.com') || str_contains($refHost, 'fb.com') || str_contains($refHost, 'fb.me');
+        if ($fbclid !== '' || ($isFbUtm && $medLower !== 'organic') || ($isPaidMedium && $isFbRef)) {
+            return ['Facebook Ads', $utmSource ?: 'facebook', $utmCampaign, true];
+        }
+        if ($isFbRef || $isFbUtm) {
+            return ['Facebook', $utmSource ?: 'facebook', $utmCampaign, false];
+        }
+
+        // 6. YouTube Ads vs Organic YouTube
+        $isYouTube = $srcLower === 'yt' || str_contains($srcLower, 'youtube') || str_contains($refHost, 'youtube.com') || $refHost === 'youtu.be';
+        if ($isYouTube) {
+            return [$isPaidMedium ? 'YouTube Ads' : 'YouTube', $utmSource ?: 'youtube', $utmCampaign, $isPaidMedium];
+        }
+
+        // 7. Bing / Microsoft Ads vs Bing Organic
+        $isBing = str_contains($srcLower, 'bing') || str_contains($srcLower, 'microsoft') || str_contains($refHost, 'bing.com');
+        if ($msclkid !== '' || ($isPaidMedium && $isBing)) {
+            return ['Bing Ads', $utmSource ?: 'bing', $utmCampaign, true];
+        }
+        if ($isBing) {
+            return ['Bing', $utmSource ?: 'bing', $utmCampaign, false];
+        }
+
+        // 8. Google Organic Search
+        if ($isGoogleSource) {
+            return ['Google', $utmSource ?: 'google', $utmCampaign, false];
+        }
+
+        // 9. Messenger & WhatsApp
+        if (str_contains($srcLower, 'messenger') || str_contains($refHost, 'messenger.com') || $refHost === 'm.me') {
+            return ['Messenger', $utmSource ?: 'messenger', $utmCampaign, false];
+        }
+        if (str_contains($srcLower, 'whatsapp') || str_contains($refHost, 'whatsapp') || $refHost === 'wa.me') {
+            return ['WhatsApp', $utmSource ?: 'whatsapp', $utmCampaign, false];
+        }
+
+        // 10. Other Social & Ad Platforms (Snapchat, X/Twitter, Pinterest, LinkedIn)
+        if ($sccid !== '' || str_contains($srcLower, 'snapchat') || str_contains($refHost, 'snapchat.com')) {
+            $paid = $sccid !== '' || $isPaidMedium;
+            return [$paid ? 'Snapchat Ads' : 'Snapchat', $utmSource ?: 'snapchat', $utmCampaign, $paid];
+        }
+        if ($twclid !== '' || $srcLower === 'x' || str_contains($srcLower, 'twitter') || $refHost === 't.co' || str_contains($refHost, 'twitter.com') || $refHost === 'x.com') {
+            $paid = $twclid !== '' || $isPaidMedium;
+            return [$paid ? 'X Ads' : 'X (Twitter)', $utmSource ?: 'twitter', $utmCampaign, $paid];
+        }
+        if ($epik !== '' || str_contains($srcLower, 'pinterest') || str_contains($refHost, 'pinterest.')) {
+            $paid = $epik !== '' || $isPaidMedium;
+            return [$paid ? 'Pinterest Ads' : 'Pinterest', $utmSource ?: 'pinterest', $utmCampaign, $paid];
+        }
+        if ($liFatId !== '' || str_contains($srcLower, 'linkedin') || str_contains($refHost, 'linkedin.com') || $refHost === 'lnkd.in') {
+            $paid = $liFatId !== '' || $isPaidMedium;
+            return [$paid ? 'LinkedIn Ads' : 'LinkedIn', $utmSource ?: 'linkedin', $utmCampaign, $paid];
+        }
+
+        // 11. Email, SMS & Alternative Search Engines
+        if ($medLower === 'email' || $srcLower === 'email' || $srcLower === 'newsletter') {
+            return ['Email', $utmSource ?: 'email', $utmCampaign, false];
+        }
+        if ($medLower === 'sms' || $srcLower === 'sms') {
+            return ['SMS', $utmSource ?: 'sms', $utmCampaign, false];
+        }
+        if (str_contains($refHost, 'duckduckgo.com')) {
+            return ['DuckDuckGo', $utmSource ?: 'duckduckgo', $utmCampaign, false];
+        }
+        if (str_contains($refHost, 'yahoo.com')) {
+            return ['Yahoo', $utmSource ?: 'yahoo', $utmCampaign, false];
+        }
+        if (str_contains($refHost, 'yandex.')) {
+            return ['Yandex', $utmSource ?: 'yandex', $utmCampaign, false];
+        }
+
+        // 12. Any other tagged Paid Ad campaign
+        if ($isPaidMedium && $utmSource) {
+            return ['Paid Ads', $utmSource, $utmCampaign, true];
+        }
+
+        // 13. Any external referring domain (or custom utm_source)
+        if ($isExternalRef) {
+            return ['Referral', $utmSource ?: $refHost, $utmCampaign, false];
+        }
+        if ($utmSource) {
+            return ['Referral', $utmSource, $utmCampaign, false];
+        }
+
+        // 14. In-App Mobile Browser Fallback (when iOS/Android strips Referer header)
+        if ($uaLower !== '') {
+            if (str_contains($uaLower, 'bytedancewebview') || str_contains($uaLower, 'musical_ly') || str_contains($uaLower, 'tiktok')) {
+                return ['TikTok', 'tiktok_app', $utmCampaign, false];
+            }
+            if (str_contains($uaLower, 'messenger') || str_contains($uaLower, 'orca-android')) {
+                return ['Messenger', 'messenger_app', $utmCampaign, false];
+            }
+            if (str_contains($uaLower, 'fban') || str_contains($uaLower, 'fbav') || str_contains($uaLower, 'fb_iab')) {
+                return ['Facebook', 'facebook_app', $utmCampaign, false];
+            }
+        }
+
+        return ['Direct', null, $utmCampaign, false];
     }
 
     /**

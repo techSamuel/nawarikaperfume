@@ -84,7 +84,9 @@ class VisitorLogController extends Controller
             $furthestStage = 'browse';
             $furthestPriority = 1;
             $trafficSource = 'Direct';
+            $utmSource = null;
             $utmCampaign = null;
+            $entryReferer = null;
 
             foreach ($logs as $l) {
                 $stage = ($hasNewCols && !empty($l->funnel_stage)) ? $l->funnel_stage : 'browse';
@@ -98,8 +100,14 @@ class VisitorLogController extends Controller
                 } elseif ($hasNewCols && !empty($l->traffic_source) && $trafficSource === 'Direct') {
                     $trafficSource = $l->traffic_source;
                 }
+                if ($hasNewCols && !empty($l->utm_source) && $utmSource === null) {
+                    $utmSource = $l->utm_source;
+                }
                 if ($hasNewCols && !empty($l->utm_campaign) && $utmCampaign === null) {
                     $utmCampaign = $l->utm_campaign;
+                }
+                if (!empty($l->referer) && $entryReferer === null) {
+                    $entryReferer = $l->referer;
                 }
             }
 
@@ -119,7 +127,10 @@ class VisitorLogController extends Controller
                 'country' => $first->country,
                 'timezone' => $first->timezone,
                 'traffic_source' => $trafficSource,
+                'source_badge' => VisitorLog::trafficSourceMeta($trafficSource),
+                'utm_source' => $utmSource,
                 'utm_campaign' => $utmCampaign,
+                'entry_referer' => $entryReferer,
                 'furthest_stage' => $furthestStage,
                 'furthest_priority' => $furthestPriority,
                 'funnel_badge' => VisitorLog::funnelBadgeMeta($furthestStage),
@@ -185,9 +196,9 @@ class VisitorLogController extends Controller
             'purchased' => $purchasedSessions,
         ];
 
-        // Sort traffic sources by sessions desc
+        // Sort traffic sources by sessions desc (show up to 12 active ad/referral channels)
         usort($sourceBuckets, fn($a, $b) => $b['sessions'] <=> $a['sessions']);
-        $sourceBreakdown = array_slice($sourceBuckets, 0, 6);
+        $sourceBreakdown = array_slice($sourceBuckets, 0, 12);
 
         // Apply optional funnel_stage filter to session list
         $stageFilter = (string) $request->get('funnel_stage', '');

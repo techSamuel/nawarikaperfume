@@ -117,6 +117,13 @@ class FullSiteImprovementsTest extends TestCase
         $this->actingAs($admin)->post(route('admin.settings.clear-cache'))
             ->assertRedirect()
             ->assertSessionHas('success');
+
+        // Exercise full POST /admin/settings/optimize-images (including ReviewScreenshot & orphan pruning)
+        Storage::disk('public')->put('products/single-orphan-test.png', 'orphan');
+        $this->actingAs($admin)->post(route('admin.settings.optimize-images'))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        Storage::disk('public')->assertMissing('products/single-orphan-test.png');
     }
 
     public function test_homepage_lcp_preload_conditional_swiper_fonts_ratings_and_category_seo_description(): void

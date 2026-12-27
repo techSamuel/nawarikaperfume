@@ -291,7 +291,7 @@ class SettingController extends Controller
     public function downloadDatabaseBackup()
     {
         $tables = [
-            'settings', 'categories', 'products', 'product_reviews', 'screenshot_reviews',
+            'settings', 'categories', 'products', 'product_reviews', 'review_screenshots',
             'combo_bottle_variations', 'combo_packs', 'combo_perfumes', 'combo_perfume_stickers',
             'coupons', 'orders', 'order_items', 'abandoned_checkouts', 'newsletter_subscribers', 'contact_messages',
         ];

@@ -8,12 +8,13 @@ use App\Models\ComboPack;
 use App\Models\ComboPerfume;
 use App\Models\ComboPerfumeSticker;
 use App\Models\Product;
-use App\Models\ScreenshotReview;
+use App\Models\ReviewScreenshot;
 use App\Models\Setting;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -167,25 +168,35 @@ class ImageOptimizationService
                 }
             }
         }
-        foreach (ComboPack::whereNotNull('image')->pluck('image') as $img) {
-            $referenced[ltrim(str_replace('\\', '/', $img), '/')] = true;
-        }
-        foreach (ComboPerfume::whereNotNull('image')->pluck('image') as $img) {
-            $referenced[ltrim(str_replace('\\', '/', $img), '/')] = true;
-        }
-        foreach (ComboBottleVariation::whereNotNull('image')->pluck('image') as $img) {
-            $referenced[ltrim(str_replace('\\', '/', $img), '/')] = true;
-        }
-        foreach (ComboPerfumeSticker::all(['sticker_image', 'generated_image']) as $st) {
-            if (!empty($st->sticker_image)) {
-                $referenced[ltrim(str_replace('\\', '/', $st->sticker_image), '/')] = true;
-            }
-            if (!empty($st->generated_image)) {
-                $referenced[ltrim(str_replace('\\', '/', $st->generated_image), '/')] = true;
+        if (Schema::hasTable('combo_packs')) {
+            foreach (ComboPack::whereNotNull('image')->pluck('image') as $img) {
+                $referenced[ltrim(str_replace('\\', '/', $img), '/')] = true;
             }
         }
-        foreach (ScreenshotReview::whereNotNull('image')->pluck('image') as $img) {
-            $referenced[ltrim(str_replace('\\', '/', $img), '/')] = true;
+        if (Schema::hasTable('combo_perfumes')) {
+            foreach (ComboPerfume::whereNotNull('image')->pluck('image') as $img) {
+                $referenced[ltrim(str_replace('\\', '/', $img), '/')] = true;
+            }
+        }
+        if (Schema::hasTable('combo_bottle_variations')) {
+            foreach (ComboBottleVariation::whereNotNull('image')->pluck('image') as $img) {
+                $referenced[ltrim(str_replace('\\', '/', $img), '/')] = true;
+            }
+        }
+        if (Schema::hasTable('combo_perfume_stickers')) {
+            foreach (ComboPerfumeSticker::all(['sticker_image', 'generated_image']) as $st) {
+                if (!empty($st->sticker_image)) {
+                    $referenced[ltrim(str_replace('\\', '/', $st->sticker_image), '/')] = true;
+                }
+                if (!empty($st->generated_image)) {
+                    $referenced[ltrim(str_replace('\\', '/', $st->generated_image), '/')] = true;
+                }
+            }
+        }
+        if (Schema::hasTable('review_screenshots')) {
+            foreach (ReviewScreenshot::whereNotNull('image')->pluck('image') as $img) {
+                $referenced[ltrim(str_replace('\\', '/', $img), '/')] = true;
+            }
         }
 
         $pruned = 0;

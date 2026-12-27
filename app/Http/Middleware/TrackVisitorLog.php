@@ -36,7 +36,7 @@ class TrackVisitorLog
             $request->ajax()
             || $request->expectsJson()
             || !$request->isMethod('GET')
-            || $request->is('admin', 'admin/*', 'api/*', 'webhooks/*', 'cart/*', 'checkout/sidebar', 'sitemap.xml', 'robots.txt', 'facebook-catalog.xml', 'clear-cache', 'run-*')
+            || $request->is('admin', 'admin/*', 'api/*', 'webhooks/*', 'cart/*', 'checkout/sidebar', 'sitemap.xml', 'robots.txt', 'facebook-catalog.xml', 'google-merchant-feed.xml', 'google-product-reviews.xml', 'clear-cache', 'run-*')
         ) {
             return $response;
         }
@@ -98,7 +98,11 @@ class TrackVisitorLog
                 'visited_at' => now(),
             ];
 
-            if (Schema::hasColumn('visitor_logs', 'session_id')) {
+            static $hasVisitorSessionCol = null;
+            if ($hasVisitorSessionCol === null) {
+                $hasVisitorSessionCol = Schema::hasColumn('visitor_logs', 'session_id');
+            }
+            if ($hasVisitorSessionCol) {
                 $payload['session_id'] = $sessionId ? substr($sessionId, 0, 100) : null;
                 $payload['page_type'] = $pageType;
                 $payload['product_id'] = $productId;

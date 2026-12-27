@@ -34,9 +34,14 @@ class CheckoutController extends Controller
         $cartItems = $resolved['items'];
         $subtotal = $resolved['subtotal'];
 
+        $couponData = CartService::resolveAppliedCoupon($subtotal);
+        $couponCode = $couponData['code'];
+        $discount = (float) $couponData['discount'];
+
         $shipping = $subtotal > 0 ? CartService::calculateShipping($cart, $subtotal) : 0;
-        $total = $subtotal + $shipping;
+        $total = max(0, $subtotal - $discount) + $shipping;
         $user = auth()->user();
+        $bdDistricts = CartService::bdDistricts();
         $rawThreshold = Setting::get('free_delivery_threshold');
         $freeDeliveryThreshold = ($rawThreshold !== null && $rawThreshold !== '' && (float) $rawThreshold > 0)
             ? (float) $rawThreshold
@@ -65,7 +70,7 @@ class CheckoutController extends Controller
             'num_items' => (int) array_sum(array_column($cartItems, 'quantity')),
         ], [], $eventId);
 
-        return view('checkout', compact('cartItems', 'subtotal', 'shipping', 'total', 'user', 'eventId', 'freeDeliveryThreshold'));
+        return view('checkout', compact('cartItems', 'subtotal', 'shipping', 'discount', 'couponCode', 'total', 'user', 'eventId', 'freeDeliveryThreshold', 'bdDistricts'));
     }
 
     public function sidebar(Request $request)
@@ -76,8 +81,13 @@ class CheckoutController extends Controller
         $cartItems = $resolved['items'];
         $subtotal = $resolved['subtotal'];
 
+        $couponData = CartService::resolveAppliedCoupon($subtotal);
+        $couponCode = $couponData['code'];
+        $discount = (float) $couponData['discount'];
+
         $shipping = $subtotal > 0 ? CartService::calculateShipping($cart, $subtotal) : 0;
-        $total = $subtotal + $shipping;
+        $total = max(0, $subtotal - $discount) + $shipping;
+        $bdDistricts = CartService::bdDistricts();
 
         $eventId = null;
         $isRefresh = $request->boolean('refresh');
@@ -171,10 +181,13 @@ class CheckoutController extends Controller
             'cartItems',
             'subtotal',
             'shipping',
+            'discount',
+            'couponCode',
             'total',
             'eventId',
             'freeDeliveryThreshold',
-            'upsellProducts'
+            'upsellProducts',
+            'bdDistricts'
         ));
     }
 
@@ -196,6 +209,7 @@ class CheckoutController extends Controller
         $request->validate([
             'name' => 'required|string|max:255',
             'phone' => 'required|string|min:10|max:15',
+            'city' => 'nullable|string|max:100',
             'address' => 'required|string|max:500',
         ]);
 
@@ -238,8 +252,13 @@ class CheckoutController extends Controller
                 ];
             }
 
+            $couponData = CartService::resolveAppliedCoupon($subtotal);
+            $appliedCoupon = $couponData['coupon'];
+            $couponCode = $couponData['code'];
+            $discount = (float) $couponData['discount'];
+
             $shipping = $subtotal > 0 ? CartService::calculateShipping($cart, $subtotal) : 0;
-            $total = $subtotal + $shipping;
+            $total = max(0, $subtotal - $discount) + $shipping;
 
             $userAgent = $request->header('User-Agent', '');
             $timezone = $request->header('X-Timezone') ?? $request->cookie('visitor_tz') ?? 'Asia/Dhaka';
@@ -254,7 +273,10 @@ class CheckoutController extends Controller
             }
 
             $userEmail = auth()->user()?->email ?? $request->email ?? null;
-            $detectedCity = \App\Jobs\SendFacebookCapiEvent::extractCityFromAddress($request->address);
+            $submittedCity = trim((string) $request->input('city', ''));
+            $detectedCity = $submittedCity !== ''
+                ? $submittedCity
+                : \App\Jobs\SendFacebookCapiEvent::extractCityFromAddress($request->address);
             $detectedState = \App\Jobs\SendFacebookCapiEvent::deriveDivisionFromCity($detectedCity);
             $detectedZip = \App\Jobs\SendFacebookCapiEvent::extractZipFromAddress($request->address);
             $externalId = auth()->check()
@@ -262,7 +284,7 @@ class CheckoutController extends Controller
                 : ($request->attributes->get('meta_ext_id') ?? $request->cookie('_ext_id'));
             $clientIp = \App\Jobs\SendFacebookCapiEvent::resolveClientIp($request) ?? $request->ip();
 
-            $order = Order::create([
+            $orderCreateData = [
                 'user_id' => auth()->id(),
                 'order_number' => Order::generateOrderNumber(),
                 'name' => $request->name,
@@ -288,14 +310,25 @@ class CheckoutController extends Controller
                 'fbp' => $fbp,
                 'fbc' => $fbc,
                 'external_id' => $externalId,
-            ]);
+            ];
+            if (Schema::hasColumn('orders', 'coupon_code')) {
+                $orderCreateData['coupon_code'] = $couponCode;
+                $orderCreateData['discount'] = $discount;
+            }
+
+            $order = Order::create($orderCreateData);
+
+            if ($appliedCoupon) {
+                $appliedCoupon->increment('used_count');
+            }
 
             foreach ($orderItems as $item) {
                 $order->items()->create($item);
             }
 
             DB::commit();
-            session()->forget(['cart', 'meta_add_payment_info_sig']);
+            session()->forget(['cart', 'meta_add_payment_info_sig', 'applied_coupon_code']);
+            session()->put('recent_order_upsell_' . $order->order_number, true);
 
             // Automatically run courier fraud/risk check before emailing admin (graceful fallback on error)
             if (\App\Models\Setting::get('fraud_check_auto_on_order', '1') === '1') {
@@ -405,7 +438,76 @@ class CheckoutController extends Controller
             abort(403);
         }
 
-        return view('order-confirmation', compact('order'));
+        $postUpsellProducts = collect();
+        if (
+            session('recent_order_upsell_' . $order->order_number)
+            && $order->status === 'pending'
+            && empty($order->courier_consignment_id)
+        ) {
+            $orderedProductIds = $order->items->pluck('product_id')->filter()->values()->all();
+            $postUpsellProducts = Product::active()
+                ->inStock()
+                ->when(!empty($orderedProductIds), fn($q) => $q->whereNotIn('id', $orderedProductIds))
+                ->orderByRaw('COALESCE(sale_price, price) ASC')
+                ->orderByDesc('is_featured')
+                ->take(2)
+                ->get();
+        }
+
+        return view('order-confirmation', compact('order', 'postUpsellProducts'));
+    }
+
+    /**
+     * One-click post-checkout upsell: add a pocket scent to a just-placed pending order with ৳0 extra shipping.
+     */
+    public function addPostOrderUpsell(Request $request, string $orderNumber)
+    {
+        $order = Order::where('order_number', $orderNumber)->with('items')->firstOrFail();
+
+        if (!session('recent_order_upsell_' . $order->order_number)) {
+            abort(403, 'This one-time offer is only available immediately after placing your order.');
+        }
+
+        if ($order->status !== 'pending' || !empty($order->courier_consignment_id)) {
+            return redirect()->route('order.confirmation', $order->order_number)
+                ->with('error', 'This order is already being processed and can no longer be modified.');
+        }
+
+        $validated = $request->validate([
+            'product_id' => 'required|integer|exists:products,id',
+        ]);
+
+        try {
+            $addedName = '';
+            DB::transaction(function () use ($order, $validated, &$addedName) {
+                $product = Product::where('id', $validated['product_id'])->lockForUpdate()->firstOrFail();
+                if (!$product->is_active || $product->stock < 1) {
+                    throw new \RuntimeException('Sorry, this item is currently out of stock.');
+                }
+
+                $product->decrement('stock', 1);
+                $price = (float) $product->display_price;
+                $addedName = $product->name;
+
+                $order->items()->create([
+                    'product_id' => $product->id,
+                    'product_name' => $product->name . ' (Post-Order Add-on)',
+                    'price' => $price,
+                    'quantity' => 1,
+                ]);
+
+                $order->update([
+                    'subtotal' => round((float) $order->subtotal + $price, 2),
+                    'total' => round((float) $order->total + $price, 2),
+                ]);
+            });
+
+            return redirect()->route('order.confirmation', $order->order_number)
+                ->with('success', "Added {$addedName} to Order #{$order->order_number} with ৳0 extra delivery!");
+        } catch (\Throwable $e) {
+            return redirect()->route('order.confirmation', $order->order_number)
+                ->with('error', $e->getMessage());
+        }
     }
 
     /**

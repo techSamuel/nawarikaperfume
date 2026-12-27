@@ -17,14 +17,26 @@
     $textStyle = $settings['slider_text_style'] ?? 'modern';
     $textAnim = $settings['slider_text_animation'] ?? 'fade_up';
 
-    // Count active slides
+    // Count active slides & resolve first hero image for LCP preload
     $slideCount = 0;
+    $firstSlideImageUrl = null;
     for($s = 1; $s <= 3; $s++) {
-        if(!empty($settings['slider_' . $s . '_image'])) $slideCount++;
+        if(!empty($settings['slider_' . $s . '_image'])) {
+            $slideCount++;
+            if ($firstSlideImageUrl === null) {
+                $firstSlideImageUrl = asset('uploads/' . $settings['slider_' . $s . '_image']);
+            }
+        }
     }
     $renderedMainHeading = false;
     $siteBrand = !empty($settings['site_name']) ? $settings['site_name'] : 'Nawarika';
 @endphp
+
+@if($firstSlideImageUrl)
+@push('meta')
+    <link rel="preload" as="image" href="{{ $firstSlideImageUrl }}" fetchpriority="high">
+@endpush
+@endif
 
 <div class="hero-slider-wrapper" style="position: relative; overflow: hidden;">
     <div class="swiper heroSwiper">
@@ -41,9 +53,13 @@
                     <div class="swiper-slide">
                         <a href="{{ $settings[$linkKey] ?? route('shop') }}" class="hero-slide-link">
                             <div class="hero-slide">
-                                {{-- Background image with Ken Burns --}}
-                                <div class="hero-slide-bg {{ $kenBurns ? 'kenburns' : '' }}" 
-                                     style="background-image: url('{{ asset('uploads/' . $settings[$imgKey]) }}');"></div>
+                                {{-- Real <img> element with fetchpriority="high" on Slide 1 for fast LCP --}}
+                                <img src="{{ asset('uploads/' . $settings[$imgKey]) }}"
+                                     alt="{{ !empty($settings['slider_' . $i . '_headline']) ? $settings['slider_' . $i . '_headline'] : ($siteBrand . ' Perfume Collection') }}"
+                                     width="1600" height="720"
+                                     @if($slideIndex === 1) fetchpriority="high" loading="eager" @else loading="lazy" @endif
+                                     decoding="async"
+                                     class="hero-slide-bg hero-slide-img {{ $kenBurns ? 'kenburns' : '' }}">
 
                                 {{-- Overlay --}}
                                 @if($overlayStyle !== 'none')
@@ -145,6 +161,11 @@
 </div>
 
 {{-- INSTANT TRUST & QUICK-SHOP NAVIGATION STRIP (CRO) --}}
+@if(!$renderedMainHeading)
+    <h1 style="position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0;">
+        {{ $siteBrand }} — {{ __('messages.featured_products') }}
+    </h1>
+@endif
 <section class="home-trust-strip">
     <div class="container">
         <div class="home-trust-grid">
@@ -210,7 +231,7 @@
                             <video src="{{ asset('uploads/' . $product->videos[0]) }}" muted loop playsinline preload="none" class="hover-video"></video>
                         @endif
                         @if($product->image)
-                            <img src="{{ asset('uploads/' . $product->image) }}" alt="{{ $product->translated_name }}" loading="lazy" decoding="async">
+                            <img src="{{ asset('uploads/' . $product->image) }}" alt="{{ $product->translated_name }}" width="400" height="400" loading="lazy" decoding="async">
                         @else
                             <div class="img-placeholder">🛍️</div>
                         @endif
@@ -222,16 +243,21 @@
                         @endif
                     </a>
                     <div class="product-card-body product-card-body-pad">
-                        @if($product->gender_label || $product->ml_label)
+                        @if($product->gender_label || $product->ml_label || ($product->approved_reviews_count ?? 0) > 0)
                             <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:6px;">
                                 @if($product->gender_label)
                                     <span class="pill-badge {{ $product->gender === 'male' ? 'pill-male' : ($product->gender === 'female' ? 'pill-female' : 'pill-unisex') }}" style="font-size:0.66rem; padding:2px 7px;">
-                                        {{ $product->gender === 'male' ? '♂' : ($product->gender === 'female' ? '♀' : '⚧') }} {{ $product->gender_label }}
+                                        {{ $product->gender === 'male' ? '♂' : ($product->gender === 'female' ? '♀' : '⚧') }} {{ __('messages.' . strtolower($product->gender)) }}
                                     </span>
                                 @endif
                                 @if($product->ml_label)
                                     <span class="pill-badge pill-size" style="font-size:0.66rem; padding:2px 7px;">
                                         🧴 {{ $product->ml_label }}
+                                    </span>
+                                @endif
+                                @if(($product->approved_reviews_count ?? 0) > 0)
+                                    <span class="pill-badge" style="font-size:0.66rem; padding:2px 7px; background:rgba(245,158,11,0.14); color:#fbbf24; border:1px solid rgba(245,158,11,0.32);">
+                                        ★ {{ number_format((float) $product->approved_reviews_avg_rating, 1) }} ({{ (int) $product->approved_reviews_count }})
                                     </span>
                                 @endif
                             </div>
@@ -256,7 +282,7 @@
                                     {{ $product->isInStock() ? __('messages.buy') : __('messages.out_of_stock') }}
                                 </button>
                             </form>
-                            <button type="button" onclick="toggleWishlist({{ $product->id }}, this)" class="btn btn-outline product-card-wish-btn" title="Wishlist" aria-label="Add to Wishlist">
+                            <button type="button" onclick="toggleWishlist({{ $product->id }}, this)" class="btn btn-outline product-card-wish-btn" title="{{ __('messages.wishlist') }}" aria-label="{{ __('messages.add_to_wishlist') }}">
                                 <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
                             </button>
                         </div>
@@ -301,7 +327,7 @@
                 <a href="{{ route('shop', ['category' => $category->slug]) }}" class="category-card animate-fade-in-up">
                     <div class="category-card-bg">
                         @if($category->image)
-                            <img src="{{ asset('uploads/' . $category->image) }}" alt="{{ $category->translated_name }}" loading="lazy" decoding="async">
+                            <img src="{{ asset('uploads/' . $category->image) }}" alt="{{ $category->translated_name }}" width="400" height="320" loading="lazy" decoding="async">
                         @else
                             <div class="img-placeholder" style="font-size:3rem;">📦</div>
                         @endif
@@ -333,23 +359,28 @@
                             <video src="{{ asset('uploads/' . $product->videos[0]) }}" muted loop playsinline preload="none" class="hover-video"></video>
                         @endif
                         @if($product->image)
-                            <img src="{{ asset('uploads/' . $product->image) }}" alt="{{ $product->translated_name }}" loading="lazy" decoding="async">
+                            <img src="{{ asset('uploads/' . $product->image) }}" alt="{{ $product->translated_name }}" width="400" height="400" loading="lazy" decoding="async">
                         @else
                             <div class="img-placeholder">🛍️</div>
                         @endif
                         <span class="product-card-badge badge-new">{{ __('messages.new_badge') }}</span>
                     </a>
                     <div class="product-card-body product-card-body-pad">
-                        @if($product->gender_label || $product->ml_label)
+                        @if($product->gender_label || $product->ml_label || ($product->approved_reviews_count ?? 0) > 0)
                             <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:6px;">
                                 @if($product->gender_label)
                                     <span class="pill-badge {{ $product->gender === 'male' ? 'pill-male' : ($product->gender === 'female' ? 'pill-female' : 'pill-unisex') }}" style="font-size:0.66rem; padding:2px 7px;">
-                                        {{ $product->gender === 'male' ? '♂' : ($product->gender === 'female' ? '♀' : '⚧') }} {{ $product->gender_label }}
+                                        {{ $product->gender === 'male' ? '♂' : ($product->gender === 'female' ? '♀' : '⚧') }} {{ __('messages.' . strtolower($product->gender)) }}
                                     </span>
                                 @endif
                                 @if($product->ml_label)
                                     <span class="pill-badge pill-size" style="font-size:0.66rem; padding:2px 7px;">
                                         🧴 {{ $product->ml_label }}
+                                    </span>
+                                @endif
+                                @if(($product->approved_reviews_count ?? 0) > 0)
+                                    <span class="pill-badge" style="font-size:0.66rem; padding:2px 7px; background:rgba(245,158,11,0.14); color:#fbbf24; border:1px solid rgba(245,158,11,0.32);">
+                                        ★ {{ number_format((float) $product->approved_reviews_avg_rating, 1) }} ({{ (int) $product->approved_reviews_count }})
                                     </span>
                                 @endif
                             </div>
@@ -374,7 +405,7 @@
                                     {{ $product->isInStock() ? __('messages.buy') : __('messages.out_of_stock') }}
                                 </button>
                             </form>
-                            <button type="button" onclick="toggleWishlist({{ $product->id }}, this)" class="btn btn-outline product-card-wish-btn" title="Wishlist" aria-label="Add to Wishlist">
+                            <button type="button" onclick="toggleWishlist({{ $product->id }}, this)" class="btn btn-outline product-card-wish-btn" title="{{ __('messages.wishlist') }}" aria-label="{{ __('messages.add_to_wishlist') }}">
                                 <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
                             </button>
                         </div>
@@ -493,8 +524,18 @@
 @endsection
 
 @push('styles')
+@if($slideCount > 1)
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css" />
+@endif
 <style>
+    .hero-slide-img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
     /* ===== FAQ STYLES ===== */
     .faq-item {
         background: var(--bg-tertiary);
@@ -1113,10 +1154,14 @@
         }
         // 'slide' is default, no extra config needed
 
-        new Swiper(".heroSwiper", swiperConfig);
+        if (typeof Swiper !== 'undefined') {
+            new Swiper(".heroSwiper", swiperConfig);
+        }
     });
 </script>
+@if($slideCount > 1)
 <script defer src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
+@endif
 @php
     $homeFaqSchema = [
         '@context' => 'https://schema.org',

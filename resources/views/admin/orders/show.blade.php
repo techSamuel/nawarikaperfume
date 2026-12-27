@@ -127,6 +127,12 @@
         <div class="order-info-row"><span>Date</span><span>{{ $order->created_at->format('M d, Y h:i A') }}</span></div>
         <div class="order-info-row"><span>Payment</span><span style="color:var(--success);">Cash on Delivery</span></div>
         <div class="order-info-row"><span>Subtotal</span><span>৳{{ number_format($order->subtotal, 2) }}</span></div>
+        @if((float) ($order->discount ?? 0) > 0)
+            <div class="order-info-row" style="color:#34d399; font-weight:600;">
+                <span>Discount{{ $order->coupon_code ? ' (' . $order->coupon_code . ')' : '' }}</span>
+                <span>-৳{{ number_format((float) $order->discount, 2) }}</span>
+            </div>
+        @endif
         <div class="order-info-row"><span>Shipping</span><span>{{ $order->shipping == 0 ? 'Free' : '৳' . number_format($order->shipping, 2) }}</span></div>
         <div class="order-info-row" style="font-size:1.05rem; font-weight:700; padding-top:12px; border-top:1px solid var(--border-color); margin-top:8px;">
             <span>Total</span><span>৳{{ number_format($order->total, 2) }}</span>
@@ -151,6 +157,27 @@
             <div style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border-color);">
                 <span style="font-size:0.8rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:1px;">Notes</span>
                 <p style="margin-top:6px; color:var(--text-secondary); font-size:0.9rem;">{{ $order->notes }}</p>
+            </div>
+        @endif
+        @php
+            $custDigits = preg_replace('/[^0-9]/', '', (string) $order->phone);
+            if (strlen($custDigits) === 11 && str_starts_with($custDigits, '01')) {
+                $custDigits = '88' . $custDigits;
+            }
+            $firstOrderedProduct = $order->items->first(fn($it) => $it->product && $it->product->slug)?->product;
+            $reviewTargetUrl = $firstOrderedProduct
+                ? route('product.show', $firstOrderedProduct->slug) . '#tab-reviews'
+                : route('shop');
+            $waReviewMsg = "আসসালামু আলাইকুম {$order->name} ভাই/আপু! 🌸\nNawarika থেকে অর্ডার (#{$order->order_number}) নেওয়ার জন্য অসংখ্য ধন্যবাদ। পারফিউমটি আপনার কেমন লেগেছে? মাত্র ৩০ সেকেন্ডে আপনার মূল্যবান মতামত/রিভিউ এখানে দিলে আমরা খুব খুশি হবো:\n{$reviewTargetUrl}";
+        @endphp
+        @if(strlen($custDigits) >= 10)
+            <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border-color); display:flex; gap:8px; flex-wrap:wrap;">
+                <a href="https://wa.me/{{ $custDigits }}?text={{ rawurlencode($waReviewMsg) }}"
+                   target="_blank" rel="noopener"
+                   class="btn btn-sm {{ $order->status === 'delivered' ? 'btn-primary' : 'btn-outline' }}"
+                   style="{{ $order->status === 'delivered' ? 'background:linear-gradient(135deg,#10b981,#059669); border:none; color:#fff; font-weight:700;' : 'border-color:rgba(16,185,129,0.45); color:#34d399; font-weight:600;' }}">
+                    ⭐ Request Review on WhatsApp
+                </a>
             </div>
         @endif
     </div>

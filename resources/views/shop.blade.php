@@ -543,6 +543,11 @@
                     <div style="font-size: 0.84rem; color: var(--text-muted);">
                         {{ __('messages.showing') }} {{ $products->total() }} {{ $products->total() === 1 ? __('messages.product_singular') : __('messages.product_plural') }}
                     </div>
+                    @if($activeCatObj && !empty(trim((string) $activeCatObj->description)))
+                        <p class="shop-category-seo-intro" style="margin: 8px 0 0; font-size: 0.88rem; color: var(--text-secondary); max-width: 680px; line-height: 1.55;">
+                            {{ $activeCatObj->description }}
+                        </p>
+                    @endif
                 </div>
                 <div class="shop-sort">
                     <select id="shopSortSelect" aria-label="Sort products">
@@ -595,7 +600,7 @@
                                     <video src="{{ asset('uploads/' . $product->videos[0]) }}" muted loop playsinline preload="none" class="hover-video"></video>
                                 @endif
                                 @if($product->image)
-                                    <img src="{{ asset('uploads/' . $product->image) }}" alt="{{ $product->translated_name }}" @if($loop->index >= 4) loading="lazy" @endif decoding="async">
+                                    <img src="{{ asset('uploads/' . $product->image) }}" alt="{{ $product->translated_name }}" width="400" height="400" @if($loop->index >= 4) loading="lazy" @endif decoding="async">
                                 @else
                                     <div class="img-placeholder">🛍️</div>
                                 @endif
@@ -609,13 +614,16 @@
                                 @endif
                             </a>
                             <div class="product-card-body product-card-body-pad">
-                                @if($product->gender_label || $product->ml_label)
+                                @if($product->gender_label || $product->ml_label || ($product->approved_reviews_count ?? 0) > 0)
                                     <div class="shop-card-meta-row">
                                         @if($product->gender_label)
                                             <span class="pill-badge {{ $product->gender === 'male' ? 'pill-male' : ($product->gender === 'female' ? 'pill-female' : 'pill-unisex') }}" style="font-size:0.66rem; padding:2px 7px;">{{ $product->gender === 'male' ? '♂' : ($product->gender === 'female' ? '♀' : '⚧') }} {{ __('messages.' . strtolower($product->gender)) }}</span>
                                         @endif
                                         @if($product->ml_label)
                                             <span class="pill-badge pill-size" style="font-size:0.66rem; padding:2px 7px;">🧴 {{ $product->ml_label }}</span>
+                                        @endif
+                                        @if(($product->approved_reviews_count ?? 0) > 0)
+                                            <span class="pill-badge" style="font-size:0.66rem; padding:2px 7px; background:rgba(245,158,11,0.14); color:#fbbf24; border:1px solid rgba(245,158,11,0.32);">★ {{ number_format((float) $product->approved_reviews_avg_rating, 1) }} ({{ (int) $product->approved_reviews_count }})</span>
                                         @endif
                                     </div>
                                 @endif

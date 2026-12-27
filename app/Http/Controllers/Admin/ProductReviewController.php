@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\ProductReview;
 use App\Services\GeminiService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 
 class ProductReviewController extends Controller
 {
@@ -26,6 +27,7 @@ class ProductReviewController extends Controller
             'review_text' => $request->review_text,
             'is_approved' => true,
         ]);
+        Cache::forget('home_page_data_v1');
 
         return back()->with('success', 'Review added successfully.');
     }
@@ -33,12 +35,14 @@ class ProductReviewController extends Controller
     public function toggleApproval(ProductReview $review)
     {
         $review->update(['is_approved' => !$review->is_approved]);
+        Cache::forget('home_page_data_v1');
         return back()->with('success', $review->is_approved ? 'Review approved and published.' : 'Review hidden (pending approval).');
     }
 
     public function destroy(ProductReview $review)
     {
         $review->delete();
+        Cache::forget('home_page_data_v1');
         return back()->with('success', 'Review deleted successfully.');
     }
 
@@ -70,6 +74,7 @@ class ProductReviewController extends Controller
                     ]);
                     $savedReviews[] = $saved;
                 }
+                Cache::forget('home_page_data_v1');
 
                 return response()->json([
                     'success' => true,
@@ -116,6 +121,7 @@ class ProductReviewController extends Controller
                 'is_approved' => true,
             ]);
         }
+        Cache::forget('home_page_data_v1');
 
         if ($request->wantsJson()) {
             return response()->json([

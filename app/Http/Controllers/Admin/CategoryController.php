@@ -36,12 +36,13 @@ class CategoryController extends Controller
         $data['is_active'] = $request->has('is_active');
 
         if ($request->hasFile('image')) {
-            $data['image'] = $request->file('image')->store('categories', 'public');
+            $data['image'] = app(\App\Services\ImageOptimizationService::class)->storeOptimized($request->file('image'), 'categories', 900, 82);
         }
 
         Category::create($data);
         Cache::forget('nav_categories');
         Cache::forget('quick_featured_products');
+        Cache::forget('home_page_data_v1');
         Cache::forget('sitemap_xml_v1');
 
         return redirect()->route('admin.categories.index')->with('success', 'Category created successfully.');
@@ -69,12 +70,13 @@ class CategoryController extends Controller
             if ($category->image) {
                 Storage::disk('public')->delete($category->image);
             }
-            $data['image'] = $request->file('image')->store('categories', 'public');
+            $data['image'] = app(\App\Services\ImageOptimizationService::class)->storeOptimized($request->file('image'), 'categories', 900, 82);
         }
 
         $category->update($data);
         Cache::forget('nav_categories');
         Cache::forget('quick_featured_products');
+        Cache::forget('home_page_data_v1');
         Cache::forget('sitemap_xml_v1');
 
         return redirect()->route('admin.categories.index')->with('success', 'Category updated successfully.');
@@ -93,6 +95,7 @@ class CategoryController extends Controller
         $category->delete();
         Cache::forget('nav_categories');
         Cache::forget('quick_featured_products');
+        Cache::forget('home_page_data_v1');
         Cache::forget('sitemap_xml_v1');
 
         return redirect()->route('admin.categories.index')->with('success', 'Category deleted successfully.');

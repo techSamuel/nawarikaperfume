@@ -234,7 +234,7 @@
                         <div class="cyber-main-viewport" id="mainViewport" onclick="openLightbox()">
                             @if($hasMedia)
                                 @if($mediaList[0]['type'] === 'image')
-                                    <img src="{{ $mediaList[0]['url'] }}" alt="{{ $product->name }}" id="mainMediaElement" fetchpriority="high" decoding="async">
+                                    <img src="{{ $mediaList[0]['url'] }}" alt="{{ $product->name }}" id="mainMediaElement" width="700" height="700" fetchpriority="high" decoding="async">
                                 @else
                                     <video src="{{ $mediaList[0]['url'] }}" controls autoplay loop muted
                                         id="mainMediaElement"></video>
@@ -252,7 +252,7 @@
                                 <div class="cyber-thumb-item {{ $index === 0 ? 'active' : '' }}" onclick="switchMedia({{ $index }})"
                                     data-type="{{ $media['type'] }}" data-url="{{ $media['url'] }}">
                                     @if($media['type'] === 'image')
-                                        <img src="{{ $media['url'] }}" alt="Thumbnail {{ $index + 1 }}" loading="lazy" decoding="async">
+                                        <img src="{{ $media['url'] }}" alt="Thumbnail {{ $index + 1 }}" width="80" height="80" loading="lazy" decoding="async">
                                     @else
                                         <video src="{{ $media['url'] }}" muted preload="none"></video>
                                         <div class="video-thumb-play">▶</div>
@@ -352,6 +352,61 @@
                         </div>
                     @endif
 
+                    {{-- VISUAL SCENT PROFILE & SPRAY METER (CRO) --}}
+                    @php
+                        $parsedMl = 0;
+                        if (!empty($product->ml_label) && preg_match('/^(\d+)\s*ml$/i', trim($product->ml_label), $pm)) {
+                            $parsedMl = (int) $pm[1];
+                        } elseif (!empty($product->parsed_ml)) {
+                            $parsedMl = (int) $product->parsed_ml;
+                        } elseif (preg_match('/(\d+)\s*pcs.*?(\d+)\s*ml/i', (string) $product->name, $cm)) {
+                            $parsedMl = (int) $cm[1] * (int) $cm[2];
+                        } elseif (preg_match('/\b(\d+)\s*ml\b/i', (string) $product->name, $nm)) {
+                            $parsedMl = (int) $nm[1];
+                        }
+                        $sprayEstimate = match (true) {
+                            $parsedMl === 5 => '~50–70',
+                            $parsedMl === 6 => '~60–80',
+                            $parsedMl === 15 => '~150–200',
+                            $parsedMl === 30 => '~300–400',
+                            $parsedMl >= 45 => '~' . ($parsedMl * 10) . '+',
+                            default => '~150+',
+                        };
+                        $bdNow = now('Asia/Dhaka');
+                        $etaStart = $bdNow->copy()->addDays(1)->format('M d');
+                        $etaEnd = $bdNow->copy()->addDays(3)->format('M d');
+                        $isInWishlist = $isInWishlist ?? false;
+                    @endphp
+                    <div class="scent-profile-meter" style="display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap:8px; margin-bottom:14px;">
+                        <div style="padding:9px 11px; border-radius:10px; background:var(--bg-secondary); border:1px solid var(--border-color);">
+                            <div style="font-size:0.68rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.4px;">⏱️ {{ __('messages.scent_longevity') }}</div>
+                            <div style="font-size:0.84rem; font-weight:800; color:var(--text-primary); margin-top:2px;">{{ __('messages.scent_longevity_val') }}</div>
+                            <div style="height:4px; border-radius:999px; background:rgba(16,185,129,0.16); margin-top:5px; overflow:hidden;"><div style="width:86%; height:100%; background:#10b981; border-radius:999px;"></div></div>
+                        </div>
+                        <div style="padding:9px 11px; border-radius:10px; background:var(--bg-secondary); border:1px solid var(--border-color);">
+                            <div style="font-size:0.68rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.4px;">💨 {{ __('messages.scent_sprays') }}</div>
+                            <div style="font-size:0.84rem; font-weight:800; color:var(--text-primary); margin-top:2px;">
+                                {{ $sprayEstimate }}
+                                @if($parsedMl > 0)
+                                    <span style="font-size:0.72rem; font-weight:600; color:var(--accent-primary);">({{ $parsedMl }}ml)</span>
+                                @endif
+                            </div>
+                            <div style="height:4px; border-radius:999px; background:rgba(99,102,241,0.16); margin-top:5px; overflow:hidden;"><div style="width:{{ min(100, max(30, $parsedMl * 3)) }}%; height:100%; background:#6366f1; border-radius:999px;"></div></div>
+                        </div>
+                        @if(!empty($product->fragrance_family))
+                            <div style="padding:8px 11px; border-radius:10px; background:var(--bg-secondary); border:1px solid var(--border-color);">
+                                <div style="font-size:0.68rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.4px;">🌿 {{ __('messages.scent_family_short') }}</div>
+                                <div style="font-size:0.8rem; font-weight:700; color:var(--text-primary); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="{{ $product->fragrance_family }}">{{ $product->fragrance_family }}</div>
+                            </div>
+                        @endif
+                        @if(!empty($product->occasion))
+                            <div style="padding:8px 11px; border-radius:10px; background:var(--bg-secondary); border:1px solid var(--border-color);">
+                                <div style="font-size:0.68rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.4px;">🎯 {{ __('messages.scent_occasion_short') }}</div>
+                                <div style="font-size:0.8rem; font-weight:700; color:var(--text-primary); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="{{ $product->occasion }}">{{ $product->occasion }}</div>
+                            </div>
+                        @endif
+                    </div>
+
                     {{-- DYNAMIC STOCK METER --}}
                     <div class="cyber-stock-meter {{ $product->isInStock() ? '' : 'out-of-stock' }}">
                         <div class="stock-meter-header">
@@ -404,11 +459,6 @@
                                     </svg>
                                     <span>{{ __('messages.order_now_cod') }}</span>
                                 </button>
-                                @php
-                                    $isInWishlist = \App\Models\Wishlist::where('product_id', $product->id)
-                                        ->where(auth()->check() ? ['user_id' => auth()->id()] : ['session_id' => session()->getId()])
-                                        ->exists();
-                                @endphp
                                 <button type="button" class="btn-cyber-wishlist {{ $isInWishlist ? 'in-wishlist' : '' }}"
                                     onclick="toggleWishlist({{ $product->id }}, this)"
                                     title="{{ $isInWishlist ? __('messages.remove_from_wishlist') : __('messages.add_to_wishlist') }}"
@@ -422,19 +472,25 @@
                                 </button>
                             </div>
 
-                            {{-- INSTANT DELIVERY & RISK-FREE MICRO-REASSURANCE --}}
-                            <div class="product-delivery-reassurance cro-free-delivery-box" style="margin-top: 10px; margin-bottom: 0; font-size: 0.79rem; color: var(--text-secondary); display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center;">
-                                <span>
-                                    🚚 {{ __('messages.delivery_label') }}
-                                    <strong style="color: {{ $deliveryFee <= 0 ? 'var(--success)' : 'var(--text-primary)' }};">
-                                        {{ $deliveryFee <= 0 ? __('messages.free_upper') : '৳' . number_format($deliveryFee, 0) }}
-                                    </strong>
-                                    @if(($freeDeliveryThreshold ?? 0) > 0 && $product->display_price < $freeDeliveryThreshold && $deliveryFee > 0)
-                                        <span style="color: var(--success); font-weight: 700;">({{ app()->getLocale() === 'bn' ? __('messages.free_over', ['amount' => number_format($freeDeliveryThreshold, 0)]) : __('messages.free_over') . ' ৳' . number_format($freeDeliveryThreshold, 0) }})</span>
-                                    @endif
-                                </span>
-                                <span>⚡ {{ __('messages.express_1_3_days') }}</span>
-                                <span>🛡️ {{ __('messages.check_and_pay') }}</span>
+                            {{-- INSTANT DELIVERY & LIVE BD DELIVERY DATE ESTIMATOR --}}
+                            <div class="product-delivery-reassurance cro-free-delivery-box" style="margin-top: 10px; margin-bottom: 0; font-size: 0.79rem; color: var(--text-secondary); display: flex; flex-direction: column; gap: 6px;">
+                                <div style="display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center;">
+                                    <span>
+                                        🚚 {{ __('messages.delivery_label') }}
+                                        <strong style="color: {{ $deliveryFee <= 0 ? 'var(--success)' : 'var(--text-primary)' }};">
+                                            {{ $deliveryFee <= 0 ? __('messages.free_upper') : '৳' . number_format($deliveryFee, 0) }}
+                                        </strong>
+                                        @if(($freeDeliveryThreshold ?? 0) > 0 && $product->display_price < $freeDeliveryThreshold && $deliveryFee > 0)
+                                            <span style="color: var(--success); font-weight: 700;">({{ app()->getLocale() === 'bn' ? __('messages.free_over', ['amount' => number_format($freeDeliveryThreshold, 0)]) : __('messages.free_over') . ' ৳' . number_format($freeDeliveryThreshold, 0) }})</span>
+                                        @endif
+                                    </span>
+                                    <span>⚡ {{ __('messages.express_1_3_days') }}</span>
+                                    <span>🛡️ {{ __('messages.check_and_pay') }}</span>
+                                </div>
+                                <div class="live-delivery-eta" style="font-size: 0.76rem; color: var(--accent-primary); font-weight: 700;">
+                                    📅 {{ __('messages.estimated_delivery_prefix') }} <span>{{ $etaStart }} – {{ $etaEnd }}</span>
+                                    <span style="color: var(--text-muted); font-weight: 500;">({{ __('messages.delivery_dhaka_range') }})</span>
+                                </div>
                             </div>
                         </form>
                     @else
@@ -443,11 +499,6 @@
                                 style="flex: 1; opacity: 0.6; cursor: not-allowed;">
                                 {{ __('messages.currently_out_of_stock') }}
                             </button>
-                            @php
-                                $isInWishlist = \App\Models\Wishlist::where('product_id', $product->id)
-                                    ->where(auth()->check() ? ['user_id' => auth()->id()] : ['session_id' => session()->getId()])
-                                    ->exists();
-                            @endphp
                             <button type="button" class="btn-cyber-wishlist {{ $isInWishlist ? 'in-wishlist' : '' }}"
                                 onclick="toggleWishlist({{ $product->id }}, this)" title="{{ __('messages.add_to_wishlist') }}"
                                 style="padding: 0 16px; border: 1px solid var(--border-color); background: var(--bg-card); border-radius: var(--radius-md); display: flex; align-items: center; justify-content: center; color: {{ $isInWishlist ? '#ef4444' : 'var(--text-primary)' }}; cursor: pointer; transition: all 0.2s ease; min-width: 56px;">

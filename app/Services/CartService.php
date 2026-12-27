@@ -188,4 +188,54 @@ class CartService
         $globalCharge = Setting::get('global_delivery_charge', 50);
         return (float) $globalCharge;
     }
+
+    /**
+     * Resolve currently applied session promo code against the given cart subtotal.
+     *
+     * @return array{coupon: ?\App\Models\Coupon, code: ?string, discount: float}
+     */
+    public static function resolveAppliedCoupon(float $subtotal): array
+    {
+        $code = strtoupper(trim((string) session('applied_coupon_code', '')));
+        if ($code === '' || $subtotal <= 0 || !\Illuminate\Support\Facades\Schema::hasTable('coupons')) {
+            return ['coupon' => null, 'code' => null, 'discount' => 0.0];
+        }
+
+        $coupon = \App\Models\Coupon::where('code', $code)->first();
+        if (!$coupon) {
+            session()->forget('applied_coupon_code');
+            return ['coupon' => null, 'code' => null, 'discount' => 0.0];
+        }
+
+        $check = $coupon->validateForSubtotal($subtotal);
+        if (!$check['valid']) {
+            return ['coupon' => null, 'code' => null, 'discount' => 0.0];
+        }
+
+        return [
+            'coupon' => $coupon,
+            'code' => $coupon->code,
+            'discount' => (float) $check['discount'],
+        ];
+    }
+
+    /**
+     * All 64 districts of Bangladesh (top e-commerce hubs listed first for quick selection).
+     *
+     * @return string[]
+     */
+    public static function bdDistricts(): array
+    {
+        return [
+            'Dhaka', 'Chattogram', 'Sylhet', 'Gazipur', 'Narayanganj', 'Cumilla', 'Rajshahi', 'Khulna',
+            'Barishal', 'Rangpur', 'Mymensingh', 'Bogura', 'Jashore', 'Noakhali', 'Feni', 'Tangail',
+            'Cox\'s Bazar', 'Brahmanbaria', 'Narsingdi', 'Dinajpur', 'Kushtia', 'Pabna', 'Sirajganj',
+            'Faridpur', 'Manikganj', 'Munshiganj', 'Chandpur', 'Lakshmipur', 'Habiganj', 'Moulvibazar',
+            'Sunamganj', 'Kishoreganj', 'Jamalpur', 'Netrokona', 'Sherpur', 'Gopalganj', 'Madaripur',
+            'Rajbari', 'Shariatpur', 'Bagerhat', 'Chuadanga', 'Jhenaidah', 'Magura', 'Meherpur',
+            'Narail', 'Satkhira', 'Barguna', 'Bhola', 'Jhalokati', 'Patuakhali', 'Pirojpur',
+            'Bandarban', 'Khagrachhari', 'Rangamati', 'Joypurhat', 'Naogaon', 'Natore', 'Chapainawabganj',
+            'Gaibandha', 'Kurigram', 'Lalmonirhat', 'Nilphamari', 'Panchagarh', 'Thakurgaon',
+        ];
+    }
 }

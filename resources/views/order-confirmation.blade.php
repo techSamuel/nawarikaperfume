@@ -51,6 +51,12 @@
                     <span>{{ __('messages.subtotal') }}</span>
                     <span>৳{{ number_format($order->subtotal, 2) }}</span>
                 </div>
+                @if((float) ($order->discount ?? 0) > 0)
+                    <div class="cart-summary-row" style="color: #34d399; font-weight: 700;">
+                        <span>{{ __('messages.discount') }}{{ $order->coupon_code ? ' (' . $order->coupon_code . ')' : '' }}</span>
+                        <span>-৳{{ number_format((float) $order->discount, 2) }}</span>
+                    </div>
+                @endif
                 <div class="cart-summary-row">
                     <span>{{ __('messages.shipping') }}</span>
                     <span>{{ $order->shipping == 0 ? __('messages.free') : '৳' . number_format($order->shipping, 2) }}</span>
@@ -71,6 +77,38 @@
                 {{ $order->city }}{{ $order->state ? ', ' . $order->state : '' }}{{ $order->zip ? ' - ' . $order->zip : '' }}
             </p>
         </div>
+
+        @if(isset($postUpsellProducts) && $postUpsellProducts->count() > 0)
+        <div class="form-card" id="postOrderUpsellCard" style="margin-bottom:20px; border:1px solid rgba(16,185,129,0.4); background:linear-gradient(135deg, rgba(16,185,129,0.08), rgba(168,85,247,0.06));">
+            <div style="display:inline-flex; align-items:center; gap:6px; font-size:0.74rem; font-weight:800; padding:4px 10px; border-radius:999px; background:rgba(16,185,129,0.16); color:#34d399; margin-bottom:10px;">
+                {{ __('messages.post_upsell_badge') }}
+            </div>
+            <h2 style="margin-bottom:4px;">{{ __('messages.post_upsell_title') }}</h2>
+            <p style="font-size:0.84rem; color:var(--text-secondary); margin:0 0 14px;">{{ __('messages.post_upsell_sub') }}</p>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
+                @foreach($postUpsellProducts as $up)
+                    <div style="display:flex; align-items:center; gap:12px; padding:10px; border-radius:10px; background:var(--bg-card); border:1px solid var(--border-color); text-align:left;">
+                        <div style="width:52px; height:52px; border-radius:8px; overflow:hidden; background:var(--bg-secondary); flex-shrink:0; display:flex; align-items:center; justify-content:center;">
+                            @if($up->image)
+                                <img src="{{ asset('uploads/' . $up->image) }}" alt="{{ $up->name }}" width="52" height="52" style="width:100%; height:100%; object-fit:cover;">
+                            @else
+                                🧴
+                            @endif
+                        </div>
+                        <div style="flex:1; min-width:0;">
+                            <div style="font-size:0.84rem; font-weight:700; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ $up->translated_name }}</div>
+                            <div style="font-size:0.82rem; font-weight:800; color:var(--accent-primary); margin:2px 0 6px;">৳{{ number_format((float) $up->display_price, 0) }} <span style="font-size:0.7rem; color:#34d399; font-weight:600;">+ ৳0 {{ __('messages.shipping') }}</span></div>
+                            <form action="{{ route('order.add-upsell', $order->order_number) }}" method="POST" style="margin:0;">
+                                @csrf
+                                <input type="hidden" name="product_id" value="{{ $up->id }}">
+                                <button type="submit" class="btn btn-primary btn-sm" style="padding:5px 12px; font-size:0.76rem; font-weight:700;">{{ __('messages.post_upsell_btn') }}</button>
+                            </form>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+        @endif
 
         <div class="form-card">
             <h2>{{ __('messages.what_happens_next') }}</h2>

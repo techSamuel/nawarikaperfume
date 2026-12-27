@@ -92,10 +92,32 @@
                 </div>
 
                 <div class="sidebar-cart-totals">
+                    {{-- PROMO CODE BOX (AJAX, no nested form) --}}
+                    <div style="margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px dashed var(--border-color);">
+                        @if(!empty($couponCode))
+                            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 9px; border-radius:7px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35);">
+                                <span style="font-size:0.78rem; font-weight:700; color:#34d399;">🎟️ {{ $couponCode }} (-৳{{ number_format($discount ?? 0, 0) }})</span>
+                                <button type="button" onclick="removeSidebarCoupon()" style="background:none; border:none; color:#f87171; font-size:0.75rem; font-weight:700; cursor:pointer; text-decoration:underline;">{{ __('messages.remove') }}</button>
+                            </div>
+                        @else
+                            <div style="display:flex; gap:6px;">
+                                <input type="text" id="sidebarCouponCode" class="form-control" placeholder="{{ __('messages.promo_placeholder') }}" style="flex:1; padding:6px 10px; font-size:0.8rem; text-transform:uppercase;">
+                                <button type="button" onclick="applySidebarCoupon(this)" class="btn btn-outline btn-sm" style="padding:6px 12px; font-size:0.78rem; font-weight:700;">{{ __('messages.apply') }}</button>
+                            </div>
+                            <div id="sidebarCouponMsg" style="font-size:0.74rem; margin-top:4px; display:none;"></div>
+                        @endif
+                    </div>
+
                     <div class="sidebar-cart-row">
                         <span>{{ __('messages.subtotal') }}</span>
                         <span>৳{{ number_format($subtotal, 2) }}</span>
                     </div>
+                    @if(($discount ?? 0) > 0)
+                        <div class="sidebar-cart-row" style="color: #34d399; font-weight: 700;">
+                            <span>{{ __('messages.discount') }} ({{ $couponCode }})</span>
+                            <span>-৳{{ number_format($discount, 2) }}</span>
+                        </div>
+                    @endif
                     <div class="sidebar-cart-row">
                         <span>{{ __('messages.shipping') }}</span>
                         <span
@@ -181,6 +203,15 @@
                         <label for="sidebar_phone">{{ __('messages.phone_number') }} *</label>
                         <input type="tel" inputmode="tel" id="sidebar_phone" name="phone" class="form-control"
                             value="{{ auth()->user()?->phone }}" placeholder="01XXXXXXXXX" autocomplete="tel" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="sidebar_city">{{ __('messages.district_label') }}</label>
+                        <select id="sidebar_city" name="city" class="form-control">
+                            <option value="">{{ __('messages.select_district') }}</option>
+                            @foreach(($bdDistricts ?? \App\Services\CartService::bdDistricts()) as $dist)
+                                <option value="{{ $dist }}" {{ (auth()->user()?->city ?? '') === $dist ? 'selected' : '' }}>{{ $dist }}</option>
+                            @endforeach
+                        </select>
                     </div>
                     <div class="form-group">
                         <label for="sidebar_address">{{ __('messages.full_address') }} *</label>

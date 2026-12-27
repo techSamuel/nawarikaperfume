@@ -8,7 +8,7 @@ class Order extends Model
 {
     protected $fillable = [
         'user_id', 'order_number', 'name', 'email', 'phone',
-        'address', 'city', 'state', 'zip', 'subtotal', 'shipping',
+        'address', 'city', 'state', 'zip', 'subtotal', 'coupon_code', 'discount', 'shipping',
         'total', 'status', 'payment_method', 'order_source', 'notes',
         'ip_address', 'user_agent', 'device_type', 'browser',
         'platform', 'timezone', 'country', 'fbp', 'fbc', 'external_id',
@@ -21,6 +21,7 @@ class Order extends Model
 
     protected $casts = [
         'subtotal' => 'decimal:2',
+        'discount' => 'decimal:2',
         'shipping' => 'decimal:2',
         'total' => 'decimal:2',
         'capi_purchase_sent_at' => 'datetime',

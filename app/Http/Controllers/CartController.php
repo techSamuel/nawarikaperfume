@@ -18,13 +18,16 @@ class CartController extends Controller
         $subtotal = $resolved['subtotal'];
 
         $shipping = $subtotal > 0 ? CartService::calculateShipping($cart, $subtotal) : 0;
-        $total = $subtotal + $shipping;
+        $couponData = CartService::resolveAppliedCoupon($subtotal);
+        $couponCode = $couponData['code'];
+        $discount = $couponData['discount'];
+        $total = max(0, $subtotal - $discount) + $shipping;
         $rawThreshold = \App\Models\Setting::get('free_delivery_threshold');
         $freeDeliveryThreshold = ($rawThreshold !== null && $rawThreshold !== '' && (float) $rawThreshold > 0)
             ? (float) $rawThreshold
             : null;
 
-        return view('cart', compact('cartItems', 'subtotal', 'shipping', 'total', 'freeDeliveryThreshold'));
+        return view('cart', compact('cartItems', 'subtotal', 'shipping', 'discount', 'couponCode', 'total', 'freeDeliveryThreshold'));
     }
 
     public function add(Request $request, $id)
@@ -292,5 +295,67 @@ class CartController extends Controller
         $cart = session()->get('cart', []);
         $count = array_sum(array_column($cart, 'quantity'));
         return response()->json(['count' => $count]);
+    }
+
+    public function applyCoupon(Request $request)
+    {
+        $request->validate(['code' => 'required|string|max:50']);
+        $code = strtoupper(trim((string) $request->input('code')));
+
+        $cart = session()->get('cart', []);
+        $resolved = CartService::resolveCartItems($cart);
+        $subtotal = (float) $resolved['subtotal'];
+
+        if ($subtotal <= 0) {
+            $msg = 'Add an item to your cart before applying a promo code.';
+            return ($request->ajax() || $request->wantsJson())
+                ? response()->json(['success' => false, 'message' => $msg], 422)
+                : back()->with('error', $msg);
+        }
+
+        $coupon = \App\Models\Coupon::where('code', $code)->first();
+        if (!$coupon) {
+            $msg = "Invalid promo code \"{$code}\".";
+            return ($request->ajax() || $request->wantsJson())
+                ? response()->json(['success' => false, 'message' => $msg], 422)
+                : back()->with('error', $msg);
+        }
+
+        $check = $coupon->validateForSubtotal($subtotal);
+        if (!$check['valid']) {
+            return ($request->ajax() || $request->wantsJson())
+                ? response()->json(['success' => false, 'message' => $check['error']], 422)
+                : back()->with('error', $check['error']);
+        }
+
+        session()->put('applied_coupon_code', $coupon->code);
+        $shipping = CartService::calculateShipping($cart, $subtotal);
+        $discount = (float) $check['discount'];
+        $total = max(0, $subtotal - $discount) + $shipping;
+        $msg = "Promo code {$coupon->code} applied! You saved ৳" . number_format($discount, 0) . '.';
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'code' => $coupon->code,
+                'discount' => $discount,
+                'total' => $total,
+                'message' => $msg,
+            ]);
+        }
+
+        return back()->with('success', $msg);
+    }
+
+    public function removeCoupon(Request $request)
+    {
+        session()->forget('applied_coupon_code');
+        $msg = 'Promo code removed.';
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json(['success' => true, 'message' => $msg]);
+        }
+
+        return back()->with('success', $msg);
     }
 }

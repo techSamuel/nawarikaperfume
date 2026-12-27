@@ -14,10 +14,36 @@ class HomeController extends Controller
 {
     public function index()
     {
-        $featuredProducts = Product::active()->featured()->inStock()->with('category')->orderBy('featured_order', 'asc')->orderBy('id', 'asc')->take(8)->get();
-        $categories = Category::active()->withCount('products')->get();
-        $newArrivals = Product::active()->inStock()->with('category')->orderBy('sort_order', 'asc')->orderBy('id', 'asc')->take(4)->get();
-        return view('home', compact('featuredProducts', 'categories', 'newArrivals'));
+        $homeData = \Illuminate\Support\Facades\Cache::remember('home_page_data_v1', 300, function () {
+            $featuredProducts = Product::active()
+                ->featured()
+                ->inStock()
+                ->with('category')
+                ->withAvg(['reviews as approved_reviews_avg_rating' => fn($q) => $q->where('is_approved', true)], 'rating')
+                ->withCount(['reviews as approved_reviews_count' => fn($q) => $q->where('is_approved', true)])
+                ->orderBy('featured_order', 'asc')
+                ->orderBy('id', 'asc')
+                ->take(8)
+                ->get();
+
+            $categories = Category::active()
+                ->withCount(['products' => fn($q) => $q->active()->inStock()])
+                ->get();
+
+            $newArrivals = Product::active()
+                ->inStock()
+                ->with('category')
+                ->withAvg(['reviews as approved_reviews_avg_rating' => fn($q) => $q->where('is_approved', true)], 'rating')
+                ->withCount(['reviews as approved_reviews_count' => fn($q) => $q->where('is_approved', true)])
+                ->orderBy('sort_order', 'asc')
+                ->orderBy('id', 'asc')
+                ->take(4)
+                ->get();
+
+            return compact('featuredProducts', 'categories', 'newArrivals');
+        });
+
+        return view('home', $homeData);
     }
 
     public function customCombo()

@@ -97,6 +97,9 @@
                     <a href="{{ route('admin.orders.create') }}" class="sidebar-link {{ request()->routeIs('admin.orders.create') ? 'active' : '' }}" style="padding-left: 20px;">
                         <span class="icon">💬</span> + WhatsApp / Messenger
                     </a>
+                    <a href="{{ route('admin.coupons.index') }}" class="sidebar-link {{ request()->routeIs('admin.coupons.*') ? 'active' : '' }}">
+                        <span class="icon">🎟️</span> Promo Codes
+                    </a>
                 </div>
                 <div class="sidebar-section">
                     <div class="sidebar-section-title">Users</div>

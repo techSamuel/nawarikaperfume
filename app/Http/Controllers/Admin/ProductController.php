@@ -194,7 +194,14 @@ class ProductController extends Controller
             File::makeDirectory($targetDir, 0755, true);
         }
 
-        $path = $file->store($directory, 'public');
+        $isImageUpload = str_starts_with((string) $file->getMimeType(), 'image/')
+            && !str_contains($directory, 'stickers');
+
+        if ($isImageUpload) {
+            $path = app(\App\Services\ImageOptimizationService::class)->storeOptimized($file, $directory, 1000, 82);
+        } else {
+            $path = $file->store($directory, 'public');
+        }
         if ($path === false || empty($path)) {
             throw ValidationException::withMessages([
                 $errorKey => 'Failed to save the uploaded file to disk. Please check uploads directory permissions.',
@@ -255,6 +262,7 @@ class ProductController extends Controller
         $this->syncComboItems($request, $product);
         $this->fillMissingFragranceMetadata($product);
         Cache::forget('quick_featured_products');
+        Cache::forget('home_page_data_v1');
         Cache::forget('sitemap_xml_v1');
 
         return redirect()->route('admin.products.index')->with('success', 'Product created successfully.');
@@ -359,6 +367,7 @@ class ProductController extends Controller
         $this->syncComboItems($request, $product);
         $this->fillMissingFragranceMetadata($product);
         Cache::forget('quick_featured_products');
+        Cache::forget('home_page_data_v1');
         Cache::forget('sitemap_xml_v1');
 
         return redirect()->route('admin.products.index')->with('success', 'Product updated successfully.');
@@ -371,6 +380,7 @@ class ProductController extends Controller
         }
         $product->delete();
         Cache::forget('quick_featured_products');
+        Cache::forget('home_page_data_v1');
         Cache::forget('sitemap_xml_v1');
 
         return redirect()->route('admin.products.index')->with('success', 'Product deleted successfully.');

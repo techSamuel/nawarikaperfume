@@ -90,9 +90,14 @@
     <link rel="preconnect" href="https://connect.facebook.net" crossorigin>
 
     <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ file_exists(public_path('css/app.css')) ? filemtime(public_path('css/app.css')) : time() }}">
-    <!-- Non-blocking Google Fonts -->
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Orbitron:wght@400;700&family=Space+Grotesk:wght@300;400;700&display=swap" media="print" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Orbitron:wght@400;700&family=Space+Grotesk:wght@300;400;700&display=swap"></noscript>
+    <!-- Non-blocking Google Fonts (trimmed to active Outfit + Hind Siliguri families only) -->
+    @php
+        $googleFontsUrl = app()->getLocale() === 'bn'
+            ? 'https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap'
+            : 'https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Hind+Siliguri:wght@400;600;700&display=swap';
+    @endphp
+    <link rel="stylesheet" href="{{ $googleFontsUrl }}" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="{{ $googleFontsUrl }}"></noscript>
     <style>
         html[lang="bn"] body {
             font-family: 'Hind Siliguri', 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -515,7 +520,12 @@
                     <a href="{{ route('wishlist.index') }}" class="nav-icon-link" title="{{ __('messages.wishlist') }}">
                         <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="2" fill="none"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
                         @php
-                            $wishlistCount = \App\Models\Wishlist::where(auth()->check() ? ['user_id' => auth()->id()] : ['session_id' => session()->getId()])->count();
+                            if (session()->has('wishlist_count')) {
+                                $wishlistCount = (int) session('wishlist_count');
+                            } else {
+                                $wishlistCount = \App\Models\Wishlist::where(auth()->check() ? ['user_id' => auth()->id()] : ['session_id' => session()->getId()])->count();
+                                session()->put('wishlist_count', $wishlistCount);
+                            }
                         @endphp
                         <span class="cart-badge" id="navWishlistBadge" style="{{ $wishlistCount > 0 ? 'display:inline-flex;' : 'display:none;' }}">{{ $wishlistCount }}</span>
                     </a>
@@ -1010,8 +1020,35 @@
 
         function initSidebarInputs(sidebar) {
             const formEl = sidebar.querySelector('#quickCheckoutForm');
-            const inputs = sidebar.querySelectorAll('#quickCheckoutForm input, #quickCheckoutForm textarea');
+            const inputs = sidebar.querySelectorAll('#quickCheckoutForm input, #quickCheckoutForm textarea, #quickCheckoutForm select');
             let matchDebounce = null;
+
+            // Returning-buyer autofill (populates only blank fields)
+            if (formEl) {
+                try {
+                    const saved = JSON.parse(localStorage.getItem('nawarika_buyer_v1') || 'null');
+                    if (saved && typeof saved === 'object') {
+                        ['name', 'phone', 'city', 'address'].forEach(field => {
+                            const el = formEl.querySelector(`[name="${field}"]`);
+                            if (el && !el.value && saved[field]) el.value = saved[field];
+                        });
+                    }
+                } catch (e) {}
+
+                formEl.addEventListener('submit', function () {
+                    try {
+                        const payload = {
+                            name: formEl.querySelector('[name="name"]')?.value || '',
+                            phone: formEl.querySelector('[name="phone"]')?.value || '',
+                            city: formEl.querySelector('[name="city"]')?.value || '',
+                            address: formEl.querySelector('[name="address"]')?.value || ''
+                        };
+                        if (payload.phone || payload.name) {
+                            localStorage.setItem('nawarika_buyer_v1', JSON.stringify(payload));
+                        }
+                    } catch (e) {}
+                });
+            }
 
             inputs.forEach(input => {
                 input.addEventListener('focus', () => {
@@ -1021,7 +1058,7 @@
                         }, 200);
                     }
                 });
-                if (['name', 'phone', 'email', 'address'].includes(input.name)) {
+                if (['name', 'phone', 'email', 'city', 'address'].includes(input.name)) {
                     input.addEventListener('input', () => {
                         clearTimeout(matchDebounce);
                         matchDebounce = setTimeout(() => {
@@ -1034,6 +1071,53 @@
                     });
                 }
             });
+        }
+
+        function applySidebarCoupon(btn) {
+            const input = document.getElementById('sidebarCouponCode');
+            const msg = document.getElementById('sidebarCouponMsg');
+            const code = (input?.value || '').trim();
+            if (!code) return;
+            if (btn) btn.disabled = true;
+
+            fetch('{{ route("cart.coupon.apply") }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify({ code })
+            })
+            .then(r => r.json().then(d => ({ ok: r.ok, data: d })))
+            .then(({ ok, data }) => {
+                if (ok && data.success) {
+                    if (typeof showToast === 'function') showToast(data.message || 'Promo code applied!', 'success');
+                    openCheckoutSidebar(true);
+                } else {
+                    if (msg) {
+                        msg.style.display = 'block';
+                        msg.style.color = '#f87171';
+                        msg.textContent = data.message || 'Invalid coupon code.';
+                    }
+                    if (btn) btn.disabled = false;
+                }
+            })
+            .catch(() => {
+                if (btn) btn.disabled = false;
+            });
+        }
+
+        function removeSidebarCoupon() {
+            fetch('{{ route("cart.coupon.remove") }}', {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                }
+            }).then(() => openCheckoutSidebar(true));
         }
 
         function quickUpsellAdd(productId, btn) {

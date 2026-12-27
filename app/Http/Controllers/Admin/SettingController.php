@@ -50,9 +50,13 @@ class SettingController extends Controller
         $currentTab = $request->input('current_tab', 'general');
         $data = $request->except(['_token', 'current_tab']);
 
-        // Handle all file uploads dynamically
+        // Handle all file uploads dynamically (auto-optimize hero sliders & banners to WebP)
+        $optimizer = app(\App\Services\ImageOptimizationService::class);
         foreach ($request->allFiles() as $key => $file) {
-            $path = $file->store('settings', 'public');
+            $isSliderOrBanner = str_contains($key, 'slider') || str_contains($key, 'preview') || str_contains($key, 'default_perfume');
+            $path = $isSliderOrBanner
+                ? $optimizer->storeOptimized($file, 'settings', 1600, 82)
+                : $file->store('settings', 'public');
             $data[$key] = $path;
         }
 
@@ -68,6 +72,7 @@ class SettingController extends Controller
         }
 
         \Illuminate\Support\Facades\Cache::forget('site_settings');
+        \Illuminate\Support\Facades\Cache::forget('home_page_data_v1');
 
         return redirect()->route('admin.settings.index', ['tab' => $currentTab])->with('success', 'Settings updated successfully.');
     }
@@ -223,5 +228,96 @@ class SettingController extends Controller
         ];
 
         return response()->json($redx->testConnection($override));
+    }
+
+    public function clearAllCaches(Request $request)
+    {
+        try {
+            \Illuminate\Support\Facades\Artisan::call('optimize:clear');
+            $optimizeOutput = \Illuminate\Support\Facades\Artisan::output();
+            \Illuminate\Support\Facades\Artisan::call('view:clear');
+            \Illuminate\Support\Facades\Artisan::call('cache:clear');
+            \Illuminate\Support\Facades\Artisan::call('config:clear');
+            \Illuminate\Support\Facades\Artisan::call('route:clear');
+            foreach (['site_settings', 'nav_categories', 'quick_featured_products', 'home_page_data_v1', 'sitemap_xml_v1'] as $k) {
+                \Illuminate\Support\Facades\Cache::forget($k);
+            }
+
+            if ($request->isMethod('post')) {
+                return back()->with('success', 'All application, view, config, route, and store caches cleared!');
+            }
+
+            return response(
+                'All caches cleared successfully! (config, cache, views, routes, site_settings, home_page)<br><pre>' . e($optimizeOutput) . '</pre>',
+                200,
+                ['Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0']
+            );
+        } catch (\Throwable $e) {
+            if ($request->isMethod('post')) {
+                return back()->with('error', 'Failed to clear caches: ' . $e->getMessage());
+            }
+            return response('Error: ' . e($e->getMessage()), 500);
+        }
+    }
+
+    public function runMigrations(Request $request)
+    {
+        try {
+            \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
+            $output = trim(\Illuminate\Support\Facades\Artisan::output());
+            if ($request->isMethod('post')) {
+                return back()->with('success', 'Migrations executed: ' . ($output ?: 'Nothing to migrate.'));
+            }
+            return response('Migrations ran successfully! <br><pre>' . e($output) . '</pre>', 200);
+        } catch (\Throwable $e) {
+            if ($request->isMethod('post')) {
+                return back()->with('error', 'Migration failed: ' . $e->getMessage());
+            }
+            return response('Error: ' . e($e->getMessage()), 500);
+        }
+    }
+
+    public function optimizeImages(Request $request, \App\Services\ImageOptimizationService $optimizer)
+    {
+        $prune = $request->boolean('prune_orphans', true);
+        $res = $optimizer->optimizeExistingUploads($prune, 100 * 1024);
+
+        return back()->with(
+            'success',
+            "Image optimization complete: {$res['converted']} image(s) converted to WebP (saved {$res['saved_kb']} KB), {$res['pruned_orphans']} orphan file(s) cleaned."
+        );
+    }
+
+    public function downloadDatabaseBackup()
+    {
+        $tables = [
+            'settings', 'categories', 'products', 'product_reviews', 'screenshot_reviews',
+            'combo_bottle_variations', 'combo_packs', 'combo_perfumes', 'combo_perfume_stickers',
+            'coupons', 'orders', 'order_items', 'abandoned_checkouts', 'newsletter_subscribers', 'contact_messages',
+        ];
+
+        $snapshot = [
+            'app' => config('app.name', 'Nawarika'),
+            'exported_at' => now('Asia/Dhaka')->toIso8601String(),
+            'tables' => [],
+        ];
+
+        foreach ($tables as $table) {
+            if (\Illuminate\Support\Facades\Schema::hasTable($table)) {
+                $snapshot['tables'][$table] = \Illuminate\Support\Facades\DB::table($table)->get()->toArray();
+            }
+        }
+
+        $filename = 'nawarika-backup-' . now('Asia/Dhaka')->format('Y-m-d_His') . '.json';
+
+        return response(
+            json_encode($snapshot, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            200,
+            [
+                'Content-Type' => 'application/json; charset=utf-8',
+                'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+                'Cache-Control' => 'no-store, no-cache',
+            ]
+        );
     }
 }

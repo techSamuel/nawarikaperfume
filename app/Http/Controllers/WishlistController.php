@@ -69,6 +69,7 @@ class WishlistController extends Controller
         }
 
         $count = $this->getQuery()->count();
+        session()->put('wishlist_count', $count);
 
         if ($request->ajax() || $request->wantsJson()) {
             return response()->json([
@@ -92,6 +93,7 @@ class WishlistController extends Controller
     {
         $this->getQuery()->where('product_id', $productId)->delete();
         $count = $this->getQuery()->count();
+        session()->put('wishlist_count', $count);
 
         if (request()->ajax() || request()->wantsJson()) {
             return response()->json([

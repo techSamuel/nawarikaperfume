@@ -12,7 +12,11 @@ class ShopController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Product::active()->inStock()->with('category');
+        $query = Product::active()
+            ->inStock()
+            ->with('category')
+            ->withAvg(['reviews as approved_reviews_avg_rating' => fn($q) => $q->where('is_approved', true)], 'rating')
+            ->withCount(['reviews as approved_reviews_count' => fn($q) => $q->where('is_approved', true)]);
 
         if ($request->filled('category')) {
             $categorySlug = trim((string) $request->category);
@@ -235,7 +239,11 @@ class ShopController extends Controller
             'currency' => 'BDT'
         ], [], $eventId);
 
-        return view('product', compact('product', 'relatedProducts', 'eventId', 'screenshotReviews', 'sizeVariants', 'freeDeliveryThreshold'));
+        $isInWishlist = \App\Models\Wishlist::where('product_id', $product->id)
+            ->where(auth()->check() ? ['user_id' => auth()->id()] : ['session_id' => session()->getId()])
+            ->exists();
+
+        return view('product', compact('product', 'relatedProducts', 'eventId', 'screenshotReviews', 'sizeVariants', 'freeDeliveryThreshold', 'isInWishlist'));
     }
 
     public function liveSearch(Request $request)

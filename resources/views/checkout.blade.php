@@ -37,6 +37,17 @@
                         @error('phone') <div class="form-error">{{ $message }}</div> @enderror
                     </div>
                     <div class="form-group">
+                        <label for="city">{{ __('messages.district_label') }}</label>
+                        @php $selectedCity = old('city', $user->city ?? ''); @endphp
+                        <select id="city" name="city" class="form-control">
+                            <option value="">{{ __('messages.select_district') }}</option>
+                            @foreach(($bdDistricts ?? \App\Services\CartService::bdDistricts()) as $dist)
+                                <option value="{{ $dist }}" {{ $selectedCity === $dist ? 'selected' : '' }}>{{ $dist }}</option>
+                            @endforeach
+                        </select>
+                        @error('city') <div class="form-error">{{ $message }}</div> @enderror
+                    </div>
+                    <div class="form-group">
                         <label for="address">{{ __('messages.full_address') }} *</label>
                         <textarea id="address" name="address" class="form-control" rows="3" placeholder="{{ __('messages.full_address_placeholder') }}" autocomplete="street-address" required>{{ old('address', $user->address ?? '') }}</textarea>
                         @error('address') <div class="form-error">{{ $message }}</div> @enderror
@@ -95,10 +106,33 @@
                         </div>
                     @endforeach
 
+                    {{-- PROMO CODE BOX (AJAX to avoid nested form) --}}
+                    <div style="margin: 12px 0 14px; padding: 10px 12px; border-radius: 10px; background: var(--bg-secondary); border: 1px solid var(--border-color);">
+                        <div style="font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">🎟️ {{ __('messages.promo_code') }}</div>
+                        @if(!empty($couponCode))
+                            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 10px; border-radius:8px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35);">
+                                <span style="font-size:0.82rem; font-weight:700; color:#34d399;">✓ {{ $couponCode }} (-৳{{ number_format($discount ?? 0, 2) }})</span>
+                                <button type="button" onclick="removeFullCheckoutCoupon()" style="background:none; border:none; color:#f87171; font-size:0.78rem; font-weight:700; cursor:pointer; text-decoration:underline;">{{ __('messages.remove') }}</button>
+                            </div>
+                        @else
+                            <div style="display:flex; gap:8px;">
+                                <input type="text" id="checkoutCouponCode" class="form-control" placeholder="{{ __('messages.promo_placeholder') }}" style="flex:1; padding:8px 10px; font-size:0.84rem; text-transform:uppercase;">
+                                <button type="button" onclick="applyFullCheckoutCoupon(this)" class="btn btn-outline btn-sm" style="white-space:nowrap; font-weight:700;">{{ __('messages.apply') }}</button>
+                            </div>
+                            <div id="checkoutCouponMsg" style="font-size:0.76rem; margin-top:5px; display:none;"></div>
+                        @endif
+                    </div>
+
                     <div class="cart-summary-row">
                         <span>{{ __('messages.subtotal') }}</span>
                         <span>৳{{ number_format($subtotal, 2) }}</span>
                     </div>
+                    @if(($discount ?? 0) > 0)
+                        <div class="cart-summary-row" style="color: #34d399; font-weight: 700;">
+                            <span>{{ __('messages.discount') }} ({{ $couponCode }})</span>
+                            <span>-৳{{ number_format($discount, 2) }}</span>
+                        </div>
+                    @endif
                     <div class="cart-summary-row">
                         <span>{{ __('messages.shipping') }}</span>
                         <span>{{ $shipping == 0 ? __('messages.free') : '৳' . number_format($shipping, 2) }}</span>
@@ -156,11 +190,80 @@
             items: {!! json_encode(array_map(fn($c) => ['item_id' => $c['id'], 'price' => $c['item_price'], 'quantity' => $c['quantity']], $checkoutContents)) !!}
         });
     }
+    function applyFullCheckoutCoupon(btn) {
+        const input = document.getElementById('checkoutCouponCode');
+        const msg = document.getElementById('checkoutCouponMsg');
+        const code = (input?.value || '').trim();
+        if (!code) return;
+        if (btn) btn.disabled = true;
+        fetch('{{ route("cart.coupon.apply") }}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify({ code })
+        })
+        .then(r => r.json().then(d => ({ ok: r.ok, data: d })))
+        .then(({ ok, data }) => {
+            if (ok && data.success) {
+                window.location.reload();
+            } else {
+                if (msg) {
+                    msg.style.display = 'block';
+                    msg.style.color = '#f87171';
+                    msg.textContent = data.message || 'Invalid coupon code.';
+                }
+                if (btn) btn.disabled = false;
+            }
+        })
+        .catch(() => { if (btn) btn.disabled = false; });
+    }
+
+    function removeFullCheckoutCoupon() {
+        fetch('{{ route("cart.coupon.remove") }}', {
+            method: 'POST',
+            headers: {
+                'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json'
+            }
+        }).then(() => window.location.reload());
+    }
+
     document.addEventListener('DOMContentLoaded', function () {
         const checkoutForm = document.querySelector('.checkout-page form[action*="/checkout"]');
         if (!checkoutForm) return;
+
+        // Returning-buyer autofill (populates only empty fields)
+        try {
+            const saved = JSON.parse(localStorage.getItem('nawarika_buyer_v1') || 'null');
+            if (saved && typeof saved === 'object') {
+                ['name', 'phone', 'city', 'address'].forEach(field => {
+                    const el = checkoutForm.querySelector(`[name="${field}"]`);
+                    if (el && !el.value && saved[field]) el.value = saved[field];
+                });
+            }
+        } catch (e) {}
+
+        checkoutForm.addEventListener('submit', function () {
+            try {
+                const payload = {
+                    name: checkoutForm.querySelector('[name="name"]')?.value || '',
+                    phone: checkoutForm.querySelector('[name="phone"]')?.value || '',
+                    city: checkoutForm.querySelector('[name="city"]')?.value || '',
+                    address: checkoutForm.querySelector('[name="address"]')?.value || ''
+                };
+                if (payload.phone || payload.name) {
+                    localStorage.setItem('nawarika_buyer_v1', JSON.stringify(payload));
+                }
+            } catch (e) {}
+        });
+
         let matchTimer = null;
-        checkoutForm.querySelectorAll('input[name="name"], input[name="phone"], input[name="email"], textarea[name="address"]').forEach(el => {
+        checkoutForm.querySelectorAll('input[name="name"], input[name="phone"], input[name="email"], select[name="city"], textarea[name="address"]').forEach(el => {
             el.addEventListener('blur', () => {
                 if (window.syncMetaCustomerMatch) window.syncMetaCustomerMatch(checkoutForm);
             });

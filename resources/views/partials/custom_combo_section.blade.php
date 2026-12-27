@@ -186,6 +186,17 @@
                 </div>
             </div>
 
+            {{-- Visual Combo Box Progress Bar (Mini Bottle Slots) --}}
+            <div id="comboSlotVisualWrap" style="margin-bottom: 14px; padding: 12px 14px; border-radius: 12px; background: var(--bg-secondary); border: 1px solid var(--border-color);">
+                <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 8px; gap: 8px; flex-wrap: wrap;">
+                    <span style="font-size: 0.78rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-secondary);">
+                        {{ __('messages.combo_box_slots_label') }}
+                    </span>
+                    <span id="comboSlotPercentText" style="font-size: 0.76rem; font-weight: 700; color: var(--accent-primary);">0%</span>
+                </div>
+                <div id="comboSlotVisualBar" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); gap: 6px;"></div>
+            </div>
+
             {{-- Selected Slots Summary Chips --}}
             <div class="combo-selected-chips" id="comboSelectedChips" style="display: none;"></div>
 
@@ -509,11 +520,45 @@
 
             const chipsWrap = document.getElementById('comboSelectedChips');
             const hiddenWrap = document.getElementById('comboHiddenPerfumeInputs');
+            const slotBar = document.getElementById('comboSlotVisualBar');
+            const slotPctEl = document.getElementById('comboSlotPercentText');
             chipsWrap.innerHTML = '';
             hiddenWrap.innerHTML = '';
 
             const entries = Object.entries(selectedPerfumes);
             chipsWrap.style.display = entries.length > 0 ? 'flex' : 'none';
+
+            const flatSlots = [];
+            entries.forEach(([pid, item]) => {
+                for (let s = 0; s < item.qty; s++) {
+                    flatSlots.push({ pid, name: item.name });
+                }
+            });
+
+            if (slotBar) {
+                slotBar.innerHTML = '';
+                const pct = activePackTarget > 0 ? Math.min(100, Math.round((total / activePackTarget) * 100)) : 0;
+                if (slotPctEl) {
+                    slotPctEl.textContent = `${total}/${activePackTarget} (${pct}%)`;
+                    slotPctEl.style.color = isComplete ? '#34d399' : 'var(--accent-primary)';
+                }
+                for (let idx = 0; idx < activePackTarget; idx++) {
+                    const slotItem = flatSlots[idx] || null;
+                    const slotEl = document.createElement('div');
+                    slotEl.style.cssText = slotItem
+                        ? 'padding:6px 6px; border-radius:8px; background:linear-gradient(135deg, rgba(16,185,129,0.18), rgba(124,58,237,0.18)); border:1px solid rgba(16,185,129,0.5); text-align:center; font-size:0.7rem; font-weight:700; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer;'
+                        : 'padding:6px 6px; border-radius:8px; background:var(--bg-card); border:1px dashed var(--border-color); text-align:center; font-size:0.7rem; font-weight:600; color:var(--text-muted);';
+                    if (slotItem) {
+                        const shortLabel = slotItem.name.length > 10 ? slotItem.name.slice(0, 9) + '…' : slotItem.name;
+                        slotEl.textContent = '🧴 ' + shortLabel;
+                        slotEl.title = `${slotItem.name} (click to remove 1)`;
+                        slotEl.onclick = () => adjustComboPerfume(slotItem.pid, -1);
+                    } else {
+                        slotEl.textContent = `#${idx + 1}`;
+                    }
+                    slotBar.appendChild(slotEl);
+                }
+            }
 
             entries.forEach(([pid, item]) => {
                 const chip = document.createElement('span');

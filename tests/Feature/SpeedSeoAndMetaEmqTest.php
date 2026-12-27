@@ -322,8 +322,17 @@ class SpeedSeoAndMetaEmqTest extends TestCase
         $res->assertSee('rel="preconnect" href="https://fonts.googleapis.com"', false);
         $res->assertSee('media="print" onload="this.media=\'all\'"', false);
         $res->assertSee('preload="none"', false);
-        $res->assertSee('defer src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"', false);
+        // Single/fallback hero slide avoids loading unused 140KB Swiper CDN
+        $res->assertDontSee('swiper-bundle.min.js', false);
         $res->assertDontSee('HT Bazar', false);
+
+        // Multi-slide hero loads Swiper deferred
+        Setting::updateOrCreate(['key' => 'slider_1_image'], ['value' => 'settings/s1.webp']);
+        Setting::updateOrCreate(['key' => 'slider_2_image'], ['value' => 'settings/s2.webp']);
+        Cache::flush();
+        $this->get(route('home'))
+            ->assertStatus(200)
+            ->assertSee('defer src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"', false);
     }
 
     public function test_transactional_and_search_pages_emit_noindex(): void

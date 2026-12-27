@@ -54,57 +54,10 @@ Route::post('/webhooks/steadfast', [\App\Http\Controllers\CourierWebhookControll
 Route::post('/webhooks/pathao', [\App\Http\Controllers\CourierWebhookController::class, 'pathao'])->name('webhooks.pathao');
 Route::post('/webhooks/redx', [\App\Http\Controllers\CourierWebhookController::class, 'redx'])->name('webhooks.redx');
 
-// Secret Artisan Routes
-Route::get('/run-migrations', function () {
-    try {
-        \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
-        return 'Migrations ran successfully! <br> Output: ' . \Illuminate\Support\Facades\Artisan::output();
-    } catch (\Exception $e) {
-        return 'Error: ' . $e->getMessage();
-    }
-});
-
-Route::get('/run-seed', function () {
-    try {
-        \Illuminate\Support\Facades\Artisan::call('db:seed', ['--force' => true]);
-        return 'Database seeded successfully! Admin user and products have been created. <br> Output: ' . \Illuminate\Support\Facades\Artisan::output();
-    } catch (\Exception $e) {
-        return 'Error: ' . $e->getMessage();
-    }
-});
-
-Route::get('/run-setup', function () {
-    try {
-        \Illuminate\Support\Facades\Artisan::call('key:generate', ['--force' => true]);
-        \Illuminate\Support\Facades\Artisan::call('config:clear');
-        \Illuminate\Support\Facades\Artisan::call('cache:clear');
-        return 'Setup completed! App Key Generated and Caches Cleared.';
-    } catch (\Exception $e) {
-        return 'Error: ' . $e->getMessage();
-    }
-});
-
-Route::get('/clear-cache', function () {
-    try {
-        \Illuminate\Support\Facades\Artisan::call('optimize:clear');
-        $optimizeOutput = \Illuminate\Support\Facades\Artisan::output();
-        \Illuminate\Support\Facades\Artisan::call('view:clear');
-        \Illuminate\Support\Facades\Artisan::call('cache:clear');
-        \Illuminate\Support\Facades\Artisan::call('config:clear');
-        \Illuminate\Support\Facades\Artisan::call('route:clear');
-        \Illuminate\Support\Facades\Cache::forget('site_settings');
-        \Illuminate\Support\Facades\Cache::forget('nav_categories');
-        \Illuminate\Support\Facades\Cache::forget('quick_featured_products');
-        \Illuminate\Support\Facades\Cache::forget('sitemap_xml_v1');
-
-        return response(
-            'All caches cleared successfully! (config, cache, views, routes, site_settings)<br><pre>' . e($optimizeOutput) . '</pre>',
-            200,
-            ['Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0']
-        );
-    } catch (\Exception $e) {
-        return response('Error: ' . e($e->getMessage()), 500);
-    }
+// Maintenance Utility Routes (Admin Authenticated Only)
+Route::middleware(['auth', \App\Http\Middleware\AdminMiddleware::class])->group(function () {
+    Route::get('/run-migrations', [\App\Http\Controllers\Admin\SettingController::class, 'runMigrations'])->name('maintenance.migrations');
+    Route::get('/clear-cache', [\App\Http\Controllers\Admin\SettingController::class, 'clearAllCaches'])->name('maintenance.clear-cache');
 });
 
 // Cart Routes
@@ -115,12 +68,15 @@ Route::patch('/cart/update/{id}', [CartController::class, 'update'])->name('cart
 Route::delete('/cart/remove/{id}', [CartController::class, 'remove'])->name('cart.remove');
 Route::post('/cart/clear', [CartController::class, 'clear'])->name('cart.clear');
 Route::get('/cart/count', [CartController::class, 'count'])->name('cart.count');
+Route::post('/cart/coupon/apply', [CartController::class, 'applyCoupon'])->name('cart.coupon.apply');
+Route::delete('/cart/coupon/remove', [CartController::class, 'removeCoupon'])->name('cart.coupon.remove');
 Route::get('/checkout/sidebar', [CheckoutController::class, 'sidebar'])->name('checkout.sidebar');
 
 // Checkout Routes (Public)
 Route::get('/checkout', [CheckoutController::class, 'index'])->name('checkout.index');
 Route::post('/checkout', [CheckoutController::class, 'store'])->name('checkout.store');
 Route::get('/order/confirmation/{orderNumber}', [CheckoutController::class, 'confirmation'])->name('order.confirmation');
+Route::post('/order/{orderNumber}/add-upsell', [CheckoutController::class, 'addPostOrderUpsell'])->name('order.add-upsell');
 
 // Authenticated Routes
 Route::middleware('auth')->group(function () {
@@ -199,6 +155,15 @@ Route::middleware(['auth', \App\Http\Middleware\AdminMiddleware::class])
 
         Route::get('/settings', [\App\Http\Controllers\Admin\SettingController::class, 'index'])->name('settings.index');
         Route::post('/settings', [\App\Http\Controllers\Admin\SettingController::class, 'store'])->name('settings.store');
+        Route::post('/settings/clear-cache', [\App\Http\Controllers\Admin\SettingController::class, 'clearAllCaches'])->name('settings.clear-cache');
+        Route::post('/settings/run-migrations', [\App\Http\Controllers\Admin\SettingController::class, 'runMigrations'])->name('settings.run-migrations');
+        Route::post('/settings/optimize-images', [\App\Http\Controllers\Admin\SettingController::class, 'optimizeImages'])->name('settings.optimize-images');
+        Route::get('/settings/backup-database', [\App\Http\Controllers\Admin\SettingController::class, 'downloadDatabaseBackup'])->name('settings.backup-db');
+
+        Route::get('/coupons', [\App\Http\Controllers\Admin\CouponController::class, 'index'])->name('coupons.index');
+        Route::post('/coupons', [\App\Http\Controllers\Admin\CouponController::class, 'store'])->name('coupons.store');
+        Route::patch('/coupons/{coupon}/toggle', [\App\Http\Controllers\Admin\CouponController::class, 'toggle'])->name('coupons.toggle');
+        Route::delete('/coupons/{coupon}', [\App\Http\Controllers\Admin\CouponController::class, 'destroy'])->name('coupons.destroy');
         Route::post('/settings/test-gemini', [\App\Http\Controllers\Admin\SettingController::class, 'testGemini'])->name('settings.test-gemini');
         Route::post('/settings/test-capi', [\App\Http\Controllers\Admin\SettingController::class, 'testCapi'])->name('settings.test-capi');
         Route::post('/settings/test-smtp', [\App\Http\Controllers\Admin\SettingController::class, 'testSmtp'])->name('settings.test-smtp');

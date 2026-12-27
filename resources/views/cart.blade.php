@@ -57,10 +57,37 @@
 
             <div class="cart-summary">
                 <h2>{{ __('messages.order_summary') }}</h2>
+
+                {{-- PROMO / COUPON CODE BOX --}}
+                <div style="margin: 12px 0 16px; padding: 12px; border-radius: 10px; background: var(--bg-secondary); border: 1px solid var(--border-color);">
+                    <div style="font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 8px;">🎟️ {{ __('messages.promo_code') }}</div>
+                    @if(!empty($couponCode))
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 10px; border-radius:8px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35);">
+                            <span style="font-size:0.84rem; font-weight:700; color:#34d399;">✓ {{ $couponCode }} (-৳{{ number_format($discount ?? 0, 2) }})</span>
+                            <form action="{{ route('cart.coupon.remove') }}" method="POST" style="margin:0;">
+                                @csrf
+                                <button type="submit" style="background:none; border:none; color:#f87171; font-size:0.78rem; font-weight:700; cursor:pointer; text-decoration:underline;">{{ __('messages.remove') }}</button>
+                            </form>
+                        </div>
+                    @else
+                        <form action="{{ route('cart.coupon.apply') }}" method="POST" style="display:flex; gap:8px;">
+                            @csrf
+                            <input type="text" name="code" class="form-control" placeholder="{{ __('messages.promo_placeholder') }}" style="flex:1; text-transform:uppercase; font-size:0.85rem; padding:8px 10px;" required>
+                            <button type="submit" class="btn btn-outline btn-sm" style="white-space:nowrap; font-weight:700;">{{ __('messages.apply') }}</button>
+                        </form>
+                    @endif
+                </div>
+
                 <div class="cart-summary-row">
                     <span>{{ __('messages.subtotal') }}</span>
                     <span>৳{{ number_format($subtotal, 2) }}</span>
                 </div>
+                @if(($discount ?? 0) > 0)
+                    <div class="cart-summary-row" style="color: #34d399; font-weight: 700;">
+                        <span>{{ __('messages.discount') }} ({{ $couponCode }})</span>
+                        <span>-৳{{ number_format($discount, 2) }}</span>
+                    </div>
+                @endif
                 <div class="cart-summary-row">
                     <span>{{ __('messages.shipping') }}</span>
                     <span>{{ $shipping == 0 ? __('messages.free') : '৳' . number_format($shipping, 2) }}</span>

@@ -1736,5 +1736,37 @@
             </button>
         </div>
     </form>
+
+    @if($tab == 'general')
+    <div style="margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--border-color);">
+        <h3 style="margin: 0 0 8px; font-size: 1.05rem;">🛠️ System Maintenance, WebP Optimization &amp; Database Backup</h3>
+        <p style="margin: 0 0 16px; color: var(--text-secondary); font-size: 0.85rem;">
+            Run secure admin-only maintenance tasks directly without public URLs. New product/category/slider uploads are automatically optimized to WebP; use the button below to convert older JPG/PNG images too.
+        </p>
+        <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center;">
+            <form action="{{ route('admin.settings.clear-cache') }}" method="POST" style="margin:0;">
+                @csrf
+                <button type="submit" class="btn btn-outline btn-sm" style="padding: 10px 16px; font-weight: 600;">
+                    🧹 Clear All Caches
+                </button>
+            </form>
+            <form action="{{ route('admin.settings.run-migrations') }}" method="POST" style="margin:0;" onsubmit="return confirm('Run pending database migrations now?');">
+                @csrf
+                <button type="submit" class="btn btn-outline btn-sm" style="padding: 10px 16px; font-weight: 600;">
+                    🗄️ Run Pending Migrations
+                </button>
+            </form>
+            <form action="{{ route('admin.settings.optimize-images') }}" method="POST" style="margin:0;" onsubmit="return confirm('Convert existing product/category/slider JPG/PNG images to WebP and clean unreferenced orphan files?');">
+                @csrf
+                <button type="submit" class="btn btn-outline btn-sm" style="padding: 10px 16px; font-weight: 600; border-color: rgba(16, 185, 129, 0.45); color: #34d399;">
+                    🖼️ Optimize Uploads to WebP
+                </button>
+            </form>
+            <a href="{{ route('admin.settings.backup-db') }}" class="btn btn-primary btn-sm" style="padding: 10px 16px; font-weight: 700;">
+                💾 Download Database Backup (.json)
+            </a>
+        </div>
+    </div>
+    @endif
 </div>
 @endsection

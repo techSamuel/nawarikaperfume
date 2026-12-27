@@ -43,11 +43,23 @@
         $canonicalParams['page'] = (int) request('page');
     }
     $shopCanonical = route('shop', $canonicalParams);
+    $hasFacetOrNonCanonicalFilter = request()->filled('search')
+        || request()->filled('gender')
+        || request()->filled('size')
+        || !empty($activeFamilies)
+        || !empty($activeNotes)
+        || !empty($activeOccasions)
+        || $activeOnSale
+        || request()->filled('min_price')
+        || request()->filled('max_price')
+        || (request()->filled('sort') && request('sort') !== 'latest')
+        || request()->boolean('live')
+        || $products->total() === 0;
 @endphp
 @section('title', $shopTitle)
 @section('meta_description', $shopDesc)
 @section('canonical', $shopCanonical)
-@if(request()->filled('search'))
+@if($hasFacetOrNonCanonicalFilter)
 @section('meta_robots', 'noindex, follow')
 @endif
 

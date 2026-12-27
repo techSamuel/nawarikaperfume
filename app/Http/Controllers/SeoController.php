@@ -53,7 +53,10 @@ class SeoController extends Controller
                 $addUrl(route($staticRoute), null, 'monthly', '0.5');
             }
 
-            $categories = Category::active()->orderBy('name')->get(['slug', 'updated_at']);
+            $categories = Category::active()
+                ->whereHas('products', fn($q) => $q->active()->inStock())
+                ->orderBy('name')
+                ->get(['slug', 'updated_at']);
             foreach ($categories as $category) {
                 $addUrl(
                     route('shop', ['category' => $category->slug]),

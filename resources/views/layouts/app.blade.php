@@ -18,7 +18,8 @@
             : $metaTitle;
         $resolvedMetaDesc = trim($__env->yieldContent('meta_description')) ?: $metaDesc;
         $resolvedOgImage = trim($__env->yieldContent('meta_image')) ?: $socialImage;
-        $resolvedCanonical = trim($__env->yieldContent('canonical')) ?: url()->current();
+        $resolvedCanonicalRaw = trim($__env->yieldContent('canonical')) ?: url()->current();
+        $resolvedCanonical = preg_replace('#^(https?://)www\.#i', '$1', $resolvedCanonicalRaw);
         $resolvedRobots = trim($__env->yieldContent('meta_robots')) ?: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
         $globalOrgLogo = !empty($settings['site_logo_dark']) ? asset('uploads/' . $settings['site_logo_dark']) : (!empty($settings['web_icon']) ? asset('uploads/' . $settings['web_icon']) : null);
         $globalSchema = [
@@ -456,8 +457,8 @@
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 2px;">
                         <span style="font-size:0.84rem; font-weight:600; color:var(--text-secondary);">🌐 {{ __('messages.language') }}</span>
                         <div class="nav-lang-switcher" aria-label="{{ __('messages.language') }}">
-                            <a href="{{ route('language.switch', 'en') }}" class="nav-lang-btn {{ app()->getLocale() === 'en' ? 'is-active' : '' }}">EN</a>
-                            <a href="{{ route('language.switch', 'bn') }}" class="nav-lang-btn {{ app()->getLocale() === 'bn' ? 'is-active' : '' }}">বাংলা</a>
+                            <a href="{{ route('language.switch', 'en') }}" rel="nofollow" class="nav-lang-btn {{ app()->getLocale() === 'en' ? 'is-active' : '' }}">EN</a>
+                            <a href="{{ route('language.switch', 'bn') }}" rel="nofollow" class="nav-lang-btn {{ app()->getLocale() === 'bn' ? 'is-active' : '' }}">বাংলা</a>
                         </div>
                     </div>
                     @guest
@@ -474,8 +475,8 @@
 
             <div class="navbar-actions">
                 <div class="nav-lang-switcher" id="navbarLangSwitcher" role="group" aria-label="{{ __('messages.language') }}" title="{{ __('messages.language') }}">
-                    <a href="{{ route('language.switch', 'en') }}" class="nav-lang-btn {{ app()->getLocale() === 'en' ? 'is-active' : '' }}" hreflang="en">EN</a>
-                    <a href="{{ route('language.switch', 'bn') }}" class="nav-lang-btn {{ app()->getLocale() === 'bn' ? 'is-active' : '' }}" hreflang="bn">বাং</a>
+                    <a href="{{ route('language.switch', 'en') }}" rel="nofollow" class="nav-lang-btn {{ app()->getLocale() === 'en' ? 'is-active' : '' }}">EN</a>
+                    <a href="{{ route('language.switch', 'bn') }}" rel="nofollow" class="nav-lang-btn {{ app()->getLocale() === 'bn' ? 'is-active' : '' }}">বাং</a>
                 </div>
                 <button id="themeToggle" type="button" class="btn btn-sm btn-outline" style="padding: 6px 10px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px; font-size: 0.78rem; font-weight: 700; white-space: nowrap;" aria-label="Toggle Theme (Auto BD Time / Light / Dark)" title="Theme Mode">
                     <span id="themeToggleIcon">🌗</span>

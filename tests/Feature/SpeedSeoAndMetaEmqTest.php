@@ -398,4 +398,53 @@ class SpeedSeoAndMetaEmqTest extends TestCase
                 && empty($ud['em']);
         });
     }
+
+    public function test_search_console_indexing_hygiene_blocks_redirects_soft404_and_duplicates(): void
+    {
+        $this->configureMeta();
+
+        // 1. robots.txt blocks redirect/API/live endpoints
+        $robots = file_get_contents(public_path('robots.txt'));
+        $this->assertStringContainsString('Disallow: /language/', $robots);
+        $this->assertStringContainsString('Disallow: /track-order', $robots);
+        $this->assertStringContainsString('Disallow: /checkout/sidebar', $robots);
+        $this->assertStringContainsString('Disallow: /*?live=1', $robots);
+
+        // 2. .htaccess enforces canonical non-www HTTPS redirect
+        $htaccess = file_get_contents(public_path('.htaccess'));
+        $this->assertStringContainsString('RewriteCond %{HTTP_HOST} ^www\.(.+)$ [NC]', $htaccess);
+
+        // 3. Language switcher links carry rel="nofollow" and redirect sends X-Robots-Tag: noindex, nofollow
+        $home = $this->get(route('home'));
+        $home->assertOk();
+        $home->assertSee('rel="nofollow"', false);
+        $langRes = $this->from(route('home'))->get(route('language.switch', 'en'));
+        $langRes->assertRedirect();
+        $this->assertSame('noindex, nofollow', $langRes->headers->get('X-Robots-Tag'));
+
+        // 4. Non-JSON GET /track-order with empty query redirects cleanly instead of 400 crawler error
+        $trackBotRes = $this->get(route('order.track'));
+        $trackBotRes->assertRedirect(route('order.track.page'));
+        $this->assertSame('noindex, nofollow', $trackBotRes->headers->get('X-Robots-Tag'));
+
+        // 5. Auth pages & /track emit noindex + canonical
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertSee('<meta name="robots" content="noindex, nofollow">', false)
+            ->assertSee('<link rel="canonical"', false);
+        $this->get(route('order.track.page'))
+            ->assertOk()
+            ->assertSee('<meta name="robots" content="noindex, follow">', false);
+
+        // 6. Invalid category slug returns 404 (not Soft 404 200), and faceted shop filters emit noindex, follow
+        $this->get(route('shop', ['category' => 'non-existent-category-slug']))->assertNotFound();
+        $this->get(route('shop', ['gender' => 'male']))->assertOk()->assertSee('noindex, follow', false);
+
+        // 7. Empty category is excluded from sitemap.xml (prevents Soft 404)
+        Category::create(['name' => 'Empty Cat', 'slug' => 'empty-cat-no-products', 'is_active' => true]);
+        Cache::forget('sitemap_xml_v1');
+        $sitemap = $this->get('/sitemap.xml');
+        $sitemap->assertOk();
+        $sitemap->assertDontSee('empty-cat-no-products', false);
+    }
 }

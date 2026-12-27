@@ -15,7 +15,11 @@ class ShopController extends Controller
         $query = Product::active()->inStock()->with('category');
 
         if ($request->filled('category')) {
-            $query->whereHas('category', fn($q) => $q->where('slug', $request->category));
+            $categorySlug = trim((string) $request->category);
+            if (!Category::active()->where('slug', $categorySlug)->exists()) {
+                abort(404);
+            }
+            $query->whereHas('category', fn($q) => $q->where('slug', $categorySlug));
         }
 
         $searchEventId = null;

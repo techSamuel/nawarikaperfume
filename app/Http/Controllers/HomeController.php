@@ -58,10 +58,14 @@ class HomeController extends Controller
         $query = trim($request->input('query', ''));
 
         if (empty($query)) {
+            if (!$request->expectsJson() && !$request->ajax()) {
+                return redirect()->route('order.track.page')
+                    ->header('X-Robots-Tag', 'noindex, nofollow');
+            }
             return response()->json([
                 'success' => false,
                 'message' => 'Please enter your Order Number or Phone Number.'
-            ], 400);
+            ], 400, ['X-Robots-Tag' => 'noindex, nofollow']);
         }
 
         $cleanQuery = preg_replace('/[^\w\-]/', '', $query);
@@ -131,7 +135,7 @@ class HomeController extends Controller
         return response()->json([
             'success' => true,
             'orders' => $formattedOrders,
-        ]);
+        ], 200, ['X-Robots-Tag' => 'noindex, nofollow']);
     }
 
     public function switchLanguage($locale)
@@ -140,7 +144,7 @@ class HomeController extends Controller
             session()->put('app_locale', $locale);
             cookie()->queue('app_locale', $locale, 60 * 24 * 365);
         }
-        return back();
+        return back()->header('X-Robots-Tag', 'noindex, nofollow');
     }
 
     public function contact()

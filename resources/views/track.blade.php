@@ -1,6 +1,7 @@
 @extends('layouts.app')
 @section('title', __('messages.track_order_title'))
 @section('meta_description', 'Track your order delivery status in real time using your phone number or order number — no login required.')
+@section('meta_robots', 'noindex, follow')
 
 @section('content')
 <div style="padding: 40px 0; min-height: 60vh;">

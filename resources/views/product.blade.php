@@ -1,5 +1,6 @@
 @extends('layouts.app')
 @section('title', $product->translated_name)
+@section('canonical', route('product.show', $product->slug))
 @if($product->seo_description)
 @section('meta_description', $product->seo_description)
 @endif
@@ -65,6 +66,11 @@
         ? $product->updated_at->copy()->startOfDay()->toIso8601String()
         : now()->startOfDay()->toIso8601String();
 
+    $productMlSize = $product->ml_label;
+    $productGroupId = !empty($product->perfume_name)
+        ? \Illuminate\Support\Str::slug($product->perfume_name . '-' . ($product->gender ?: 'unisex'))
+        : null;
+
     $productSchema = array_filter([
         '@type' => 'Product',
         'name' => $product->name,
@@ -73,6 +79,8 @@
         'description' => $product->seoDescription(300),
         'sku' => (string) $product->id,
         'productID' => (string) $product->id,
+        'inProductGroupWithID' => $productGroupId ?: null,
+        'size' => (!empty($productMlSize) && strtolower($productMlSize) !== 'combo') ? $productMlSize : null,
         'category' => $product->category?->name,
         'brand' => [
             '@type' => 'Brand',

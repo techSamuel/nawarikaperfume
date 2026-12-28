@@ -555,4 +555,100 @@ class SpeedSeoAndMetaEmqTest extends TestCase
         $sitemap->assertOk();
         $sitemap->assertDontSee('empty-cat-no-products', false);
     }
+
+    public function test_pixel_and_capi_audit_fixes_viewcontent_js_combo_dedup_search_contact_subscribe_and_upsell_purchase(): void
+    {
+        Http::fake(['https://graph.facebook.com/*' => Http::response(['events_received' => 1], 200)]);
+        $this->configureMeta();
+        Setting::updateOrCreate(['key' => 'meta_purchase_trigger_mode'], ['value' => 'all_checkout']);
+        Setting::updateOrCreate(['key' => 'fraud_check_auto_on_order'], ['value' => '0']);
+        Cache::forget('site_settings');
+
+        $cat = Category::firstOrCreate(['slug' => 'single-perfumes'], ['name' => 'Single Perfumes', 'is_active' => true]);
+        $product = Product::create([
+            'category_id' => $cat->id,
+            'name' => 'Dior Sauvage "Elixir" 15ml',
+            'slug' => 'dior-sauvage-elixir-15ml-audit',
+            'price' => 450,
+            'stock' => 20,
+            'delivery_charge' => 0,
+            'is_active' => true,
+        ]);
+        $upsell = Product::create([
+            'category_id' => $cat->id,
+            'name' => 'Afnan 9pm 5ml',
+            'slug' => 'afnan-9pm-5ml-audit',
+            'price' => 149,
+            'stock' => 10,
+            'delivery_charge' => 70,
+            'is_active' => true,
+        ]);
+
+        // 1. Product page ViewContent & GA4 view_item render valid JS strings (no HTML-escaped &quot;)
+        $prodRes = $this->get(route('product.show', $product->slug));
+        $prodRes->assertOk();
+        $prodRes->assertSee('content_name: "Dior Sauvage \u0022Elixir\u0022 15ml"', false);
+        $prodRes->assertSee('content_category: "Single Perfumes"', false);
+        $prodRes->assertDontSee('content_name: &quot;', false);
+        $prodRes->assertDontSee('item_name: &quot;', false);
+
+        // 2. Global submit listener excludes #customComboAddForm / /cart/add-combo to prevent double AddToCart
+        $prodRes->assertSee('form[action*="/cart/add"]:not(#customComboAddForm):not([action*="/cart/add-combo"])', false);
+
+        // 3. Shop Search Pixel uses clean @json escaping (no HTML-escaped entities in JS string)
+        $shopSearch = $this->get('/shop?search=' . urlencode('Dior "Best"'));
+        $shopSearch->assertOk();
+        $shopSearch->assertSee('search_string: "Dior \u0022Best\u0022"', false);
+
+        // 4. Contact page does NOT fire Contact pixel on unrelated session('success'), DOES fire with contact_event_id
+        $this->withSession(['success' => 'Some other flash'])->get(route('contact'))
+            ->assertOk()
+            ->assertDontSee("fbq('track', 'Contact'", false);
+        $this->withSession(['contact_event_id' => 'cnt_test_123'])->get(route('contact'))
+            ->assertOk()
+            ->assertSee("fbq('track', 'Contact', {}, { eventID: \"cnt_test_123\" })", false);
+
+        // 5. Subscribe CAPI sends currency & value matching Browser Pixel
+        $this->postJson(route('subscribe'), ['email' => 'pixelcheck@example.com'])->assertOk();
+        Http::assertSent(function ($req) {
+            $event = $req->data()['data'][0] ?? [];
+            return ($event['event_name'] ?? null) === 'Subscribe'
+                && ($event['custom_data']['currency'] ?? null) === 'BDT'
+                && (float) ($event['custom_data']['value'] ?? -1) === 0.0
+                && ($event['custom_data']['content_name'] ?? null) === 'Newsletter Subscription';
+        });
+
+        // 6. Post-Order 1-click upsell fires deduplicated incremental Purchase CAPI + Browser Pixel when initial Purchase already fired
+        $this->post(route('cart.add', $product->id), ['quantity' => 1])->assertRedirect();
+        $this->post(route('checkout.store'), [
+            'name' => 'Nadia Islam',
+            'phone' => '01722334455',
+            'address' => 'Banani, Dhaka',
+        ])->assertRedirect();
+
+        $order = Order::latest('id')->firstOrFail();
+        $this->assertNotNull($order->capi_purchase_sent_at);
+
+        $upsellRes = $this->post(route('order.add-upsell', $order->order_number), [
+            'product_id' => $upsell->id,
+        ]);
+        $upsellRes->assertRedirect(route('order.confirmation', $order->order_number));
+        $upsellRes->assertSessionHas('post_upsell_purchase');
+
+        $upsellItem = $order->items()->where('product_id', $upsell->id)->firstOrFail();
+        $expectedUpsellEventId = $order->order_number . '_upsell_' . $upsellItem->id;
+
+        Http::assertSent(function ($req) use ($expectedUpsellEventId, $upsell) {
+            $event = $req->data()['data'][0] ?? [];
+            return ($event['event_name'] ?? null) === 'Purchase'
+                && ($event['event_id'] ?? null) === $expectedUpsellEventId
+                && (float) ($event['custom_data']['value'] ?? 0) === 149.0
+                && ($event['custom_data']['content_ids'][0] ?? null) === (string) $upsell->id;
+        });
+
+        // Confirmation page renders matching Browser Pixel incremental Purchase eventID
+        $this->get(route('order.confirmation', $order->order_number))
+            ->assertOk()
+            ->assertSee($expectedUpsellEventId, false);
+    }
 }

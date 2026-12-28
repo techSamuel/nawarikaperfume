@@ -891,7 +891,7 @@
 
     <script>
         document.addEventListener('submit', function(e) {
-            if (e.target.matches('form[action*="/cart/add"]')) {
+            if (e.target.matches('form[action*="/cart/add"]:not(#customComboAddForm):not([action*="/cart/add-combo"])')) {
                 e.preventDefault();
                 
                 const form = e.target;
@@ -927,7 +927,7 @@
                             const eventOptions = data.event_id ? { eventID: data.event_id } : {};
                             const qty = Number(data.product.quantity || 1);
                             const unitPrice = Number(data.product.price || 0);
-                            fbq('track', 'AddToCart', {
+                            const atcPayload = {
                                 content_name: data.product.name,
                                 content_ids: [String(data.product.id)],
                                 contents: [{ id: String(data.product.id), quantity: qty, item_price: unitPrice }],
@@ -935,7 +935,9 @@
                                 num_items: qty,
                                 value: data.product.total,
                                 currency: 'BDT'
-                            }, eventOptions);
+                            };
+                            if (data.product.category) atcPayload.content_category = data.product.category;
+                            fbq('track', 'AddToCart', atcPayload, eventOptions);
                         }
                         if (typeof gtag === 'function' && data.product) {
                             const qty = Number(data.product.quantity || 1);
@@ -1144,7 +1146,7 @@
                         const eventOptions = data.event_id ? { eventID: data.event_id } : {};
                         const qty = Number(data.product.quantity || 1);
                         const unitPrice = Number(data.product.price || 0);
-                        fbq('track', 'AddToCart', {
+                        const upsellAtcPayload = {
                             content_name: data.product.name,
                             content_ids: [String(data.product.id)],
                             contents: [{ id: String(data.product.id), quantity: qty, item_price: unitPrice }],
@@ -1152,7 +1154,9 @@
                             num_items: qty,
                             value: data.product.total,
                             currency: 'BDT'
-                        }, eventOptions);
+                        };
+                        if (data.product.category) upsellAtcPayload.content_category = data.product.category;
+                        fbq('track', 'AddToCart', upsellAtcPayload, eventOptions);
                     }
                     refreshNavCartCount();
                     openCheckoutSidebar(true);
@@ -1680,6 +1684,8 @@
                     if (typeof fbq === 'function') {
                         const eventOptions = data.event_id ? { eventID: data.event_id } : {};
                         fbq('track', 'Subscribe', {
+                            content_name: 'Newsletter Subscription',
+                            status: 'success',
                             currency: 'BDT',
                             value: 0
                         }, eventOptions);

@@ -88,11 +88,10 @@
 @endsection
 
 @push('scripts')
-    @if(session('success'))
+    @if(session('contact_event_id'))
         <script>
             if (typeof fbq === 'function') {
-                const contactOpts = '{{ session("contact_event_id") }}' ? { eventID: '{{ session("contact_event_id") }}' } : {};
-                fbq('track', 'Contact', {}, contactOpts);
+                fbq('track', 'Contact', {}, { eventID: @json(session('contact_event_id')) });
             }
         </script>
     @endif

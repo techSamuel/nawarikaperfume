@@ -1253,8 +1253,8 @@
             if (typeof fbq === 'function') {
                 const viewOpts = '{{ $eventId ?? '' }}' ? { eventID: '{{ $eventId }}' } : {};
                 fbq('track', 'ViewContent', {
-                    content_name: {{ json_encode($product->name) }},
-                    content_category: {{ json_encode($product->category?->name) }},
+                    content_name: @json($product->name),
+                    content_category: @json($product->category?->name),
                     content_ids: ['{{ $product->id }}'],
                     contents: [{ id: '{{ $product->id }}', quantity: 1, item_price: vcPrice }],
                     content_type: 'product',
@@ -1268,9 +1268,9 @@
                     value: vcPrice,
                     items: [{
                         item_id: '{{ $product->id }}',
-                        item_name: {{ json_encode($product->name) }},
-                        item_brand: {{ json_encode($settings['site_name'] ?? 'Nawarika') }},
-                        item_category: {{ json_encode($product->category?->name ?? 'Perfume') }},
+                        item_name: @json($product->name),
+                        item_brand: @json($settings['site_name'] ?? 'Nawarika'),
+                        item_category: @json($product->category?->name ?? 'Perfume'),
                         price: vcPrice,
                         quantity: 1
                     }]

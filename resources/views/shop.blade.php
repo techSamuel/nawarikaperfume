@@ -1144,7 +1144,7 @@
     if (typeof fbq === 'function') {
         const searchOpts = '{{ $searchEventId ?? '' }}' ? { eventID: '{{ $searchEventId }}' } : {};
         fbq('track', 'Search', {
-            search_string: '{{ addslashes(request('search')) }}'
+            search_string: @json((string) request('search'))
         }, searchOpts);
     }
 </script>

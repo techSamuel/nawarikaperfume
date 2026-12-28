@@ -358,6 +358,40 @@
                 : '(Not selected yet)';
             const message = `Assalamu Alaikum! I want to order a Custom Combo:\nPack: ${activePackName} (${activePackSize})\nPrice: ৳${activePackPrice.toFixed(0)}\nPerfumes: ${listText}\nLink: ${window.location.href}`;
 
+            // Track deduplicated Meta Pixel + Server CAPI Contact event for Custom Combo chat buyers
+            try {
+                const comboChatEventId = 'chat_' + channel + '_combo_' + activePackId + '_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+                const comboId = 'combo_' + activePackId;
+                if (typeof fbq === 'function') {
+                    fbq('track', 'Contact', {
+                        content_name: activePackName,
+                        content_ids: [comboId],
+                        contents: [{ id: comboId, quantity: 1, item_price: Number(activePackPrice) }],
+                        content_type: 'product',
+                        value: Number(activePackPrice),
+                        currency: 'BDT',
+                        contact_channel: channel
+                    }, { eventID: comboChatEventId });
+                }
+                fetch('{{ route("api.meta.chat-order") }}', {
+                    method: 'POST',
+                    keepalive: true,
+                    headers: Object.assign({
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                        'Accept': 'application/json'
+                    }, window.sendMetaHeaders ? window.sendMetaHeaders() : {}),
+                    body: JSON.stringify({
+                        channel: channel,
+                        event_id: comboChatEventId,
+                        product_id: comboId,
+                        product_name: activePackName,
+                        value: Number(activePackPrice),
+                        quantity: 1
+                    })
+                }).catch(() => {});
+            } catch (e) {}
+
             if (channel === 'whatsapp' && '{{ $comboWaDigits ?? '' }}' !== '') {
                 window.open('https://wa.me/{{ $comboWaDigits ?? '' }}?text=' + encodeURIComponent(message), '_blank', 'noopener');
             } else if (channel === 'messenger' && '{{ $comboMsgBase ?? '' }}' !== '') {
@@ -593,6 +627,7 @@
 
         document.getElementById('customComboAddForm')?.addEventListener('submit', function (e) {
             e.preventDefault();
+            e.stopPropagation();
             if (getTotalSelected() !== activePackTarget) return;
 
             const form = e.target;
@@ -628,6 +663,7 @@
                         const unitPrice = Number(data.product.price || 0);
                         fbq('track', 'AddToCart', {
                             content_name: data.product.name,
+                            content_category: data.product.category || 'Custom Perfume Combo',
                             content_ids: [String(data.product.id)],
                             contents: [{ id: String(data.product.id), quantity: qty, item_price: unitPrice }],
                             content_type: 'product',
@@ -635,6 +671,21 @@
                             value: data.product.total,
                             currency: 'BDT'
                         }, eventOptions);
+                    }
+                    if (typeof gtag === 'function' && data.product) {
+                        const qty = Number(data.product.quantity || 1);
+                        const unitPrice = Number(data.product.price || 0);
+                        gtag('event', 'add_to_cart', {
+                            currency: 'BDT',
+                            value: Number(data.product.total || (unitPrice * qty)),
+                            items: [{
+                                item_id: String(data.product.id),
+                                item_name: data.product.name,
+                                item_category: data.product.category || 'Custom Perfume Combo',
+                                price: unitPrice,
+                                quantity: qty
+                            }]
+                        });
                     }
                     if (typeof openCheckoutSidebar === 'function') {
                         openCheckoutSidebar();

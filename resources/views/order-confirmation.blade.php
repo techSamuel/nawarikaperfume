@@ -232,6 +232,32 @@
                     fbq('trackCustom', 'OrderSubmitted', payload, { eventID: '{{ $order->order_number }}' });
                 @endif
             }
+            @if(session('post_upsell_purchase'))
+                @php $upsellMeta = session('post_upsell_purchase'); @endphp
+                const upsellKey = 'meta_upsell_tracked_' + @json($upsellMeta['event_id']);
+                let upsellAlready = false;
+                try {
+                    upsellAlready = sessionStorage.getItem(upsellKey) === '1';
+                    sessionStorage.setItem(upsellKey, '1');
+                } catch (e) {}
+                if (!upsellAlready) {
+                    const upsellPayload = {
+                        value: {{ (float) $upsellMeta['value'] }},
+                        currency: 'BDT',
+                        content_ids: [@json((string) $upsellMeta['product_id'])],
+                        contents: [{ id: @json((string) $upsellMeta['product_id']), quantity: 1, item_price: {{ (float) $upsellMeta['value'] }} }],
+                        content_type: 'product',
+                        content_name: @json($upsellMeta['product_name']),
+                        delivery_category: 'home_delivery',
+                        num_items: 1,
+                        order_id: @json($upsellMeta['order_id'])
+                    };
+                    @if(!empty($upsellMeta['category']))
+                    upsellPayload.content_category = @json($upsellMeta['category']);
+                    @endif
+                    fbq('track', 'Purchase', upsellPayload, { eventID: @json($upsellMeta['event_id']) });
+                }
+            @endif
         })();
     }
 

@@ -264,6 +264,8 @@ class HomeController extends Controller
         \App\Jobs\SendFacebookCapiEvent::send('Subscribe', [
             'content_name' => 'Newsletter Subscription',
             'status' => 'success',
+            'currency' => 'BDT',
+            'value' => 0,
         ], [
             'email' => $validated['email'],
         ], $eventId);

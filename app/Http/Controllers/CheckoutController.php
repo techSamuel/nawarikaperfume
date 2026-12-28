@@ -479,8 +479,11 @@ class CheckoutController extends Controller
 
         try {
             $addedName = '';
-            DB::transaction(function () use ($order, $validated, &$addedName) {
-                $product = Product::where('id', $validated['product_id'])->lockForUpdate()->firstOrFail();
+            $addedProduct = null;
+            $addedItem = null;
+            $addedPrice = 0.0;
+            DB::transaction(function () use ($order, $validated, &$addedName, &$addedProduct, &$addedItem, &$addedPrice) {
+                $product = Product::with('category')->where('id', $validated['product_id'])->lockForUpdate()->firstOrFail();
                 if (!$product->is_active || $product->stock < 1) {
                     throw new \RuntimeException('Sorry, this item is currently out of stock.');
                 }
@@ -488,8 +491,10 @@ class CheckoutController extends Controller
                 $product->decrement('stock', 1);
                 $price = (float) $product->display_price;
                 $addedName = $product->name;
+                $addedProduct = $product;
+                $addedPrice = $price;
 
-                $order->items()->create([
+                $addedItem = $order->items()->create([
                     'product_id' => $product->id,
                     'product_name' => $product->name . ' (Post-Order Add-on)',
                     'price' => $price,
@@ -501,6 +506,45 @@ class CheckoutController extends Controller
                     'total' => round((float) $order->total + $price, 2),
                 ]);
             });
+
+            // If initial Purchase already fired to Meta, send incremental Purchase for the upsell add-on
+            if ($addedProduct && $addedItem && $order->capi_purchase_sent_at) {
+                $upsellEventId = $order->order_number . '_upsell_' . $addedItem->id;
+                $orderMeta = \App\Jobs\SendFacebookCapiEvent::buildOrderPayload($order->fresh('items.product.category'), [], false, true);
+                $upsellCustomData = array_filter([
+                    'value' => $addedPrice,
+                    'currency' => 'BDT',
+                    'content_ids' => [(string) $addedProduct->id],
+                    'contents' => [[
+                        'id' => (string) $addedProduct->id,
+                        'quantity' => 1,
+                        'item_price' => $addedPrice,
+                    ]],
+                    'content_type' => 'product',
+                    'content_name' => $addedProduct->name,
+                    'content_category' => $addedProduct->category?->name,
+                    'num_items' => 1,
+                    'order_id' => $order->order_number,
+                    'delivery_category' => 'home_delivery',
+                ], fn($v) => $v !== null && $v !== '');
+
+                \App\Jobs\SendFacebookCapiEvent::sendReliable(
+                    'Purchase',
+                    $upsellCustomData,
+                    $orderMeta['user_data'],
+                    $upsellEventId,
+                    time()
+                );
+
+                session()->flash('post_upsell_purchase', [
+                    'event_id' => $upsellEventId,
+                    'product_id' => (string) $addedProduct->id,
+                    'product_name' => $addedProduct->name,
+                    'category' => $addedProduct->category?->name,
+                    'value' => $addedPrice,
+                    'order_id' => $order->order_number,
+                ]);
+            }
 
             return redirect()->route('order.confirmation', $order->order_number)
                 ->with('success', "Added {$addedName} to Order #{$order->order_number} with ৳0 extra delivery!");

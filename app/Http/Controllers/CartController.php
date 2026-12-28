@@ -214,6 +214,7 @@ class CartController extends Controller
 
         \App\Jobs\SendFacebookCapiEvent::send('AddToCart', [
             'content_name' => $pack->name,
+            'content_category' => 'Custom Perfume Combo',
             'content_ids' => ['combo_' . $pack->id],
             'contents' => [
                 [
@@ -236,6 +237,7 @@ class CartController extends Controller
                 'product' => [
                     'id' => 'combo_' . $pack->id,
                     'name' => $pack->name,
+                    'category' => 'Custom Perfume Combo',
                     'price' => (float) $pack->price,
                     'quantity' => $qty,
                     'total' => (float) ($pack->price * $qty),

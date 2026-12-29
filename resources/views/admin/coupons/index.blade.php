@@ -3,7 +3,7 @@
 @section('page_title', 'Promo Codes & Coupons')
 
 @section('content')
-<div style="display:grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap:20px; align-items:start;">
+<div class="admin-grid-side-main">
     {{-- CREATE COUPON FORM --}}
     <div class="admin-card">
         <div class="admin-card-header">
@@ -23,7 +23,7 @@
                     <label for="couponCode">Code <span style="color:#ef4444;">*</span></label>
                     <input type="text" id="couponCode" name="code" value="{{ old('code') }}" required placeholder="e.g. WELCOME50" class="form-control" style="text-transform:uppercase; font-family:monospace; font-weight:700;">
                 </div>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div class="admin-grid-2-compact">
                     <div class="form-group" style="margin:0;">
                         <label for="couponType">Discount Type</label>
                         <select id="couponType" name="type" class="form-control">
@@ -36,7 +36,7 @@
                         <input type="number" step="0.01" min="1" id="couponValue" name="value" value="{{ old('value', 50) }}" required class="form-control">
                     </div>
                 </div>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div class="admin-grid-2-compact">
                     <div class="form-group" style="margin:0;">
                         <label for="minOrder">Min Order (৳)</label>
                         <input type="number" step="0.01" min="0" id="minOrder" name="min_order_amount" value="{{ old('min_order_amount') }}" placeholder="Optional" class="form-control">
@@ -46,7 +46,7 @@
                         <input type="number" step="0.01" min="0" id="maxDisc" name="max_discount" value="{{ old('max_discount') }}" placeholder="For % codes" class="form-control">
                     </div>
                 </div>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div class="admin-grid-2-compact">
                     <div class="form-group" style="margin:0;">
                         <label for="usageLimit">Usage Limit</label>
                         <input type="number" min="1" id="usageLimit" name="usage_limit" value="{{ old('usage_limit') }}" placeholder="Unlimited" class="form-control">

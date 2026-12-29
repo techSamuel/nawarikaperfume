@@ -1,61 +1,69 @@
 @extends('admin.layouts.app')
 @section('title', 'Contact Messages')
+@section('page_title', 'Contact Messages')
 
 @section('content')
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2>Contact Messages</h2>
-</div>
-
-<div class="card">
-    <div class="card-body p-0">
-        <div class="table-responsive">
-            <table class="table table-hover mb-0">
-                <thead class="table-light">
+<div class="admin-card">
+    <div class="admin-card-header">
+        <h2>Inbox ({{ $messages->total() }})</h2>
+    </div>
+    <div class="admin-card-body no-padding">
+        @if($messages->count() > 0)
+            <table class="admin-table">
+                <thead>
                     <tr>
                         <th>Date</th>
-                        <th>Name</th>
+                        <th>Sender</th>
                         <th>Subject</th>
                         <th>Status</th>
                         <th>Actions</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse($messages as $msg)
-                        <tr class="{{ $msg->is_read ? '' : 'fw-bold bg-light' }}">
-                            <td>{{ $msg->created_at->format('M d, Y h:i A') }}</td>
-                            <td>
-                                {{ $msg->name }}
-                                <div class="text-muted small">{{ $msg->email }}</div>
+                    @foreach($messages as $msg)
+                        <tr style="{{ $msg->is_read ? '' : 'background: rgba(124, 58, 237, 0.06);' }}">
+                            <td style="white-space: nowrap; font-size: 0.82rem; color: var(--text-muted);">
+                                {{ $msg->created_at->format('M d, Y h:i A') }}
                             </td>
-                            <td>{{ Str::limit($msg->subject, 50) }}</td>
+                            <td>
+                                <div style="font-weight: {{ $msg->is_read ? '600' : '800' }}; color: var(--text-primary);">{{ $msg->name }}</div>
+                                <div style="font-size: 0.76rem; color: var(--text-muted);">{{ $msg->email }}</div>
+                            </td>
+                            <td style="font-weight: {{ $msg->is_read ? '500' : '700' }};">
+                                {{ Str::limit($msg->subject, 50) }}
+                            </td>
                             <td>
                                 @if($msg->is_read)
-                                    <span class="badge bg-secondary">Read</span>
+                                    <span class="badge badge-secondary">Read</span>
                                 @else
-                                    <span class="badge bg-primary">New</span>
+                                    <span class="badge badge-info">New</span>
                                 @endif
                             </td>
                             <td>
-                                <a href="{{ route('admin.contact-messages.show', $msg->id) }}" class="btn btn-sm btn-info text-white">View</a>
-                                <form action="{{ route('admin.contact-messages.destroy', $msg->id) }}" method="POST" class="d-inline-block" onsubmit="return confirm('Are you sure you want to delete this message?');">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="btn btn-sm btn-danger">Delete</button>
-                                </form>
+                                <div class="table-actions">
+                                    <a href="{{ route('admin.contact-messages.show', $msg->id) }}" class="btn btn-outline btn-sm">View</a>
+                                    <form action="{{ route('admin.contact-messages.destroy', $msg->id) }}" method="POST" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this message?');">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                                    </form>
+                                </div>
                             </td>
                         </tr>
-                    @empty
-                        <tr>
-                            <td colspan="5" class="text-center py-4">No contact messages found.</td>
-                        </tr>
-                    @endforelse
+                    @endforeach
                 </tbody>
             </table>
-        </div>
+        @else
+            <div class="empty-state">
+                <div class="empty-icon">✉️</div>
+                <h3>No contact messages yet</h3>
+                <p>Messages submitted from your storefront Contact page will appear here.</p>
+            </div>
+        @endif
     </div>
 </div>
 
-<div class="mt-4">
+<div class="pagination-wrapper">
     {{ $messages->links() }}
 </div>
 @endsection

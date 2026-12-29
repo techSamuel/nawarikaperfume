@@ -20,19 +20,19 @@
             <a href="{{ route('admin.orders.index', array_filter(['status' => 'cancelled', 'source' => request('source'), 'search' => request('search')])) }}" class="filter-btn {{ request('status') === 'cancelled' ? 'active' : '' }}">Cancelled <span class="count">({{ $statusCounts['cancelled'] }})</span></a>
         </div>
     </div>
-    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; width:100%; justify-content:flex-end;">
         <a href="{{ route('admin.orders.create') }}" class="btn btn-primary btn-sm" style="background:linear-gradient(135deg, #25D366, #0084FF); border:none; font-weight:700; white-space:nowrap;">
             ➕ Add WhatsApp / Messenger Order
         </a>
         @if($hasDispatchCourier)
-            <form action="{{ route('admin.orders.sync-all-courier') }}" method="POST" style="margin:0;">
+            <form action="{{ route('admin.orders.sync-all-courier') }}" method="POST" style="margin:0; width:auto;">
                 @csrf
                 <button type="submit" class="btn btn-outline btn-sm" title="Fetch live Steadfast/Pathao delivery status for all active parcels" style="border-color:rgba(16,185,129,0.45); color:#6ee7b7; font-weight:600; white-space:nowrap;">
                     🔄 Sync Active Couriers
                 </button>
             </form>
         @endif
-        <form action="{{ route('admin.orders.index') }}" method="GET">
+        <form action="{{ route('admin.orders.index') }}" method="GET" style="flex:1 1 220px; max-width:340px;">
             @if(request('status'))
                 <input type="hidden" name="status" value="{{ request('status') }}">
             @endif

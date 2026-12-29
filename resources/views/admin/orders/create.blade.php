@@ -427,6 +427,7 @@
 @media (max-width: 680px) {
     .channel-picker-grid, .form-row-2, .form-row-3 { grid-template-columns: 1fr; }
     .order-item-row-grid { grid-template-columns: 1fr 1fr; }
+    .order-item-row-grid > :first-child { grid-column: 1 / -1; }
 }
 </style>
 

@@ -34,7 +34,7 @@
             <a href="{{ route('admin.users.index', ['status' => 'banned']) }}" class="filter-btn {{ request('status') === 'banned' ? 'active' : '' }}" style="{{ request('status') === 'banned' ? 'background: #ef4444; color: #fff;' : '' }}">Banned ({{ $metrics['banned'] }})</a>
         </div>
     </div>
-    <form action="{{ route('admin.users.index') }}" method="GET" style="display:flex; gap:8px;">
+    <form action="{{ route('admin.users.index') }}" method="GET" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
         @if(request('role'))
             <input type="hidden" name="role" value="{{ request('role') }}">
         @endif

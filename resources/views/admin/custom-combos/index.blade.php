@@ -285,7 +285,7 @@
                         <form action="{{ route('admin.custom-combos.packs.update', $pack) }}" method="POST" enctype="multipart/form-data">
                             @csrf
                             @method('PUT')
-                            <div style="display: grid; grid-template-columns: 72px 1fr; gap: 14px; align-items: start;">
+                            <div class="admin-pack-row-grid">
                                 <div>
                                     <img src="{{ $packAdminThumb }}" alt="{{ $pack->name }}"
                                          style="width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border-color); display: block;">
@@ -330,7 +330,7 @@
                                         <label style="display:block; font-size: 0.72rem; color: var(--text-muted); margin-bottom: 3px;">Serial #</label>
                                         <input type="number" name="sort_order" value="{{ $pack->sort_order }}" min="0" class="form-control" style="padding: 6px 8px; font-size: 0.84rem;">
                                     </div>
-                                    <div style="grid-column: span 2;">
+                                    <div class="admin-span-2">
                                         <label style="display:block; font-size: 0.72rem; color: var(--text-muted); margin-bottom: 3px;">Description</label>
                                         <input type="text" name="description" value="{{ $pack->description }}" class="form-control" style="padding: 6px 8px; font-size: 0.84rem;">
                                     </div>

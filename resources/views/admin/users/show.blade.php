@@ -3,7 +3,7 @@
 @section('page_title', 'User Profile')
 
 @section('header_actions')
-<div style="display:flex; gap:10px; align-items:center;">
+<div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
     <a href="{{ route('admin.users.index') }}" class="btn btn-outline btn-sm">← Back to Users</a>
     <a href="{{ route('admin.users.edit', $user) }}" class="btn btn-primary btn-sm">✏️ Edit User</a>
 

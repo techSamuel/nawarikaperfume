@@ -32,7 +32,7 @@
         @csrf
         @method('PUT')
 
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px;">
+        <div class="admin-grid-2">
             {{-- BASIC DETAILS --}}
             <div>
                 <h3 style="margin-bottom: 16px; font-size: 1.05rem; color: var(--accent-primary); border-bottom: 1px solid var(--border-color); padding-bottom: 8px;">

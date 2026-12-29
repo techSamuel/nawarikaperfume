@@ -3,7 +3,7 @@
 @section('page_title', 'Visitor Analytics, Funnel & Lead Recovery')
 
 @section('header_actions')
-    <a href="{{ route('admin.settings.index', ['tab' => 'tracking']) }}" class="btn btn-outline btn-sm" style="margin-right: 8px;">
+    <a href="{{ route('admin.settings.index', ['tab' => 'tracking']) }}" class="btn btn-outline btn-sm">
         📡 Meta Purchase Settings
     </a>
     @if($metrics['total_visits'] > 0)
@@ -139,7 +139,7 @@
 </div>
 
 {{-- 3. TWO-COLUMN INSIGHTS: ABANDONED CHECKOUT LEADS + TOP EXPLORED PRODUCTS --}}
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; margin-bottom: 22px;">
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 18px; margin-bottom: 22px;">
     {{-- ABANDONED CHECKOUT LEADS --}}
     <div class="admin-card" style="display:flex; flex-direction:column;">
         <div class="admin-card-header" style="display:flex; justify-content:space-between; align-items:center; padding: 14px 18px; border-bottom: 1px solid var(--border-color);">

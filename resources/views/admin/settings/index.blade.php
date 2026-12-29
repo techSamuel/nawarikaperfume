@@ -6,7 +6,7 @@
 @section('content')
 @php $tab = request('tab', 'general'); @endphp
 <div class="card" style="background: var(--bg-card); padding: 24px; border-radius: 12px; border: 1px solid var(--border-color);">
-    <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 24px; border-bottom: 1px solid var(--border-color); padding-bottom: 14px;">
+    <div class="admin-settings-tabs">
         @php
             $navTabs = [
                 'general' => ['icon' => '⚙️', 'label' => 'General'],
@@ -33,7 +33,7 @@
         @csrf
         <input type="hidden" name="current_tab" value="{{ $tab }}">
         
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 32px;">
+        <div class="admin-grid-2" style="gap: 32px;">
             
             @if($tab == 'general')
             {{-- GENERAL SETTINGS --}}
@@ -264,7 +264,7 @@
             <div>
                 <h3 style="margin-bottom: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 8px;">SMTP Server Credentials</h3>
 
-                <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 12px; margin-bottom: 16px;">
+                <div class="admin-grid-2-1" style="margin-bottom: 16px;">
                     <div class="form-group">
                         <label for="mail_host" style="display:block; margin-bottom: 8px;">SMTP Host</label>
                         <input type="text" name="mail_host" id="mail_host" class="form-control" value="{{ $settings['mail_host'] ?? env('MAIL_HOST', '') }}" placeholder="e.g. smtp.gmail.com or mail.nawarika.store" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
@@ -312,8 +312,8 @@
                 {{-- SMTP TEST DIAGNOSTIC BOX --}}
                 <div style="background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; padding: 16px;">
                     <h4 style="margin: 0 0 10px 0; font-size: 0.95rem;">🧪 Send Test Email</h4>
-                    <div style="display: flex; gap: 8px;">
-                        <input type="email" id="test_smtp_email" placeholder="recipient@example.com" value="{{ auth()->user()->email ?? '' }}" style="flex: 1; padding: 8px 12px; background: var(--bg-card); border: 1px solid var(--border-color); color: white; border-radius: 6px;">
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <input type="email" id="test_smtp_email" placeholder="recipient@example.com" value="{{ auth()->user()->email ?? '' }}" style="flex: 1; min-width: 180px; padding: 8px 12px; background: var(--bg-card); border: 1px solid var(--border-color); color: white; border-radius: 6px;">
                         <button type="button" onclick="sendTestSmtp()" id="btnTestSmtp" class="btn btn-outline" style="white-space: nowrap; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-weight: 600; border-color: var(--accent-primary); color: var(--accent-primary);">
                             📨 Send Test
                         </button>

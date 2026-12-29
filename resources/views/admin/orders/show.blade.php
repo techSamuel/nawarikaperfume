@@ -2,7 +2,7 @@
 @section('title', 'Order ' . $order->order_number)
 @section('page_title', 'Order ' . $order->order_number)
 @section('header_actions')
-    <div style="display:flex; gap:10px; align-items:center;">
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
         <a href="{{ route('admin.orders.index') }}" class="btn btn-outline btn-sm">← Back to Orders</a>
         <button type="button" onclick="document.getElementById('editOrderModal').style.display = 'flex';" class="btn btn-primary btn-sm">
             ✏️ Edit Order
@@ -33,7 +33,7 @@
             @csrf
             @method('PUT')
 
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px;">
+            <div class="admin-modal-grid-2">
                 <div class="form-group">
                     <label style="display:block; margin-bottom:6px; font-size:0.85rem; font-weight:600;">Recipient Name <span style="color:#ef4444;">*</span></label>
                     <input type="text" name="name" value="{{ old('name', $order->name) }}" required class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:white; border-radius:6px;">
@@ -44,7 +44,7 @@
                 </div>
             </div>
 
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px;">
+            <div class="admin-modal-grid-2">
                 <div class="form-group">
                     <label style="display:block; margin-bottom:6px; font-size:0.85rem; font-weight:600;">Customer Email</label>
                     <input type="email" name="email" value="{{ old('email', $order->email) }}" placeholder="Optional (for notifications)" class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:white; border-radius:6px;">
@@ -60,7 +60,7 @@
                 <textarea name="address" rows="2" required class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:white; border-radius:6px;">{{ old('address', $order->address) }}</textarea>
             </div>
 
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px;">
+            <div class="admin-modal-grid-2">
                 <div class="form-group">
                     <label style="display:block; margin-bottom:6px; font-size:0.85rem; font-weight:600;">Order Status <span style="color:#ef4444;">*</span></label>
                     <select name="status" class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:white; border-radius:6px;">
@@ -360,6 +360,7 @@
                 </div>
             @endif
             @if(!empty($fCouriers))
+                <div class="admin-table-wrap">
                 <table style="width:100%; font-size:0.78rem; margin-top:10px; border-collapse:collapse;">
                     <thead>
                         <tr style="color:var(--text-muted); border-bottom:1px solid var(--border-color);">
@@ -412,6 +413,7 @@
                         @endforeach
                     </tbody>
                 </table>
+                </div>
             @endif
             @if($order->fraud_checked_at)
                 <div style="margin-top:8px; font-size:0.72rem; color:var(--text-muted);">Checked: {{ $order->fraud_checked_at->format('M d, Y h:i A') }}</div>

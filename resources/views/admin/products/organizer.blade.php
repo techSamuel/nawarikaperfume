@@ -87,7 +87,7 @@
             </div>
         </div>
 
-        <div style="display: flex; align-items: center; gap: 12px;">
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
             <label style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem; color: #cbd5e1; cursor: pointer;">
                 <input type="checkbox" id="autoSaveToggle" checked style="accent-color: var(--accent-primary);">
                 Auto-save on drag

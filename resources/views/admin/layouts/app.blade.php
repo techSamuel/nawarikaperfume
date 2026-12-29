@@ -43,22 +43,28 @@
 </head>
 <body>
     <div class="admin-wrapper">
+        {{-- MOBILE SIDEBAR BACKDROP --}}
+        <div class="admin-sidebar-backdrop" id="adminSidebarBackdrop"></div>
+
         {{-- SIDEBAR --}}
         <aside class="admin-sidebar" id="adminSidebar">
             <div class="sidebar-header">
-                <div class="sidebar-brand">
-                    @if(isset($settings['site_logo_dark']) || isset($settings['site_logo_light']))
-                        @php 
-                            $adminDarkLogo = isset($settings['site_logo_dark']) && $settings['site_logo_dark'] ? $settings['site_logo_dark'] : $settings['site_logo_light'];
-                            $adminLightLogo = isset($settings['site_logo_light']) && $settings['site_logo_light'] ? $settings['site_logo_light'] : $settings['site_logo_dark'];
-                        @endphp
-                        <img src="{{ asset('uploads/' . $adminDarkLogo) }}" class="logo-dark" alt="{{ $settings['site_name'] ?? 'LUXE' }}" style="height: 32px;">
-                        <img src="{{ asset('uploads/' . $adminLightLogo) }}" class="logo-light" alt="{{ $settings['site_name'] ?? 'LUXE' }}" style="height: 32px;">
-                    @else
-                        {{ $settings['site_name'] ?? 'LUXE' }}
-                    @endif
+                <div>
+                    <div class="sidebar-brand">
+                        @if(isset($settings['site_logo_dark']) || isset($settings['site_logo_light']))
+                            @php 
+                                $adminDarkLogo = isset($settings['site_logo_dark']) && $settings['site_logo_dark'] ? $settings['site_logo_dark'] : $settings['site_logo_light'];
+                                $adminLightLogo = isset($settings['site_logo_light']) && $settings['site_logo_light'] ? $settings['site_logo_light'] : $settings['site_logo_dark'];
+                            @endphp
+                            <img src="{{ asset('uploads/' . $adminDarkLogo) }}" class="logo-dark" alt="{{ $settings['site_name'] ?? 'LUXE' }}" style="height: 32px;">
+                            <img src="{{ asset('uploads/' . $adminLightLogo) }}" class="logo-light" alt="{{ $settings['site_name'] ?? 'LUXE' }}" style="height: 32px;">
+                        @else
+                            {{ $settings['site_name'] ?? 'LUXE' }}
+                        @endif
+                    </div>
+                    <div class="sidebar-subtitle">Admin Panel</div>
                 </div>
-                <div class="sidebar-subtitle">Admin Panel</div>
+                <button type="button" class="admin-sidebar-close" id="sidebarClose" aria-label="Close navigation">&times;</button>
             </div>
             <nav class="sidebar-nav">
                 <div class="sidebar-section">
@@ -186,8 +192,8 @@
         {{-- MAIN --}}
         <div class="admin-main">
             <header class="admin-header">
-                <div style="display:flex; align-items:center; gap:16px;">
-                    <button class="admin-sidebar-toggle" id="sidebarToggle">☰</button>
+                <div class="admin-header-left">
+                    <button type="button" class="admin-sidebar-toggle" id="sidebarToggle" aria-label="Open navigation">☰</button>
                     <h1>@yield('page_title', 'Dashboard')</h1>
                 </div>
                 <div class="admin-header-actions">
@@ -220,9 +226,44 @@
     </div>
 
     <script>
-        document.getElementById('sidebarToggle')?.addEventListener('click', function() {
-            document.getElementById('adminSidebar').classList.toggle('active');
-        });
+        (function() {
+            const sidebar = document.getElementById('adminSidebar');
+            const backdrop = document.getElementById('adminSidebarBackdrop');
+            const toggleBtn = document.getElementById('sidebarToggle');
+            const closeBtn = document.getElementById('sidebarClose');
+
+            function setSidebarOpen(open) {
+                if (!sidebar) return;
+                sidebar.classList.toggle('active', open);
+                if (backdrop) backdrop.classList.toggle('active', open);
+                document.body.classList.toggle('admin-sidebar-open', open);
+            }
+
+            toggleBtn?.addEventListener('click', function() {
+                setSidebarOpen(!sidebar.classList.contains('active'));
+            });
+            closeBtn?.addEventListener('click', function() {
+                setSidebarOpen(false);
+            });
+            backdrop?.addEventListener('click', function() {
+                setSidebarOpen(false);
+            });
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape' && sidebar?.classList.contains('active')) {
+                    setSidebarOpen(false);
+                }
+            });
+            sidebar?.querySelectorAll('a.sidebar-link').forEach(link => {
+                link.addEventListener('click', function() {
+                    if (window.innerWidth <= 1024) setSidebarOpen(false);
+                });
+            });
+            window.addEventListener('resize', function() {
+                if (window.innerWidth > 1024 && sidebar?.classList.contains('active')) {
+                    setSidebarOpen(false);
+                }
+            });
+        })();
 
         // Admin Panel BD-Time Auto / Light / Dark Theme Toggle + Live BD Clock (GMT+6)
         (function() {

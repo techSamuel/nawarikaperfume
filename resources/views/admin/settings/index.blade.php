@@ -30,6 +30,9 @@
         @endforeach
     </div>
 
+    @if($tab === 'popup')
+        @include('admin.settings._popup_tab')
+    @else
     <form action="{{ route('admin.settings.store') }}" method="POST" enctype="multipart/form-data">
         @csrf
         <input type="hidden" name="current_tab" value="{{ $tab }}">
@@ -1729,10 +1732,6 @@
                 @include('admin.settings._courier_tab')
             @endif
 
-            @if($tab == 'popup')
-                @include('admin.settings._popup_tab')
-            @endif
-
         </div>
 
         <div style="margin-top: 32px; border-top: 1px solid var(--border-color); padding-top: 24px; text-align: right;">
@@ -1741,6 +1740,7 @@
             </button>
         </div>
     </form>
+    @endif
 
     @if($tab == 'general')
     <div style="margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--border-color);">

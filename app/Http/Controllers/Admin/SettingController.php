@@ -43,11 +43,21 @@ class SettingController extends Controller
         }
 
         $popupCoupons = collect();
-        if (request('tab') === 'popup' && \Illuminate\Support\Facades\Schema::hasTable('coupons')) {
-            $popupCoupons = \App\Models\Coupon::orderByDesc('is_active')->latest()->get();
+        $popupBanners = collect();
+        $editingPopup = null;
+        if (request('tab') === 'popup') {
+            if (\Illuminate\Support\Facades\Schema::hasTable('coupons')) {
+                $popupCoupons = \App\Models\Coupon::orderByDesc('is_active')->latest()->get();
+            }
+            if (\Illuminate\Support\Facades\Schema::hasTable('popup_banners')) {
+                $popupBanners = \App\Models\PopupBanner::with('coupon')->ordered()->get();
+                if (request()->filled('edit_popup')) {
+                    $editingPopup = \App\Models\PopupBanner::with('coupon')->find((int) request('edit_popup'));
+                }
+            }
         }
 
-        return view('admin.settings.index', compact('settings', 'metaDiagnostics', 'popupCoupons'));
+        return view('admin.settings.index', compact('settings', 'metaDiagnostics', 'popupCoupons', 'popupBanners', 'editingPopup'));
     }
 
     public function store(Request $request)
@@ -92,6 +102,7 @@ class SettingController extends Controller
 
         \Illuminate\Support\Facades\Cache::forget('site_settings');
         \Illuminate\Support\Facades\Cache::forget('home_page_data_v1');
+        \Illuminate\Support\Facades\Cache::forget('active_popup_banners_v1');
 
         return redirect()->route('admin.settings.index', ['tab' => $currentTab])->with('success', 'Settings updated successfully.');
     }

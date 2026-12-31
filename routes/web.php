@@ -160,6 +160,10 @@ Route::middleware(['auth', \App\Http\Middleware\AdminMiddleware::class])
 
         Route::get('/settings', [\App\Http\Controllers\Admin\SettingController::class, 'index'])->name('settings.index');
         Route::post('/settings', [\App\Http\Controllers\Admin\SettingController::class, 'store'])->name('settings.store');
+        Route::post('/popup-banners', [\App\Http\Controllers\Admin\PopupBannerController::class, 'store'])->name('popup-banners.store');
+        Route::put('/popup-banners/{popupBanner}', [\App\Http\Controllers\Admin\PopupBannerController::class, 'update'])->name('popup-banners.update');
+        Route::patch('/popup-banners/{popupBanner}/toggle', [\App\Http\Controllers\Admin\PopupBannerController::class, 'toggle'])->name('popup-banners.toggle');
+        Route::delete('/popup-banners/{popupBanner}', [\App\Http\Controllers\Admin\PopupBannerController::class, 'destroy'])->name('popup-banners.destroy');
         Route::post('/settings/clear-cache', [\App\Http\Controllers\Admin\SettingController::class, 'clearAllCaches'])->name('settings.clear-cache');
         Route::post('/settings/run-migrations', [\App\Http\Controllers\Admin\SettingController::class, 'runMigrations'])->name('settings.run-migrations');
         Route::post('/settings/optimize-images', [\App\Http\Controllers\Admin\SettingController::class, 'optimizeImages'])->name('settings.optimize-images');

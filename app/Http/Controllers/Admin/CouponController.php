@@ -88,6 +88,7 @@ class CouponController extends Controller
 
         $coupon->update($updateData);
         \Illuminate\Support\Facades\Cache::forget('popup_banner_coupon_' . $coupon->id);
+        \Illuminate\Support\Facades\Cache::forget('active_popup_banners_v1');
 
         return back()->with('success', "Promo code \"{$coupon->code}\" updated successfully.");
     }
@@ -96,6 +97,7 @@ class CouponController extends Controller
     {
         $coupon->update(['is_active' => !$coupon->is_active]);
         \Illuminate\Support\Facades\Cache::forget('popup_banner_coupon_' . $coupon->id);
+        \Illuminate\Support\Facades\Cache::forget('active_popup_banners_v1');
         return back()->with('success', "Promo code {$coupon->code} " . ($coupon->is_active ? 'activated.' : 'paused.'));
     }
 
@@ -103,6 +105,7 @@ class CouponController extends Controller
     {
         $code = $coupon->code;
         \Illuminate\Support\Facades\Cache::forget('popup_banner_coupon_' . $coupon->id);
+        \Illuminate\Support\Facades\Cache::forget('active_popup_banners_v1');
         $coupon->delete();
         return back()->with('success', "Promo code {$code} deleted.");
     }

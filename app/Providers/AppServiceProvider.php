@@ -80,9 +80,24 @@ class AppServiceProvider extends ServiceProvider
                 $popupBannerCoupon = null;
             }
 
+            $activePopupBanners = collect();
+            $hasPopupBannersTable = false;
+            try {
+                if (\Illuminate\Support\Facades\Schema::hasTable('popup_banners')) {
+                    $hasPopupBannersTable = true;
+                    $activePopupBanners = Cache::remember('active_popup_banners_v1', 300, function () {
+                        return \App\Models\PopupBanner::with('coupon')->active()->ordered()->get();
+                    });
+                }
+            } catch (\Throwable $e) {
+                $activePopupBanners = collect();
+            }
+
             $view->with('navCategories', $navCategories)
                  ->with('quickFeaturedProducts', $quickFeaturedProducts)
-                 ->with('popupBannerCoupon', $popupBannerCoupon);
+                 ->with('popupBannerCoupon', $popupBannerCoupon)
+                 ->with('activePopupBanners', $activePopupBanners)
+                 ->with('hasPopupBannersTable', $hasPopupBannersTable);
         });
     }
 }

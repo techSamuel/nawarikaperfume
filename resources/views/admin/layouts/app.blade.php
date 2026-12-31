@@ -103,6 +103,15 @@
                     <a href="{{ route('admin.orders.create') }}" class="sidebar-link {{ request()->routeIs('admin.orders.create') ? 'active' : '' }}" style="padding-left: 20px;">
                         <span class="icon">💬</span> + WhatsApp / Messenger
                     </a>
+                    <a href="{{ route('admin.offers.index') }}" class="sidebar-link {{ request()->routeIs('admin.offers.*') ? 'active' : '' }}">
+                        <span class="icon">🔥</span> Offers
+                        @if(\Illuminate\Support\Facades\Schema::hasTable('offers'))
+                            @php $liveOffersAdminCount = \App\Models\Offer::live()->count(); @endphp
+                            @if($liveOffersAdminCount > 0)
+                                <span class="sidebar-badge" style="background:linear-gradient(135deg,#f59e0b,#ef4444); color:#fff;">{{ $liveOffersAdminCount }}</span>
+                            @endif
+                        @endif
+                    </a>
                     <a href="{{ route('admin.coupons.index') }}" class="sidebar-link {{ request()->routeIs('admin.coupons.*') ? 'active' : '' }}">
                         <span class="icon">🎟️</span> Promo Codes
                     </a>

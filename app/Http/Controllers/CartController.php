@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ComboPack;
 use App\Models\ComboPerfume;
+use App\Models\Offer;
 use App\Models\Product;
 use App\Services\CartService;
 use Illuminate\Http\Request;
@@ -272,6 +273,197 @@ class CartController extends Controller
         return back()->with('success', "{$pack->name} added to cart!");
     }
 
+    public function addOffer(Request $request)
+    {
+        $request->validate([
+            'offer_id' => 'required|integer|exists:offers,id',
+            'quantity' => 'nullable|integer|min:1|max:20',
+            'slot_products' => 'nullable|array',
+            'slot_products.*' => 'nullable|integer|exists:products,id',
+            'slot_bottle_types' => 'nullable|array',
+            'slot_bottle_types.*' => 'nullable|string|max:20',
+            'fixed_bottle_types' => 'nullable|array',
+            'fixed_bottle_types.*' => 'nullable|string|max:20',
+        ]);
+
+        $offer = Offer::with('products.category')->findOrFail((int) $request->input('offer_id'));
+        if (!$offer->is_live) {
+            $msg = 'This special offer is no longer active or has expired.';
+            return ($request->ajax() || $request->wantsJson())
+                ? response()->json(['success' => false, 'message' => $msg], 422)
+                : back()->with('error', $msg);
+        }
+
+        $qty = max(1, min(20, (int) $request->input('quantity', 1)));
+        $rawSlotProducts = (array) $request->input('slot_products', []);
+        $rawSlotBottles = (array) $request->input('slot_bottle_types', []);
+        $rawFixedBottles = (array) $request->input('fixed_bottle_types', []);
+
+        $includedItems = [];
+        $neededStockByProduct = [];
+        $productsById = [];
+
+        // 1. Validate fixed products included in this offer
+        foreach ($offer->products as $fixedProd) {
+            $pQty = max(1, (int) ($fixedProd->pivot->quantity ?? 1));
+            if (!$fixedProd->is_active || !$fixedProd->isInStock()) {
+                $msg = "Sorry, \"{$fixedProd->name}\" inside this offer is currently out of stock.";
+                return ($request->ajax() || $request->wantsJson())
+                    ? response()->json(['success' => false, 'message' => $msg], 422)
+                    : back()->with('error', $msg);
+            }
+
+            $bottleType = CartService::normalizeProductBottleType(
+                $rawFixedBottles[$fixedProd->id] ?? null,
+                $fixedProd
+            );
+
+            $includedItems[] = [
+                'product_id' => $fixedProd->id,
+                'name' => $fixedProd->name,
+                'qty' => $pQty,
+                'slot_label' => null,
+                'bottle_type' => $bottleType,
+            ];
+            $neededStockByProduct[$fixedProd->id] = ($neededStockByProduct[$fixedProd->id] ?? 0) + ($pQty * $qty);
+            $productsById[$fixedProd->id] = $fixedProd;
+        }
+
+        // 2. Validate customer-chosen products for every custom blank slot
+        $slots = $offer->normalized_blank_slots;
+        if (!empty($slots)) {
+            $pickedIds = array_values(array_unique(array_filter(array_map('intval', $rawSlotProducts))));
+            $slotProductModels = !empty($pickedIds)
+                ? Product::with('category')->whereIn('id', $pickedIds)->get()->keyBy('id')
+                : collect();
+
+            foreach ($slots as $slot) {
+                $idx = $slot['index'];
+                $chosenId = isset($rawSlotProducts[$idx]) ? (int) $rawSlotProducts[$idx] : 0;
+                $chosenProduct = $chosenId > 0 ? $slotProductModels->get($chosenId) : null;
+
+                if (!$chosenProduct) {
+                    $msg = "Please choose a product for \"{$slot['label']}\".";
+                    return ($request->ajax() || $request->wantsJson())
+                        ? response()->json(['success' => false, 'message' => $msg], 422)
+                        : back()->with('error', $msg);
+                }
+
+                if (!$offer->productMatchesSlot($chosenProduct, $slot)) {
+                    $msg = "\"{$chosenProduct->name}\" is not eligible for \"{$slot['label']}\".";
+                    return ($request->ajax() || $request->wantsJson())
+                        ? response()->json(['success' => false, 'message' => $msg], 422)
+                        : back()->with('error', $msg);
+                }
+
+                $bottleType = CartService::normalizeProductBottleType(
+                    $rawSlotBottles[$idx] ?? null,
+                    $chosenProduct
+                );
+
+                $includedItems[] = [
+                    'product_id' => $chosenProduct->id,
+                    'name' => $chosenProduct->name,
+                    'qty' => 1,
+                    'slot_label' => $slot['label'],
+                    'bottle_type' => $bottleType,
+                ];
+                $neededStockByProduct[$chosenProduct->id] = ($neededStockByProduct[$chosenProduct->id] ?? 0) + $qty;
+                $productsById[$chosenProduct->id] = $chosenProduct;
+            }
+        }
+
+        // 3. Verify combined stock across fixed + blank slot items
+        foreach ($neededStockByProduct as $pid => $totalNeeded) {
+            $prod = $productsById[$pid] ?? null;
+            if (!$prod || (int) $prod->stock < $totalNeeded) {
+                $pName = $prod ? $prod->name : 'Selected product';
+                $msg = "Insufficient stock for \"{$pName}\".";
+                return ($request->ajax() || $request->wantsJson())
+                    ? response()->json(['success' => false, 'message' => $msg], 422)
+                    : back()->with('error', $msg);
+            }
+        }
+
+        $signature = array_map(fn ($r) => [
+            'id' => $r['product_id'],
+            'q' => $r['qty'],
+            's' => $r['slot_label'],
+            'b' => $r['bottle_type'],
+        ], $includedItems);
+        $cartKey = 'offer_' . $offer->id . '_' . substr(md5(json_encode($signature)), 0, 10);
+
+        $cart = session()->get('cart', []);
+        if (isset($cart[$cartKey])) {
+            $cart[$cartKey]['quantity'] = min(99, (int) $cart[$cartKey]['quantity'] + $qty);
+        } else {
+            $cart[$cartKey] = [
+                'type' => 'offer',
+                'offer_id' => $offer->id,
+                'name' => $offer->title,
+                'price' => (float) $offer->offer_price,
+                'delivery_charge' => $offer->delivery_charge !== null ? (float) $offer->delivery_charge : null,
+                'image' => $offer->image,
+                'included_items' => $includedItems,
+                'quantity' => $qty,
+            ];
+        }
+
+        session()->put('cart', $cart);
+
+        \App\Models\VisitorLog::promoteFunnelStage(
+            'add_to_cart',
+            $request->hasSession() ? $request->session()->getId() : null,
+            \App\Jobs\SendFacebookCapiEvent::resolveClientIp($request) ?? $request->ip()
+        );
+
+        $eventId = 'atc_offer_' . $offer->id . '_' . bin2hex(random_bytes(6));
+        $fbc = $request->input('fbc') ?? $request->cookie('_fbc') ?? session('fbc');
+        $fbp = $request->input('fbp') ?? $request->cookie('_fbp') ?? session('fbp');
+        $userData = array_filter([
+            'fbc' => $fbc,
+            'fbp' => $fbp,
+            'ip_address' => \App\Jobs\SendFacebookCapiEvent::resolveClientIp($request) ?? $request->ip(),
+            'user_agent' => $request->userAgent(),
+            'event_source_url' => $request->headers->get('referer') ?? url()->previous() ?? route('offers.index'),
+        ]);
+
+        \App\Jobs\SendFacebookCapiEvent::send('AddToCart', [
+            'content_name' => $offer->title,
+            'content_category' => 'Special Offer',
+            'content_ids' => ['offer_' . $offer->id],
+            'contents' => [
+                [
+                    'id' => 'offer_' . $offer->id,
+                    'quantity' => $qty,
+                    'item_price' => (float) $offer->offer_price,
+                ],
+            ],
+            'content_type' => 'product',
+            'value' => (float) ($offer->offer_price * $qty),
+            'currency' => 'BDT',
+            'num_items' => $qty,
+        ], $userData, $eventId);
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => "{$offer->title} added to cart!",
+                'event_id' => $eventId,
+                'product' => [
+                    'id' => 'offer_' . $offer->id,
+                    'name' => $offer->title,
+                    'category' => 'Special Offer',
+                    'price' => (float) $offer->offer_price,
+                    'quantity' => $qty,
+                    'total' => (float) ($offer->offer_price * $qty),
+                ],
+            ]);
+        }
+
+        return back()->with('success', "{$offer->title} added to cart!");
+    }
+
     public function update(Request $request, $id)
     {
         $cart = session()->get('cart', []);
@@ -279,9 +471,15 @@ class CartController extends Controller
 
         if (isset($cart[$activeKey])) {
             $entry = $cart[$activeKey];
-            $isCombo = ($entry['type'] ?? 'product') === 'combo';
+            $entryType = $entry['type'] ?? 'product';
 
-            if ($isCombo) {
+            if ($entryType === 'offer') {
+                $qty = $request->filled('quantity')
+                    ? max(1, min(99, (int) $request->input('quantity', 1)))
+                    : max(1, (int) ($entry['quantity'] ?? 1));
+                $cart[$activeKey]['quantity'] = $qty;
+                session()->put('cart', $cart);
+            } elseif ($entryType === 'combo') {
                 $qty = $request->filled('quantity')
                     ? max(1, min(99, (int) $request->input('quantity', 1)))
                     : max(1, (int) ($entry['quantity'] ?? 1));

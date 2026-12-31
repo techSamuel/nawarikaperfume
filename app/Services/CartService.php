@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\ComboBottleVariation;
 use App\Models\ComboPack;
 use App\Models\ComboPerfume;
+use App\Models\Offer;
 use App\Models\Product;
 use App\Models\Setting;
 
@@ -103,11 +104,17 @@ class CartService
 
         $productIds = [];
         $comboPackIds = [];
+        $offerIds = [];
 
         foreach ($cart as $key => $item) {
-            if (($item['type'] ?? 'product') === 'combo') {
+            $type = $item['type'] ?? 'product';
+            if ($type === 'combo') {
                 if (!empty($item['combo_pack_id'])) {
                     $comboPackIds[] = (int) $item['combo_pack_id'];
+                }
+            } elseif ($type === 'offer') {
+                if (!empty($item['offer_id'])) {
+                    $offerIds[] = (int) $item['offer_id'];
                 }
             } else {
                 $pid = (int) ($item['product_id'] ?? $key);
@@ -125,6 +132,10 @@ class CartService
             ? ComboPack::whereIn('id', array_unique($comboPackIds))->get()->keyBy('id')
             : collect();
 
+        $offers = (!empty($offerIds) && \Illuminate\Support\Facades\Schema::hasTable('offers'))
+            ? Offer::with('products')->whereIn('id', array_unique($offerIds))->get()->keyBy('id')
+            : collect();
+
         $variationImages = !empty($comboPackIds)
             ? ComboBottleVariation::active()->get()->keyBy(fn($v) => strtolower(trim($v->name)))
             : collect();
@@ -137,8 +148,64 @@ class CartService
 
         foreach ($cart as $key => $item) {
             $qty = max(1, (int) ($item['quantity'] ?? 1));
+            $entryType = $item['type'] ?? 'product';
 
-            if (($item['type'] ?? 'product') === 'combo') {
+            if ($entryType === 'offer') {
+                $offerId = (int) ($item['offer_id'] ?? 0);
+                $offer = $offers->get($offerId);
+
+                $price = $offer ? (float) $offer->offer_price : (float) ($item['price'] ?? 0);
+                $name = $offer ? $offer->title : (string) ($item['name'] ?? 'Special Offer');
+                $deliveryCharge = $offer
+                    ? ($offer->delivery_charge !== null ? (float) $offer->delivery_charge : null)
+                    : (isset($item['delivery_charge']) && $item['delivery_charge'] !== null ? (float) $item['delivery_charge'] : null);
+
+                $imageUrl = $offer?->primary_image_url
+                    ?? (!empty($item['image']) ? asset('uploads/' . $item['image']) : null);
+
+                $includedItems = is_array($item['included_items'] ?? null) ? $item['included_items'] : [];
+                $parts = [];
+                foreach ($includedItems as $inc) {
+                    $incName = trim((string) ($inc['name'] ?? ''));
+                    if ($incName === '') {
+                        continue;
+                    }
+                    $incQty = max(1, (int) ($inc['qty'] ?? 1));
+                    $incBottle = ($inc['bottle_type'] ?? null) === self::BOTTLE_ROLL_ON ? ' [Roll-on]' : '';
+                    $incSlot = trim((string) ($inc['slot_label'] ?? ''));
+                    $label = ($incSlot !== '' ? "{$incSlot}: " : '') . $incName . $incBottle . ($incQty > 1 ? " ×{$incQty}" : '');
+                    $parts[] = $label;
+                }
+                $subtitle = implode(', ', $parts);
+
+                $lineTotal = $price * $qty;
+                $subtotal += $lineTotal;
+                $count += $qty;
+
+                $items[] = [
+                    'key' => (string) $key,
+                    'type' => 'offer',
+                    'product' => null,
+                    'combo_pack' => null,
+                    'offer' => $offer,
+                    'offer_included_items' => $includedItems,
+                    'name' => $name,
+                    'order_item_name' => $subtitle !== '' ? "{$name} ({$subtitle})" : $name,
+                    'subtitle' => $subtitle,
+                    'supports_roll_on' => false,
+                    'bottle_type' => null,
+                    'bottle_type_label' => null,
+                    'selected_perfumes' => [],
+                    'image_url' => $imageUrl,
+                    'url' => route('offers.index'),
+                    'price' => $price,
+                    'quantity' => $qty,
+                    'max_qty' => 99,
+                    'total' => $lineTotal,
+                    'delivery_charge' => $deliveryCharge,
+                    'capi_id' => 'offer_' . $offerId,
+                ];
+            } elseif ($entryType === 'combo') {
                 $packId = (int) ($item['combo_pack_id'] ?? 0);
                 $pack = $comboPacks->get($packId);
 

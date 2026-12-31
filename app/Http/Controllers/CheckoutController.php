@@ -233,31 +233,42 @@ class CheckoutController extends Controller
             $orderItems = [];
             $hasBottleTypeCol = Schema::hasColumn('order_items', 'bottle_type');
 
-            // Aggregate requested stock per product_id so multiple bottle variants (Spray + Roll-on) never oversell
+            // Aggregate requested stock per product_id across regular products & offer component products
             $requestedByProduct = [];
+            $productModelsForStock = [];
             foreach ($resolved['items'] as $item) {
                 if ($item['type'] === 'product' && $item['product']) {
                     $pid = (int) $item['product']->id;
                     $requestedByProduct[$pid] = ($requestedByProduct[$pid] ?? 0) + (int) $item['quantity'];
+                    $productModelsForStock[$pid] = $item['product'];
+                } elseif ($item['type'] === 'offer' && !empty($item['offer_included_items'])) {
+                    foreach ($item['offer_included_items'] as $inc) {
+                        $pid = (int) ($inc['product_id'] ?? 0);
+                        $incQty = max(1, (int) ($inc['qty'] ?? 1)) * (int) $item['quantity'];
+                        if ($pid > 0) {
+                            $requestedByProduct[$pid] = ($requestedByProduct[$pid] ?? 0) + $incQty;
+                        }
+                    }
                 }
             }
-            $decrementedProducts = [];
+            $missingStockPids = array_diff(array_keys($requestedByProduct), array_keys($productModelsForStock));
+            if (!empty($missingStockPids)) {
+                foreach (Product::whereIn('id', $missingStockPids)->get() as $mp) {
+                    $productModelsForStock[$mp->id] = $mp;
+                }
+            }
+
+            foreach ($requestedByProduct as $pid => $totalNeeded) {
+                $stockProd = $productModelsForStock[$pid] ?? null;
+                if (!$stockProd || (int) $stockProd->stock < $totalNeeded) {
+                    DB::rollBack();
+                    $name = $stockProd ? $stockProd->name : 'Selected item';
+                    return back()->with('error', "Product '{$name}' is out of stock or insufficient quantity.");
+                }
+                $stockProd->decrement('stock', $totalNeeded);
+            }
 
             foreach ($resolved['items'] as $item) {
-                if ($item['type'] === 'product') {
-                    $product = $item['product'];
-                    $totalNeeded = $product ? (int) ($requestedByProduct[$product->id] ?? $item['quantity']) : $item['quantity'];
-                    if (!$product || (!isset($decrementedProducts[$product->id]) && $product->stock < $totalNeeded)) {
-                        DB::rollBack();
-                        $name = $product ? $product->name : 'Selected item';
-                        return back()->with('error', "Product '{$name}' is out of stock or insufficient quantity.");
-                    }
-                    if (!isset($decrementedProducts[$product->id])) {
-                        $product->decrement('stock', $totalNeeded);
-                        $decrementedProducts[$product->id] = true;
-                    }
-                }
-
                 $subtotal += $item['total'];
                 $row = [
                     'product_id' => $item['product'] ? $item['product']->id : null,

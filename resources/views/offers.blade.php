@@ -1,0 +1,833 @@
+@extends('layouts.app')
+
+@section('title', __('messages.offers_page_title'))
+@section('meta_description', __('messages.offers_page_subtitle'))
+@section('canonical', route('offers.index'))
+
+@section('content')
+@php
+    $categoryNameMap = \App\Models\Category::pluck('name', 'id')->toArray();
+
+    $pickerCatalog = $pickerProducts->map(function ($p) {
+        $ml = $p->resolvedBottleMl();
+        return [
+            'id' => $p->id,
+            'name' => $p->name,
+            'slug' => $p->slug,
+            'category_id' => $p->category_id ? (int) $p->category_id : null,
+            'category_name' => $p->category?->name ?? '',
+            'gender' => strtolower((string) ($p->gender ?: 'unisex')),
+            'bottle_size' => strtolower(trim((string) ($p->bottle_size ?? ''))),
+            'ml_string' => $ml !== null ? ($ml . 'ml') : '',
+            'ml_label' => $p->ml_label ?? '',
+            'price' => (float) $p->display_price,
+            'stock' => (int) $p->stock,
+            'notes' => (string) ($p->scent_notes ?? ''),
+            'image' => $p->image ? asset('uploads/' . $p->image) : '',
+            'bottle_option' => $p->resolvedBottleTypeOption(),
+            'default_bottle' => $p->resolvedDefaultBottleType(),
+        ];
+    })->values()->all();
+
+    $offersClientConfig = [];
+    foreach ($offers as $of) {
+        $offersClientConfig[$of->id] = [
+            'id' => $of->id,
+            'title' => $of->title,
+            'price' => (float) $of->offer_price,
+            'slots' => $of->normalized_blank_slots,
+        ];
+    }
+
+    $offerUiStrings = [
+        'orderNow' => __('messages.offers_order_now'),
+        'selectRemaining' => __('messages.offers_select_remaining_slots', ['count' => '__N__']),
+        'adding' => __('messages.offers_adding'),
+        'slotEmptyCta' => __('messages.offers_slot_empty_cta'),
+        'change' => __('messages.offers_slot_change'),
+        'pickBtn' => __('messages.offers_slot_pick_btn'),
+        'noMatch' => __('messages.offers_slot_no_match'),
+        'spray' => __('messages.bottle_type_spray'),
+        'rollOn' => __('messages.bottle_type_roll_on'),
+        'copied' => __('messages.offers_copied'),
+        'copyCode' => __('messages.offers_copy_code'),
+        'expired' => __('messages.offers_expired'),
+    ];
+@endphp
+
+{{-- OFFERS HERO --}}
+<section class="offers-page-hero">
+    <div class="container">
+        <div class="offers-hero-inner">
+            <span class="offers-hero-kicker">🔥 {{ __('messages.huge_discounts') }}</span>
+            <h1 class="offers-hero-title">{{ __('messages.offers_page_title') }}</h1>
+            <p class="offers-hero-sub">{{ __('messages.offers_page_subtitle') }}</p>
+            <div class="offers-anchor-pills">
+                <a href="#special-offers" class="offers-anchor-pill">
+                    🎁 {{ __('messages.offers_active_deals_tab') }} ({{ $offers->count() }})
+                </a>
+                <a href="#promo-codes" class="offers-anchor-pill">
+                    🎟️ {{ __('messages.offers_promo_codes_tab') }} ({{ $coupons->count() }})
+                </a>
+            </div>
+        </div>
+    </div>
+</section>
+
+{{-- SECTION 1: SPECIAL OFFERS --}}
+<section class="section" id="special-offers" style="padding-top: 34px; padding-bottom: 36px;">
+    <div class="container">
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:22px;">
+            <div>
+                <h2 style="margin:0; font-size:clamp(1.3rem, 3vw, 1.75rem); font-weight:900; color:var(--text-primary);">
+                    🎁 {{ __('messages.offers_active_deals_tab') }}
+                </h2>
+            </div>
+        </div>
+
+        @if($offers->isEmpty())
+            <div style="padding:40px 20px; text-align:center; border-radius:16px; background:var(--bg-card); border:1px solid var(--border-color);">
+                <div style="font-size:2.8rem; margin-bottom:10px;">✨</div>
+                <p style="color:var(--text-secondary); max-width:520px; margin:0 auto 18px;">
+                    {{ __('messages.offers_no_active_deals') }}
+                </p>
+                <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+                    <a href="{{ route('shop') }}" class="btn btn-primary">{{ __('messages.explore_shop') }}</a>
+                    @if(($settings['custom_combo_enabled'] ?? '1') === '1')
+                        <a href="{{ route('custom-combo.index') }}" class="btn btn-outline">{{ __('messages.customise_combo') }}</a>
+                    @endif
+                </div>
+            </div>
+        @else
+            <div class="offers-grid {{ $offers->count() === 1 ? 'is-single' : '' }}">
+                @foreach($offers as $offer)
+                    @php
+                        $slots = $offer->normalized_blank_slots;
+                        $slotCount = count($slots);
+                        $origPrice = $offer->effective_original_price;
+                        $saveAmt = ($origPrice !== null && $origPrice > (float) $offer->offer_price)
+                            ? ($origPrice - (float) $offer->offer_price)
+                            : 0;
+                        $discPct = $offer->discount_percent;
+                        $deliveryFee = $offer->delivery_charge !== null ? (float) $offer->delivery_charge : $globalDelivery;
+                    @endphp
+                    <article class="offer-card" data-offer-card="{{ $offer->id }}">
+                        {{-- MEDIA / COLLAGE HEADER --}}
+                        <div class="offer-card-media">
+                            @if($offer->image)
+                                <img src="{{ asset('uploads/' . $offer->image) }}" alt="{{ $offer->title }}" class="offer-banner-img" loading="lazy">
+                            @else
+                                <div class="offer-collage-grid">
+                                    @foreach($offer->products->take(4) as $fp)
+                                        <div class="offer-collage-tile" title="{{ $fp->name }}">
+                                            @if($fp->image)
+                                                <img src="{{ asset('uploads/' . $fp->image) }}" alt="{{ $fp->name }}" loading="lazy">
+                                            @else
+                                                <span style="font-size:1.8rem;">🧴</span>
+                                            @endif
+                                            @if(($fp->pivot->quantity ?? 1) > 1)
+                                                <span style="position:absolute; top:4px; right:4px; background:var(--accent-primary); color:#fff; font-size:0.66rem; font-weight:800; padding:1px 6px; border-radius:999px;">×{{ $fp->pivot->quantity }}</span>
+                                            @endif
+                                        </div>
+                                    @endforeach
+                                    @foreach(array_slice($slots, 0, 3) as $blankSlotPreview)
+                                        <div class="offer-collage-tile is-blank-tile" title="{{ $blankSlotPreview['label'] }}">
+                                            <span style="font-size:1.3rem;">＋</span>
+                                            <span>{{ $blankSlotPreview['allowed_bottle_size'] ? strtoupper($blankSlotPreview['allowed_bottle_size']) : 'PICK' }}</span>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
+
+                            <div class="offer-badges-overlay">
+                                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                    @if($offer->badge_text)
+                                        <span class="offer-pill offer-pill-hot">{{ $offer->badge_text }}</span>
+                                    @endif
+                                    @if($discPct > 0)
+                                        <span class="offer-pill offer-pill-save">-{{ $discPct }}% {{ __('messages.off') }}</span>
+                                    @endif
+                                </div>
+                                <div>
+                                    @if($deliveryFee <= 0)
+                                        <span class="offer-pill offer-pill-free" style="background:rgba(16,185,129,0.92); color:#022c22;">🚚 {{ __('messages.free_delivery') }}</span>
+                                    @else
+                                        <span class="offer-pill" style="background:rgba(15,23,42,0.82); color:#f8fafc;">🚚 ৳{{ number_format($deliveryFee, 0) }}</span>
+                                    @endif
+                                </div>
+                            </div>
+                        </div>
+
+                        {{-- LIVE EXPIRY COUNTDOWN --}}
+                        @if($offer->expires_at)
+                            <div class="offer-countdown-bar" data-offer-countdown="{{ $offer->expires_at->getTimestampMs() }}">
+                                <span>⏰ {{ __('messages.offers_ends_in') }}</span>
+                                <span class="offer-countdown-clock">--d : --h : --m : --s</span>
+                            </div>
+                        @endif
+
+                        {{-- OFFER CARD BODY & ORDER FORM --}}
+                        <form action="{{ route('cart.add-offer') }}" method="POST" class="offer-card-body offer-add-form" data-offer-id="{{ $offer->id }}">
+                            @csrf
+                            <input type="hidden" name="offer_id" value="{{ $offer->id }}">
+                            <input type="hidden" name="quantity" value="1">
+                            <div class="offer-hidden-slot-inputs" id="offerHiddenInputs_{{ $offer->id }}"></div>
+
+                            <div>
+                                <h3 style="margin:0 0 6px; font-size:1.22rem; font-weight:800; color:var(--text-primary); line-height:1.3;">
+                                    {{ $offer->title }}
+                                </h3>
+                                @if($offer->description)
+                                    <p style="margin:0; font-size:0.86rem; color:var(--text-secondary); line-height:1.55;">
+                                        {{ $offer->description }}
+                                    </p>
+                                @endif
+                            </div>
+
+                            {{-- FIXED INCLUDED PRODUCTS --}}
+                            @if($offer->products->count() > 0)
+                                <div class="offer-items-block">
+                                    <div class="offer-block-heading">📦 {{ __('messages.offers_included_products') }}</div>
+                                    @foreach($offer->products as $fp)
+                                        @php
+                                            $fpQty = max(1, (int) ($fp->pivot->quantity ?? 1));
+                                            $fpBottleOpt = $fp->resolvedBottleTypeOption();
+                                            $fpDefBottle = $fp->resolvedDefaultBottleType();
+                                        @endphp
+                                        <div class="offer-fixed-item">
+                                            <a href="{{ route('product.show', $fp->slug) }}" class="offer-fixed-thumb">
+                                                @if($fp->image)
+                                                    <img src="{{ asset('uploads/' . $fp->image) }}" alt="{{ $fp->name }}" loading="lazy">
+                                                @else
+                                                    <span>🧴</span>
+                                                @endif
+                                            </a>
+                                            <div style="flex:1; min-width:0;">
+                                                <a href="{{ route('product.show', $fp->slug) }}" style="display:block; font-size:0.86rem; font-weight:700; color:var(--text-primary); line-height:1.3;">
+                                                    {{ $fp->name }}
+                                                </a>
+                                                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:4px;">
+                                                    @if($fp->ml_label)
+                                                        <span class="offer-slot-rule-chip">{{ $fp->ml_label }}</span>
+                                                    @endif
+                                                    <span style="font-size:0.74rem; color:var(--text-muted); font-weight:700;">×{{ $fpQty }}</span>
+                                                    @if($fpBottleOpt === 'both')
+                                                        <input type="hidden" name="fixed_bottle_types[{{ $fp->id }}]" id="fixedBottleInput_{{ $offer->id }}_{{ $fp->id }}" value="{{ $fpDefBottle }}">
+                                                        <div class="cart-bottle-switcher" style="margin-top:0;">
+                                                            <button type="button" class="cart-bottle-pill {{ $fpDefBottle === 'spray' ? 'is-active' : '' }}" onclick="setOfferFixedBottle({{ $offer->id }}, {{ $fp->id }}, 'spray', this)">💨 {{ __('messages.bottle_type_spray') }}</button>
+                                                            <button type="button" class="cart-bottle-pill is-roll-on {{ $fpDefBottle === 'roll_on' ? 'is-active' : '' }}" onclick="setOfferFixedBottle({{ $offer->id }}, {{ $fp->id }}, 'roll_on', this)">🫧 {{ __('messages.bottle_type_roll_on') }}</button>
+                                                        </div>
+                                                    @elseif($fpBottleOpt === 'roll_on')
+                                                        <input type="hidden" name="fixed_bottle_types[{{ $fp->id }}]" value="roll_on">
+                                                        <span class="bottle-type-badge is-roll-on">🫧 {{ __('messages.bottle_type_roll_on') }}</span>
+                                                    @else
+                                                        <span class="bottle-type-badge is-spray">💨 {{ __('messages.bottle_type_spray') }}</span>
+                                                    @endif
+                                                </div>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
+
+                            {{-- INTERACTIVE CUSTOM BLANK PRODUCT SLOTS --}}
+                            @if($slotCount > 0)
+                                <div class="offer-items-block">
+                                    <div class="offer-block-heading">🧩 {{ __('messages.offers_custom_slots_title') }} ({{ $slotCount }})</div>
+                                    @foreach($slots as $slot)
+                                        @php
+                                            $slotIdx = $slot['index'];
+                                            $slotCatName = !empty($slot['allowed_category_id']) ? ($categoryNameMap[$slot['allowed_category_id']] ?? null) : null;
+                                        @endphp
+                                        <div class="offer-slot-card" id="offerSlotCard_{{ $offer->id }}_{{ $slotIdx }}" data-offer-id="{{ $offer->id }}" data-slot-index="{{ $slotIdx }}">
+                                            <div class="offer-slot-header">
+                                                <span class="offer-slot-title">🧩 {{ $slot['label'] }}</span>
+                                                <div class="offer-slot-rules">
+                                                    @if(!empty($slot['allowed_bottle_size']))
+                                                        <span class="offer-slot-rule-chip">{{ strtoupper($slot['allowed_bottle_size']) }}</span>
+                                                    @endif
+                                                    @if($slotCatName)
+                                                        <span class="offer-slot-rule-chip">{{ $slotCatName }}</span>
+                                                    @endif
+                                                    @if($slot['max_price'] !== null)
+                                                        <span class="offer-slot-rule-chip">≤ ৳{{ number_format((float) $slot['max_price'], 0) }}</span>
+                                                    @endif
+                                                </div>
+                                            </div>
+                                            <div id="offerSlotBody_{{ $offer->id }}_{{ $slotIdx }}">
+                                                <button type="button" class="offer-slot-pick-btn" onclick="openOfferSlotPicker({{ $offer->id }}, {{ $slotIdx }})">
+                                                    {{ __('messages.offers_slot_empty_cta') }}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
+
+                            {{-- PRICE & ORDER BUTTON --}}
+                            <div class="offer-card-footer">
+                                <div class="offer-price-row">
+                                    <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
+                                        <span style="font-size:1.55rem; font-weight:900; color:var(--accent-primary);">৳{{ number_format((float) $offer->offer_price, 0) }}</span>
+                                        @if($origPrice)
+                                            <span style="font-size:0.95rem; color:var(--text-muted); text-decoration:line-through;">৳{{ number_format($origPrice, 0) }}</span>
+                                        @endif
+                                        @if($saveAmt > 0)
+                                            <span style="font-size:0.74rem; font-weight:800; padding:2px 8px; border-radius:999px; background:rgba(16,185,129,0.16); color:#10b981;">
+                                                {{ __('messages.offers_save_amount', ['amount' => number_format($saveAmt, 0)]) }}
+                                            </span>
+                                        @endif
+                                    </div>
+                                    <span style="font-size:0.78rem; font-weight:700; color:{{ $deliveryFee <= 0 ? '#10b981' : 'var(--text-secondary)' }};">
+                                        {{ $deliveryFee <= 0 ? '🚚 ' . __('messages.free_delivery') : '🚚 ' . __('messages.shipping') . ': ৳' . number_format($deliveryFee, 0) }}
+                                    </span>
+                                </div>
+
+                                <button type="submit"
+                                        id="offerSubmitBtn_{{ $offer->id }}"
+                                        class="btn btn-primary btn-block"
+                                        style="padding:13px 18px; font-weight:800; font-size:0.95rem;">
+                                    @if($slotCount > 0)
+                                        {{ __('messages.offers_select_remaining_slots', ['count' => $slotCount]) }}
+                                    @else
+                                        🛒 {{ __('messages.offers_order_now') }} — ৳{{ number_format((float) $offer->offer_price, 0) }}
+                                    @endif
+                                </button>
+                            </div>
+                        </form>
+                    </article>
+                @endforeach
+            </div>
+        @endif
+    </div>
+</section>
+
+{{-- SECTION 2: ALL ACTIVE PROMO CODES --}}
+<section class="section" id="promo-codes" style="padding-top: 28px; padding-bottom: 54px; background: var(--bg-secondary); border-top: 1px solid var(--border-color);">
+    <div class="container">
+        <div style="margin-bottom:22px;">
+            <h2 style="margin:0 0 6px; font-size:clamp(1.3rem, 3vw, 1.75rem); font-weight:900; color:var(--text-primary);">
+                🎟️ {{ __('messages.offers_promo_section_title') }}
+            </h2>
+            <p style="margin:0; font-size:0.9rem; color:var(--text-secondary);">
+                {{ __('messages.offers_promo_section_sub') }}
+            </p>
+        </div>
+
+        @if($coupons->isEmpty())
+            <div style="padding:36px 20px; text-align:center; border-radius:14px; background:var(--bg-card); border:1px dashed var(--border-color);">
+                <div style="font-size:2.3rem; margin-bottom:8px;">🎟️</div>
+                <p style="color:var(--text-secondary); margin:0;">{{ __('messages.offers_no_promo_codes') }}</p>
+            </div>
+        @else
+            <div class="promo-tickets-grid">
+                @foreach($coupons as $coupon)
+                    @php
+                        $discLabel = $coupon->type === 'percent'
+                            ? (rtrim(rtrim(number_format((float) $coupon->value, 2), '0'), '.') . '% ' . __('messages.off'))
+                            : ('৳' . number_format((float) $coupon->value, 0) . ' ' . __('messages.off'));
+                    @endphp
+                    <div class="promo-ticket-card">
+                        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+                            <div>
+                                <div class="promo-ticket-discount">{{ $discLabel }}</div>
+                                <div style="font-size:0.78rem; color:var(--text-secondary); margin-top:4px; display:flex; flex-wrap:wrap; gap:6px;">
+                                    @if($coupon->min_order_amount && (float) $coupon->min_order_amount > 0)
+                                        <span>• {{ __('messages.offers_min_order', ['amount' => number_format((float) $coupon->min_order_amount, 0)]) }}</span>
+                                    @endif
+                                    @if($coupon->type === 'percent' && $coupon->max_discount && (float) $coupon->max_discount > 0)
+                                        <span>• {{ __('messages.offers_max_discount', ['amount' => number_format((float) $coupon->max_discount, 0)]) }}</span>
+                                    @endif
+                                </div>
+                            </div>
+                            <span style="font-size:1.35rem;">🎟️</span>
+                        </div>
+
+                        <div class="promo-ticket-code-box">
+                            <span class="promo-ticket-code">{{ $coupon->code }}</span>
+                            <button type="button" class="btn btn-outline btn-sm" style="padding:5px 11px; font-size:0.76rem; font-weight:700;" onclick="copyOfferPromoCode('{{ $coupon->code }}', this)">
+                                📋 {{ __('messages.offers_copy_code') }}
+                            </button>
+                        </div>
+
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-top:auto;">
+                            <div style="font-size:0.74rem; color:var(--text-muted);">
+                                @if($coupon->expires_at)
+                                    ⏳ {{ __('messages.offers_valid_until', ['date' => $coupon->expires_at->format('M d, Y')]) }}
+                                @else
+                                    ✨ {{ __('messages.cash_on_delivery') }}
+                                @endif
+                            </div>
+                            <button type="button" class="btn btn-primary btn-sm" style="padding:6px 12px; font-size:0.78rem; font-weight:700;" onclick="applyOfferPromoCode('{{ $coupon->code }}', this)">
+                                ✓ {{ __('messages.offers_apply_code') }}
+                            </button>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        @endif
+    </div>
+</section>
+
+{{-- CUSTOM BLANK SLOT PRODUCT PICKER MODAL --}}
+<div class="offer-picker-backdrop" id="offerSlotPickerModal" role="dialog" aria-modal="true" aria-labelledby="offerPickerTitle">
+    <div class="offer-picker-dialog">
+        <div class="offer-picker-header">
+            <div>
+                <h3 id="offerPickerTitle" style="margin:0; font-size:1.05rem; font-weight:800; color:var(--text-primary);">
+                    {{ __('messages.offers_slot_pick_modal_title') }}
+                </h3>
+                <div id="offerPickerSub" style="font-size:0.76rem; color:var(--text-muted); margin-top:2px;"></div>
+            </div>
+            <button type="button" onclick="closeOfferSlotPicker()" aria-label="Close" style="background:none; border:none; color:var(--text-muted); font-size:1.5rem; cursor:pointer; line-height:1;">&times;</button>
+        </div>
+
+        <div class="offer-picker-controls">
+            <input type="text" id="offerPickerSearch" class="form-control" placeholder="🔍 {{ __('messages.offers_slot_search_placeholder') }}" autocomplete="off" oninput="renderOfferPickerGrid()">
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                <button type="button" class="combo-gender-tab active" data-picker-gender="all" onclick="setOfferPickerGender('all', this)">{{ __('messages.all') }}</button>
+                <button type="button" class="combo-gender-tab" data-picker-gender="male" onclick="setOfferPickerGender('male', this)">♂ {{ __('messages.male') }}</button>
+                <button type="button" class="combo-gender-tab" data-picker-gender="female" onclick="setOfferPickerGender('female', this)">♀ {{ __('messages.female') }}</button>
+                <button type="button" class="combo-gender-tab" data-picker-gender="unisex" onclick="setOfferPickerGender('unisex', this)">⚧ {{ __('messages.unisex') }}</button>
+            </div>
+        </div>
+
+        <div class="offer-picker-grid" id="offerPickerGrid"></div>
+    </div>
+</div>
+
+@push('scripts')
+<script>
+(function() {
+    const PICKER_CATALOG = @json($pickerCatalog);
+    const OFFERS_CFG = @json($offersClientConfig);
+    const UI = @json($offerUiStrings);
+
+    // State: selectedSlots[offerId][slotIndex] = { product, bottleType }
+    const selectedSlots = {};
+    let modalOfferId = null;
+    let modalSlotIdx = null;
+    let modalGenderFilter = 'all';
+
+    function esc(str) {
+        const d = document.createElement('div');
+        d.textContent = str == null ? '' : String(str);
+        return d.innerHTML;
+    }
+
+    function productMatchesSlot(prod, slot) {
+        if (!prod) return false;
+        if (slot.allowed_category_id && Number(prod.category_id) !== Number(slot.allowed_category_id)) {
+            return false;
+        }
+        if (slot.allowed_bottle_size) {
+            const want = String(slot.allowed_bottle_size).toLowerCase();
+            if (want === 'combo') {
+                const isCombo = prod.bottle_size === 'combo' || prod.name.toLowerCase().includes('combo');
+                if (!isCombo) return false;
+            } else if (prod.bottle_size !== want && prod.ml_string !== want) {
+                return false;
+            }
+        }
+        if (slot.max_price !== null && slot.max_price !== undefined && Number(prod.price) > Number(slot.max_price)) {
+            return false;
+        }
+        return true;
+    }
+
+    window.setOfferFixedBottle = function(offerId, productId, type, btn) {
+        const inp = document.getElementById(`fixedBottleInput_${offerId}_${productId}`);
+        if (inp) inp.value = type;
+        const wrap = btn?.closest('.cart-bottle-switcher');
+        if (wrap) {
+            wrap.querySelectorAll('.cart-bottle-pill').forEach(b => b.classList.remove('is-active'));
+            btn.classList.add('is-active');
+        }
+    };
+
+    window.openOfferSlotPicker = function(offerId, slotIndex) {
+        const cfg = OFFERS_CFG[offerId];
+        if (!cfg || !cfg.slots || !cfg.slots[slotIndex]) return;
+
+        modalOfferId = offerId;
+        modalSlotIdx = slotIndex;
+        modalGenderFilter = 'all';
+
+        const slot = cfg.slots[slotIndex];
+        const titleEl = document.getElementById('offerPickerTitle');
+        const subEl = document.getElementById('offerPickerSub');
+        const searchEl = document.getElementById('offerPickerSearch');
+
+        if (titleEl) titleEl.textContent = slot.label || UI.pickBtn;
+        const hints = [];
+        if (slot.allowed_bottle_size) hints.push(slot.allowed_bottle_size.toUpperCase());
+        if (slot.max_price !== null && slot.max_price !== undefined) hints.push('≤ ৳' + Math.round(slot.max_price));
+        if (subEl) subEl.textContent = hints.length ? hints.join(' · ') : cfg.title;
+        if (searchEl) searchEl.value = '';
+
+        document.querySelectorAll('#offerSlotPickerModal [data-picker-gender]').forEach(b => {
+            b.classList.toggle('active', b.dataset.pickerGender === 'all');
+        });
+
+        renderOfferPickerGrid();
+
+        const modal = document.getElementById('offerSlotPickerModal');
+        if (modal) {
+            modal.classList.add('is-open');
+            document.body.style.overflow = 'hidden';
+            setTimeout(() => searchEl?.focus(), 60);
+        }
+    };
+
+    window.closeOfferSlotPicker = function() {
+        const modal = document.getElementById('offerSlotPickerModal');
+        if (modal) modal.classList.remove('is-open');
+        document.body.style.overflow = '';
+    };
+
+    window.setOfferPickerGender = function(gender, btn) {
+        modalGenderFilter = gender || 'all';
+        document.querySelectorAll('#offerSlotPickerModal [data-picker-gender]').forEach(b => b.classList.remove('active'));
+        if (btn) btn.classList.add('active');
+        renderOfferPickerGrid();
+    };
+
+    window.renderOfferPickerGrid = function() {
+        const grid = document.getElementById('offerPickerGrid');
+        if (!grid || modalOfferId === null || modalSlotIdx === null) return;
+
+        const cfg = OFFERS_CFG[modalOfferId];
+        const slot = cfg?.slots?.[modalSlotIdx];
+        if (!slot) return;
+
+        const q = (document.getElementById('offerPickerSearch')?.value || '').trim().toLowerCase();
+        const matches = PICKER_CATALOG.filter(p => {
+            if (!productMatchesSlot(p, slot)) return false;
+            if (modalGenderFilter !== 'all' && p.gender !== modalGenderFilter) return false;
+            if (q) {
+                const hay = (p.name + ' ' + p.category_name + ' ' + p.ml_label + ' ' + p.notes).toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+
+        grid.innerHTML = '';
+        if (matches.length === 0) {
+            grid.innerHTML = `<div style="grid-column:1 / -1; text-align:center; padding:32px 12px; color:var(--text-muted);">${esc(UI.noMatch)}</div>`;
+            return;
+        }
+
+        matches.forEach(p => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'offer-picker-item';
+            btn.onclick = () => selectOfferSlotProduct(modalOfferId, modalSlotIdx, p.id);
+            btn.innerHTML = `
+                <div class="offer-picker-thumb">
+                    ${p.image ? `<img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy">` : '<span style="font-size:2rem;">🧴</span>'}
+                </div>
+                <div style="padding:10px; display:flex; flex-direction:column; gap:5px; flex:1; width:100%;">
+                    <div style="font-size:0.8rem; font-weight:700; line-height:1.25; color:var(--text-primary); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${esc(p.name)}</div>
+                    <div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center; font-size:0.7rem; color:var(--text-muted);">
+                        ${p.ml_label ? `<span class="offer-slot-rule-chip">${esc(p.ml_label)}</span>` : ''}
+                        <span>৳${Math.round(p.price)}</span>
+                    </div>
+                    <div style="margin-top:auto; padding-top:4px;">
+                        <span class="btn btn-primary btn-sm btn-block" style="padding:5px 8px; font-size:0.74rem; font-weight:700;">${esc(UI.pickBtn)}</span>
+                    </div>
+                </div>
+            `;
+            grid.appendChild(btn);
+        });
+    };
+
+    window.selectOfferSlotProduct = function(offerId, slotIndex, productId) {
+        const prod = PICKER_CATALOG.find(p => Number(p.id) === Number(productId));
+        if (!prod) return;
+
+        if (!selectedSlots[offerId]) selectedSlots[offerId] = {};
+        selectedSlots[offerId][slotIndex] = {
+            product: prod,
+            bottleType: prod.bottle_option === 'roll_on' ? 'roll_on' : (prod.bottle_option === 'both' ? (prod.default_bottle || 'spray') : 'spray'),
+        };
+
+        renderSlotCard(offerId, slotIndex);
+        syncOfferFormState(offerId);
+        closeOfferSlotPicker();
+    };
+
+    window.clearOfferSlotProduct = function(offerId, slotIndex) {
+        if (selectedSlots[offerId]) {
+            delete selectedSlots[offerId][slotIndex];
+        }
+        renderSlotCard(offerId, slotIndex);
+        syncOfferFormState(offerId);
+    };
+
+    window.setOfferSlotBottle = function(offerId, slotIndex, bottleType) {
+        if (selectedSlots[offerId] && selectedSlots[offerId][slotIndex]) {
+            selectedSlots[offerId][slotIndex].bottleType = bottleType;
+            renderSlotCard(offerId, slotIndex);
+            syncOfferFormState(offerId);
+        }
+    };
+
+    function renderSlotCard(offerId, slotIndex) {
+        const card = document.getElementById(`offerSlotCard_${offerId}_${slotIndex}`);
+        const body = document.getElementById(`offerSlotBody_${offerId}_${slotIndex}`);
+        if (!card || !body) return;
+
+        const chosen = selectedSlots[offerId]?.[slotIndex] || null;
+        card.classList.toggle('is-filled', !!chosen);
+
+        if (!chosen) {
+            body.innerHTML = `<button type="button" class="offer-slot-pick-btn" onclick="openOfferSlotPicker(${offerId}, ${slotIndex})">${esc(UI.slotEmptyCta)}</button>`;
+            return;
+        }
+
+        const p = chosen.product;
+        let bottleHtml = '';
+        if (p.bottle_option === 'both') {
+            bottleHtml = `
+                <div class="cart-bottle-switcher" style="margin-top:4px;">
+                    <button type="button" class="cart-bottle-pill ${chosen.bottleType === 'spray' ? 'is-active' : ''}" onclick="setOfferSlotBottle(${offerId}, ${slotIndex}, 'spray')">💨 ${esc(UI.spray)}</button>
+                    <button type="button" class="cart-bottle-pill is-roll-on ${chosen.bottleType === 'roll_on' ? 'is-active' : ''}" onclick="setOfferSlotBottle(${offerId}, ${slotIndex}, 'roll_on')">🫧 ${esc(UI.rollOn)}</button>
+                </div>
+            `;
+        } else if (p.bottle_option === 'roll_on') {
+            bottleHtml = `<div style="margin-top:4px;"><span class="bottle-type-badge is-roll-on">🫧 ${esc(UI.rollOn)}</span></div>`;
+        } else {
+            bottleHtml = `<div style="margin-top:4px;"><span class="bottle-type-badge is-spray">💨 ${esc(UI.spray)}</span></div>`;
+        }
+
+        body.innerHTML = `
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <div class="offer-fixed-thumb">
+                    ${p.image ? `<img src="${esc(p.image)}" alt="${esc(p.name)}">` : '<span>🧴</span>'}
+                </div>
+                <div style="flex:1; min-width:140px;">
+                    <div style="font-size:0.86rem; font-weight:700; color:var(--text-primary); line-height:1.3;">${esc(p.name)}</div>
+                    ${bottleHtml}
+                </div>
+                <div style="display:flex; gap:6px; align-items:center;">
+                    <button type="button" class="btn btn-outline btn-sm" style="padding:4px 9px; font-size:0.74rem;" onclick="openOfferSlotPicker(${offerId}, ${slotIndex})">${esc(UI.change)}</button>
+                    <button type="button" class="btn btn-sm" style="padding:4px 8px; font-size:0.74rem; background:rgba(239,68,68,0.14); color:#ef4444; border:1px solid rgba(239,68,68,0.3);" onclick="clearOfferSlotProduct(${offerId}, ${slotIndex})" aria-label="Remove">&times;</button>
+                </div>
+            </div>
+        `;
+    }
+
+    function syncOfferFormState(offerId) {
+        const cfg = OFFERS_CFG[offerId];
+        if (!cfg) return;
+        const slots = cfg.slots || [];
+        const hiddenWrap = document.getElementById(`offerHiddenInputs_${offerId}`);
+        const submitBtn = document.getElementById(`offerSubmitBtn_${offerId}`);
+
+        if (hiddenWrap) hiddenWrap.innerHTML = '';
+
+        let missing = 0;
+        slots.forEach(slot => {
+            const picked = selectedSlots[offerId]?.[slot.index];
+            if (!picked) {
+                missing++;
+            } else if (hiddenWrap) {
+                const i1 = document.createElement('input');
+                i1.type = 'hidden';
+                i1.name = `slot_products[${slot.index}]`;
+                i1.value = String(picked.product.id);
+                hiddenWrap.appendChild(i1);
+
+                const i2 = document.createElement('input');
+                i2.type = 'hidden';
+                i2.name = `slot_bottle_types[${slot.index}]`;
+                i2.value = picked.bottleType || 'spray';
+                hiddenWrap.appendChild(i2);
+            }
+        });
+
+        if (submitBtn) {
+            if (missing > 0) {
+                submitBtn.textContent = UI.selectRemaining.replace('__N__', String(missing));
+            } else {
+                submitBtn.textContent = `🛒 ${UI.orderNow} — ৳${Math.round(cfg.price).toLocaleString('en-US')}`;
+            }
+        }
+    }
+
+    // Offer form AJAX submission (opens Quick Checkout Sidebar + tracks Meta Pixel & GA4)
+    document.querySelectorAll('.offer-add-form').forEach(form => {
+        form.addEventListener('submit', function(e) {
+            e.preventDefault();
+            const offerId = Number(form.dataset.offerId);
+            const cfg = OFFERS_CFG[offerId];
+            if (!cfg) return;
+
+            // If any blank slot is empty, guide the user by opening the first empty slot's picker directly!
+            const firstEmpty = (cfg.slots || []).find(s => !selectedSlots[offerId]?.[s.index]);
+            if (firstEmpty) {
+                openOfferSlotPicker(offerId, firstEmpty.index);
+                return;
+            }
+
+            syncOfferFormState(offerId);
+
+            const btn = document.getElementById(`offerSubmitBtn_${offerId}`);
+            const origText = btn ? btn.textContent : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = UI.adding;
+            }
+
+            const fd = new FormData(form);
+            try {
+                if (window.getMetaFbc && window.getMetaFbc()) fd.append('fbc', window.getMetaFbc());
+                if (window.getMetaFbp && window.getMetaFbp()) fd.append('fbp', window.getMetaFbp());
+                if (window.getMetaFbclid && window.getMetaFbclid()) fd.append('fbclid', window.getMetaFbclid());
+            } catch (err) {}
+
+            fetch(form.action, {
+                method: 'POST',
+                body: fd,
+                headers: Object.assign({
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                }, window.sendMetaHeaders ? window.sendMetaHeaders() : {})
+            })
+            .then(r => r.json().then(d => ({ ok: r.ok, data: d })))
+            .then(({ ok, data }) => {
+                if (ok && data.success) {
+                    if (typeof fbq === 'function' && data.product) {
+                        const opts = data.event_id ? { eventID: data.event_id } : {};
+                        fbq('track', 'AddToCart', {
+                            content_name: data.product.name,
+                            content_category: 'Special Offer',
+                            content_ids: [String(data.product.id)],
+                            contents: [{ id: String(data.product.id), quantity: Number(data.product.quantity || 1), item_price: Number(data.product.price || 0) }],
+                            content_type: 'product',
+                            num_items: Number(data.product.quantity || 1),
+                            value: Number(data.product.total || 0),
+                            currency: 'BDT'
+                        }, opts);
+                    }
+                    if (typeof gtag === 'function' && data.product) {
+                        gtag('event', 'add_to_cart', {
+                            currency: 'BDT',
+                            value: Number(data.product.total || 0),
+                            items: [{
+                                item_id: String(data.product.id),
+                                item_name: data.product.name,
+                                item_category: 'Special Offer',
+                                price: Number(data.product.price || 0),
+                                quantity: Number(data.product.quantity || 1)
+                            }]
+                        });
+                    }
+                    if (typeof openCheckoutSidebar === 'function') {
+                        openCheckoutSidebar();
+                    } else {
+                        window.location.href = '{{ route("cart.index") }}';
+                    }
+                } else {
+                    if (typeof showToast === 'function') {
+                        showToast(data.message || 'Could not add offer.', 'error');
+                    } else {
+                        alert(data.message || 'Could not add offer.');
+                    }
+                }
+            })
+            .catch(() => {
+                alert('Network error. Please try again.');
+            })
+            .finally(() => {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = origText;
+                }
+            });
+        });
+    });
+
+    // Promo Code Copy & Apply helpers
+    window.copyOfferPromoCode = function(code, btn) {
+        try { sessionStorage.setItem('nawarika_saved_promo', code); } catch (e) {}
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(code).catch(() => {});
+        }
+        if (btn) {
+            const orig = btn.innerHTML;
+            btn.textContent = '✓ ' + UI.copied;
+            setTimeout(() => { btn.innerHTML = orig; }, 2000);
+        }
+        if (typeof showToast === 'function') {
+            showToast(`${code} — ${UI.copied}`, 'success');
+        }
+    };
+
+    window.applyOfferPromoCode = function(code, btn) {
+        try { sessionStorage.setItem('nawarika_saved_promo', code); } catch (e) {}
+        if (btn) btn.disabled = true;
+
+        fetch('{{ route("cart.coupon.apply") }}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify({ code })
+        })
+        .then(r => r.json().then(d => ({ ok: r.ok, data: d })))
+        .then(({ ok, data }) => {
+            if (ok && data.success) {
+                if (typeof showToast === 'function') showToast(data.message || `${code} applied!`, 'success');
+                if (typeof openCheckoutSidebar === 'function') openCheckoutSidebar();
+            } else {
+                if (typeof showToast === 'function') {
+                    showToast((data.message || 'Promo code saved!') + ' (' + code + ' saved for checkout)', 'info');
+                }
+            }
+        })
+        .catch(() => {})
+        .finally(() => { if (btn) btn.disabled = false; });
+    };
+
+    // Live Countdown Timers
+    function updateCountdowns() {
+        const nowMs = Date.now();
+        document.querySelectorAll('[data-offer-countdown]').forEach(bar => {
+            const endMs = Number(bar.dataset.offerCountdown || 0);
+            const clock = bar.querySelector('.offer-countdown-clock');
+            if (!clock || !endMs) return;
+            const diff = Math.max(0, endMs - nowMs);
+            if (diff <= 0) {
+                clock.textContent = UI.expired;
+                return;
+            }
+            const totalSec = Math.floor(diff / 1000);
+            const d = Math.floor(totalSec / 86400);
+            const h = Math.floor((totalSec % 86400) / 3600);
+            const m = Math.floor((totalSec % 3600) / 60);
+            const s = totalSec % 60;
+            const pad = n => String(n).padStart(2, '0');
+            clock.textContent = (d > 0 ? `${d}d : ` : '') + `${pad(h)}h : ${pad(m)}m : ${pad(s)}s`;
+        });
+    }
+    updateCountdowns();
+    setInterval(updateCountdowns, 1000);
+
+    // Close picker modal on backdrop click or Escape
+    const pickerModal = document.getElementById('offerSlotPickerModal');
+    pickerModal?.addEventListener('click', function(e) {
+        if (e.target === pickerModal) closeOfferSlotPicker();
+    });
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape' && pickerModal?.classList.contains('is-open')) {
+            closeOfferSlotPicker();
+        }
+    });
+})();
+</script>
+@endpush
+@endsection

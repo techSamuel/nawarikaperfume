@@ -44,6 +44,7 @@ class SeoController extends Controller
             $now = now()->toAtomString();
             $addUrl(route('home'), $now, 'daily', '1.0');
             $addUrl(route('shop'), $now, 'daily', '0.9');
+            $addUrl(route('offers.index'), $now, 'daily', '0.9');
 
             if ($comboEnabled) {
                 $addUrl(route('custom-combo.index'), $now, 'weekly', '0.9');

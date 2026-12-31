@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Route;
 // Public Routes
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/shop', [ShopController::class, 'index'])->name('shop');
+Route::get('/offers', [\App\Http\Controllers\OfferController::class, 'index'])->name('offers.index');
 Route::get('/custom-combo', [HomeController::class, 'customCombo'])->name('custom-combo.index');
 Route::get('/product/{slug}', [ShopController::class, 'show'])->name('product.show');
 Route::post('/product/{slug}/reviews', [ShopController::class, 'submitReview'])->middleware('throttle:6,1')->name('product.reviews.submit');
@@ -64,6 +65,7 @@ Route::middleware(['auth', \App\Http\Middleware\AdminMiddleware::class])->group(
 Route::get('/cart', [CartController::class, 'index'])->name('cart.index');
 Route::post('/cart/add/{id}', [CartController::class, 'add'])->name('cart.add');
 Route::post('/cart/add-combo', [CartController::class, 'addCombo'])->name('cart.add-combo');
+Route::post('/cart/add-offer', [CartController::class, 'addOffer'])->name('cart.add-offer');
 Route::patch('/cart/update/{id}', [CartController::class, 'update'])->name('cart.update');
 Route::delete('/cart/remove/{id}', [CartController::class, 'remove'])->name('cart.remove');
 Route::post('/cart/clear', [CartController::class, 'clear'])->name('cart.clear');
@@ -162,6 +164,14 @@ Route::middleware(['auth', \App\Http\Middleware\AdminMiddleware::class])
         Route::post('/settings/run-migrations', [\App\Http\Controllers\Admin\SettingController::class, 'runMigrations'])->name('settings.run-migrations');
         Route::post('/settings/optimize-images', [\App\Http\Controllers\Admin\SettingController::class, 'optimizeImages'])->name('settings.optimize-images');
         Route::get('/settings/backup-database', [\App\Http\Controllers\Admin\SettingController::class, 'downloadDatabaseBackup'])->name('settings.backup-db');
+
+        Route::get('/offers', [\App\Http\Controllers\Admin\OfferController::class, 'index'])->name('offers.index');
+        Route::get('/offers/create', [\App\Http\Controllers\Admin\OfferController::class, 'create'])->name('offers.create');
+        Route::post('/offers', [\App\Http\Controllers\Admin\OfferController::class, 'store'])->name('offers.store');
+        Route::get('/offers/{offer}/edit', [\App\Http\Controllers\Admin\OfferController::class, 'edit'])->name('offers.edit');
+        Route::put('/offers/{offer}', [\App\Http\Controllers\Admin\OfferController::class, 'update'])->name('offers.update');
+        Route::patch('/offers/{offer}/toggle', [\App\Http\Controllers\Admin\OfferController::class, 'toggle'])->name('offers.toggle');
+        Route::delete('/offers/{offer}', [\App\Http\Controllers\Admin\OfferController::class, 'destroy'])->name('offers.destroy');
 
         Route::get('/coupons', [\App\Http\Controllers\Admin\CouponController::class, 'index'])->name('coupons.index');
         Route::post('/coupons', [\App\Http\Controllers\Admin\CouponController::class, 'store'])->name('coupons.store');

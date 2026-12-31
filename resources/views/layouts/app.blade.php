@@ -468,6 +468,12 @@
                 </div>
                 <li><a href="{{ route('home') }}" class="{{ request()->routeIs('home') ? 'active' : '' }}">{{ __('messages.home') }}</a></li>
                 <li><a href="{{ route('shop') }}" class="{{ request()->routeIs('shop') ? 'active' : '' }}">{{ __('messages.shop') }}</a></li>
+                <li>
+                    <a href="{{ route('offers.index') }}" class="nav-offers-btn {{ request()->routeIs('offers.*') ? 'active' : '' }}">
+                        <span class="nav-offers-dot" aria-hidden="true"></span>
+                        <span>🔥 {{ __('messages.offers_nav') }}</span>
+                    </a>
+                </li>
                 @if(($settings['custom_combo_enabled'] ?? '1') === '1')
                     <li><a href="{{ route('custom-combo.index') }}" class="{{ request()->routeIs('custom-combo.*') ? 'active' : '' }}">{{ __('messages.customise_combo') }}</a></li>
                 @endif
@@ -500,6 +506,9 @@
             </ul>
 
             <div class="navbar-actions">
+                <a href="{{ route('offers.index') }}" class="nav-offers-mobile-btn {{ request()->routeIs('offers.*') ? 'active' : '' }}" title="{{ __('messages.offers_page_title') }}">
+                    <span>🔥</span><span class="nav-offers-mobile-text">{{ __('messages.offers_nav') }}</span>
+                </a>
                 <div class="nav-lang-switcher" id="navbarLangSwitcher" role="group" aria-label="{{ __('messages.language') }}" title="{{ __('messages.language') }}">
                     <a href="{{ route('language.switch', 'en') }}" rel="nofollow" class="nav-lang-btn {{ app()->getLocale() === 'en' ? 'is-active' : '' }}">EN</a>
                     <a href="{{ route('language.switch', 'bn') }}" rel="nofollow" class="nav-lang-btn {{ app()->getLocale() === 'bn' ? 'is-active' : '' }}">বাং</a>
@@ -614,6 +623,7 @@
                     <h4>{{ __('messages.shop') }}</h4>
                     <ul class="footer-links">
                         <li><a href="{{ route('shop') }}">{{ __('messages.all_products') }}</a></li>
+                        <li><a href="{{ route('offers.index') }}" style="color:#f59e0b; font-weight:700;">🔥 {{ __('messages.offers_page_title') }}</a></li>
                         @if(($settings['custom_combo_enabled'] ?? '1') === '1')
                             <li><a href="{{ route('custom-combo.index') }}">{{ __('messages.customise_combo') }}</a></li>
                         @endif
@@ -891,7 +901,7 @@
 
     <script>
         document.addEventListener('submit', function(e) {
-            if (e.target.matches('form[action*="/cart/add"]:not(#customComboAddForm):not([action*="/cart/add-combo"])')) {
+            if (e.target.matches('form[action*="/cart/add"]:not(#customComboAddForm):not([action*="/cart/add-combo"]):not([action*="/cart/add-offer"])')) {
                 e.preventDefault();
                 
                 const form = e.target;

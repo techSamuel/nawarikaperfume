@@ -39,6 +39,7 @@ class AppServiceProvider extends ServiceProvider
 
             $view->with('settings', $settings);
             $view->with('themeConfig', \App\Support\ThemeHelper::fromSettings($settings));
+            $view->with('fontConfig', \App\Support\FontHelper::fromSettings($settings));
         });
 
         View::composer('layouts.app', function ($view) {

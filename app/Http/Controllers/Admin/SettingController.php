@@ -89,6 +89,17 @@ class SettingController extends Controller
             $data['popup_banner_version'] = (string) time();
         }
 
+        // Sanitize website font selections against FontHelper whitelists
+        if (isset($data['font_english']) && !array_key_exists($data['font_english'], \App\Support\FontHelper::englishFonts())) {
+            $data['font_english'] = \App\Support\FontHelper::DEFAULT_ENGLISH;
+        }
+        if (isset($data['font_bangla']) && !array_key_exists($data['font_bangla'], \App\Support\FontHelper::banglaFonts())) {
+            $data['font_bangla'] = \App\Support\FontHelper::DEFAULT_BANGLA;
+        }
+        if (isset($data['font_heading']) && !array_key_exists($data['font_heading'], \App\Support\FontHelper::headingFonts())) {
+            $data['font_heading'] = \App\Support\FontHelper::DEFAULT_HEADING;
+        }
+
         foreach ($data as $key => $value) {
             if ($value instanceof \Illuminate\Http\UploadedFile) {
                 continue;

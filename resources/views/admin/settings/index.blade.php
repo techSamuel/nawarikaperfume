@@ -180,6 +180,191 @@
                     <input type="color" name="secondary_color" id="secondary_color" value="{{ $settings['secondary_color'] ?? '#a855f7' }}" style="width: 100%; height: 40px; padding: 0; border: none; border-radius: 8px; cursor: pointer;">
                 </div>
 
+                @php
+                    $activeFontCfg = \App\Support\FontHelper::fromSettings($settings ?? []);
+                    $enFontsList = \App\Support\FontHelper::englishFonts();
+                    $bnFontsList = \App\Support\FontHelper::banglaFonts();
+                    $hdFontsList = \App\Support\FontHelper::headingFonts();
+                    $fontPresets = \App\Support\FontHelper::presets();
+
+                    $fontWeightsMap = [];
+                    foreach ($enFontsList as $k => $v) {
+                        $fontWeightsMap[$k] = $v['weights'];
+                    }
+                    foreach ($bnFontsList as $k => $v) {
+                        $fontWeightsMap[$k] = $v['weights'];
+                    }
+                    foreach ($hdFontsList as $k => $v) {
+                        if ($k !== 'same') {
+                            $fontWeightsMap[$k] = $v['weights'];
+                        }
+                    }
+                @endphp
+
+                <div style="padding: 16px; border-radius: 12px; background: var(--bg-secondary); border: 1px solid var(--border-color); margin-top: 24px; margin-bottom: 24px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+                        <h4 style="margin:0; font-size:0.96rem; font-weight:800; color:var(--text-primary);">🔤 Website Fonts (Bangla &amp; English)</h4>
+                        <span style="font-size:0.72rem; padding:3px 9px; border-radius:999px; background:rgba(139,92,246,0.16); color:#a78bfa; font-weight:700;">Whole Storefront</span>
+                    </div>
+                    <p style="margin:0 0 12px; font-size:0.78rem; color:var(--text-muted); line-height:1.45;">
+                        Choose the best Google Fonts for Bangla &amp; English across your entire storefront. Only the selected fonts load for maximum speed.
+                    </p>
+
+                    {{-- One-click Font Pairing Presets --}}
+                    <div style="margin-bottom: 14px;">
+                        <div style="font-size:0.74rem; font-weight:700; color:var(--text-secondary); margin-bottom:7px;">Quick Font Pairings:</div>
+                        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                            @foreach($fontPresets as $preset)
+                                <button type="button"
+                                        class="admin-font-preset-btn"
+                                        data-en="{{ $preset['english'] }}"
+                                        data-bn="{{ $preset['bangla'] }}"
+                                        data-hd="{{ $preset['heading'] }}"
+                                        title="{{ $preset['desc'] }}"
+                                        onclick="applyAdminFontPreset(this)"
+                                        style="padding:5px 10px; border-radius:999px; font-size:0.74rem; font-weight:700; cursor:pointer; background:var(--bg-tertiary); color:var(--text-primary); border:1px solid var(--border-color); transition:all 0.15s ease;">
+                                    {{ $preset['name'] }}
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 12px;">
+                        <label for="font_bangla" style="display:block; font-size:0.82rem; font-weight:700; margin-bottom:6px; color:var(--text-primary);">🇧🇩 Bangla Font (বাংলা ফন্ট)</label>
+                        <select name="font_bangla" id="font_bangla" class="form-control" onchange="updateAdminFontPreview()" style="width:100%; padding:9px 10px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:var(--text-primary); border-radius:8px;">
+                            @foreach($bnFontsList as $fontKey => $fontMeta)
+                                <option value="{{ $fontKey }}" {{ $activeFontCfg['bangla'] === $fontKey ? 'selected' : '' }}>
+                                    {{ $fontMeta['label'] }} ({{ $fontMeta['native'] }}) — {{ $fontMeta['tag'] }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 12px;">
+                        <label for="font_english" style="display:block; font-size:0.82rem; font-weight:700; margin-bottom:6px; color:var(--text-primary);">🇬🇧 English Body Font</label>
+                        <select name="font_english" id="font_english" class="form-control" onchange="updateAdminFontPreview()" style="width:100%; padding:9px 10px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:var(--text-primary); border-radius:8px;">
+                            @foreach($enFontsList as $fontKey => $fontMeta)
+                                <option value="{{ $fontKey }}" {{ $activeFontCfg['english'] === $fontKey ? 'selected' : '' }}>
+                                    {{ $fontMeta['label'] }} — {{ $fontMeta['tag'] }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 14px;">
+                        <label for="font_heading" style="display:block; font-size:0.82rem; font-weight:700; margin-bottom:6px; color:var(--text-primary);">✨ English Heading / Display Font</label>
+                        <select name="font_heading" id="font_heading" class="form-control" onchange="updateAdminFontPreview()" style="width:100%; padding:9px 10px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:var(--text-primary); border-radius:8px;">
+                            @foreach($hdFontsList as $fontKey => $fontMeta)
+                                <option value="{{ $fontKey }}" {{ $activeFontCfg['heading'] === $fontKey ? 'selected' : '' }}>
+                                    {{ $fontMeta['label'] }} — {{ $fontMeta['tag'] }}
+                                </option>
+                            @endforeach
+                        </select>
+                        <small style="display:block; margin-top:4px; color:var(--text-muted); font-size:0.74rem;">Applied to major English titles &amp; display headings; Bangla text always uses your selected Bangla font cleanly.</small>
+                    </div>
+
+                    {{-- Live Font Preview Card --}}
+                    <div id="adminFontLivePreview" style="padding:14px 16px; border-radius:10px; background:var(--bg-card); border:1px dashed var(--border-color); display:flex; flex-direction:column; gap:12px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                            <span style="font-size:0.72rem; font-weight:800; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted);">👁️ Live Font Preview</span>
+                            <span id="adminFontPreviewTag" style="font-size:0.72rem; color:var(--accent-primary); font-weight:700;"></span>
+                        </div>
+                        <div style="padding-bottom:10px; border-bottom:1px solid var(--border-color);">
+                            <div id="previewBnTitle" style="font-size:1.25rem; font-weight:800; line-height:1.35; color:var(--text-primary); margin-bottom:4px;">
+                                স্পেশাল অফার ও প্রিমিয়াম পারফিউম কালেকশন
+                            </div>
+                            <div id="previewBnBody" style="font-size:0.9rem; line-height:1.6; color:var(--text-secondary);">
+                                নাওয়ারিকার দীর্ঘস্থায়ী ইন্সপায়ার্ড পারফিউম — ৬ মিলি, ১৫ মিলি ও ৩০ মিলি স্প্রে এবং রোল-অন বোতল, সারা বাংলাদেশে ক্যাশ অন ডেলিভারি।
+                            </div>
+                        </div>
+                        <div>
+                            <div id="previewEnTitle" style="font-size:1.25rem; font-weight:800; line-height:1.3; color:var(--text-primary); margin-bottom:4px;">
+                                Special Offers &amp; Signature Fragrances
+                            </div>
+                            <div id="previewEnBody" style="font-size:0.88rem; line-height:1.55; color:var(--text-secondary);">
+                                Discover long-lasting 6ml, 15ml &amp; 30ml luxury inspired perfumes in Spray or Roll-on bottles — Cash on Delivery nationwide.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <script>
+                (function() {
+                    const FONT_WEIGHTS = @json($fontWeightsMap);
+
+                    function buildGoogleFontUrl(families) {
+                        const uniq = [];
+                        families.forEach(f => {
+                            if (f && f !== 'same' && !uniq.includes(f)) uniq.push(f);
+                        });
+                        if (!uniq.length) return '';
+                        const params = uniq.map(f => {
+                            const enc = f.trim().replace(/\s+/g, '+');
+                            const w = (FONT_WEIGHTS[f] || '').trim();
+                            return (w && w !== '400') ? `family=${enc}:wght@${w}` : `family=${enc}`;
+                        });
+                        return 'https://fonts.googleapis.com/css2?' + params.join('&') + '&display=swap';
+                    }
+
+                    window.updateAdminFontPreview = function() {
+                        const bn = document.getElementById('font_bangla')?.value || 'Hind Siliguri';
+                        const en = document.getElementById('font_english')?.value || 'Outfit';
+                        const hdRaw = document.getElementById('font_heading')?.value || 'same';
+                        const hd = hdRaw === 'same' ? en : hdRaw;
+
+                        const url = buildGoogleFontUrl([bn, en, hd]);
+                        if (url) {
+                            let link = document.getElementById('adminFontPreviewCss');
+                            if (!link) {
+                                link = document.createElement('link');
+                                link.id = 'adminFontPreviewCss';
+                                link.rel = 'stylesheet';
+                                document.head.appendChild(link);
+                            }
+                            if (link.href !== url) link.href = url;
+                        }
+
+                        const bnStack = `'${bn}', '${en}', sans-serif`;
+                        const enBodyStack = `'${en}', '${bn}', sans-serif`;
+                        const enHeadStack = `'${hd}', '${bn}', serif`;
+
+                        const bnTitle = document.getElementById('previewBnTitle');
+                        const bnBody = document.getElementById('previewBnBody');
+                        const enTitle = document.getElementById('previewEnTitle');
+                        const enBody = document.getElementById('previewEnBody');
+                        const tag = document.getElementById('adminFontPreviewTag');
+
+                        if (bnTitle) bnTitle.style.fontFamily = bnStack;
+                        if (bnBody) bnBody.style.fontFamily = bnStack;
+                        if (enTitle) enTitle.style.fontFamily = enHeadStack;
+                        if (enBody) enBody.style.fontFamily = enBodyStack;
+                        if (tag) tag.textContent = `${bn} + ${en}` + (hd !== en ? ` (${hd})` : '');
+
+                        document.querySelectorAll('.admin-font-preset-btn').forEach(btn => {
+                            const match = btn.dataset.en === en && btn.dataset.bn === bn && btn.dataset.hd === hdRaw;
+                            btn.style.borderColor = match ? 'var(--accent-primary)' : 'var(--border-color)';
+                            btn.style.background = match ? 'rgba(139,92,246,0.2)' : 'var(--bg-tertiary)';
+                        });
+                    };
+
+                    window.applyAdminFontPreset = function(btn) {
+                        const enEl = document.getElementById('font_english');
+                        const bnEl = document.getElementById('font_bangla');
+                        const hdEl = document.getElementById('font_heading');
+                        if (enEl && btn.dataset.en) enEl.value = btn.dataset.en;
+                        if (bnEl && btn.dataset.bn) bnEl.value = btn.dataset.bn;
+                        if (hdEl && btn.dataset.hd) hdEl.value = btn.dataset.hd;
+                        updateAdminFontPreview();
+                    };
+
+                    if (document.readyState === 'loading') {
+                        document.addEventListener('DOMContentLoaded', updateAdminFontPreview);
+                    } else {
+                        updateAdminFontPreview();
+                    }
+                })();
+                </script>
+
                 <h3 style="margin-bottom: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 8px; margin-top: 32px;">Meta Data (SEO)</h3>
                 
                 <div class="form-group" style="margin-bottom: 20px;">

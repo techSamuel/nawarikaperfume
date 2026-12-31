@@ -853,7 +853,7 @@
         100% { left: 200%; }
     }
     .hero-style-futuristic_glass .hero-headline {
-        font-family: 'Space Grotesk', system-ui, sans-serif;
+        font-family: var(--font-heading, var(--font-sans));
         text-transform: uppercase;
         letter-spacing: 2px;
     }
@@ -866,7 +866,7 @@
         box-shadow: -10px 0 30px -10px var(--accent-primary, #0ff);
     }
     .hero-style-cyber_neon .hero-headline {
-        font-family: 'Orbitron', 'Space Grotesk', system-ui, sans-serif;
+        font-family: var(--font-heading, var(--font-sans));
         color: #fff;
         text-shadow: 0 0 10px var(--accent-primary, #0ff), 0 0 20px var(--accent-primary, #0ff);
         text-transform: uppercase;
@@ -1031,7 +1031,7 @@
         align-items: baseline;
         gap: 4px;
         color: white;
-        font-family: 'Inter', system-ui, sans-serif;
+        font-family: var(--font-sans);
     }
     .hero-counter-current {
         font-size: 1.6rem;

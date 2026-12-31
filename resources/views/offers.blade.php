@@ -67,32 +67,53 @@
 
 {{-- OFFERS HERO --}}
 <section class="offers-page-hero">
-    <div class="container">
+    <div class="offers-hero-orb offers-hero-orb-1" aria-hidden="true"></div>
+    <div class="offers-hero-orb offers-hero-orb-2" aria-hidden="true"></div>
+    <div class="container" style="position:relative; z-index:2;">
         <div class="offers-hero-inner">
-            <span class="offers-hero-kicker">🔥 {{ __('messages.huge_discounts') }}</span>
+            <span class="offers-hero-kicker">
+                <span class="offers-kicker-dot" aria-hidden="true"></span>
+                <span>🔥 {{ __('messages.huge_discounts') }}</span>
+            </span>
             <h1 class="offers-hero-title">{{ __('messages.offers_page_title') }}</h1>
+            <div class="offers-hero-accent-line" aria-hidden="true"></div>
             <p class="offers-hero-sub">{{ __('messages.offers_page_subtitle') }}</p>
             <div class="offers-anchor-pills">
-                <a href="#special-offers" class="offers-anchor-pill">
-                    🎁 {{ __('messages.offers_active_deals_tab') }} ({{ $offers->count() }})
+                <a href="#special-offers" class="offers-anchor-pill is-primary-pill">
+                    <span>🎁 {{ __('messages.offers_active_deals_tab') }}</span>
+                    <span class="offers-pill-count">{{ $offers->count() }}</span>
                 </a>
                 <a href="#promo-codes" class="offers-anchor-pill">
-                    🎟️ {{ __('messages.offers_promo_codes_tab') }} ({{ $coupons->count() }})
+                    <span>🎟️ {{ __('messages.offers_promo_codes_tab') }}</span>
+                    <span class="offers-pill-count">{{ $coupons->count() }}</span>
                 </a>
+            </div>
+            <div class="offers-trust-strip">
+                <span>✓ {{ __('messages.cash_on_delivery') }}</span>
+                <span class="offers-trust-sep" aria-hidden="true">•</span>
+                <span>✓ {{ __('messages.bottle_type_spray') }} &amp; {{ __('messages.bottle_type_roll_on') }}</span>
+                <span class="offers-trust-sep" aria-hidden="true">•</span>
+                <span>✓ {{ app()->getLocale() === 'bn' ? 'সারা বাংলাদেশে হোম ডেলিভারি' : 'Nationwide Home Delivery' }}</span>
             </div>
         </div>
     </div>
 </section>
 
 {{-- SECTION 1: SPECIAL OFFERS --}}
-<section class="section" id="special-offers" style="padding-top: 34px; padding-bottom: 36px;">
+<section class="section offers-anchor-section" id="special-offers" style="padding-top: 38px; padding-bottom: 42px;">
     <div class="container">
-        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:22px;">
-            <div>
-                <h2 style="margin:0; font-size:clamp(1.3rem, 3vw, 1.75rem); font-weight:900; color:var(--text-primary);">
-                    🎁 {{ __('messages.offers_active_deals_tab') }}
-                </h2>
+        <div class="offers-section-head">
+            <div style="display:flex; align-items:center; gap:12px;">
+                <span class="offers-section-icon">🎁</span>
+                <div>
+                    <h2 style="margin:0; font-size:clamp(1.3rem, 3vw, 1.75rem); font-weight:900; color:var(--text-primary); line-height:1.3;">
+                        {{ __('messages.offers_active_deals_tab') }}
+                    </h2>
+                </div>
             </div>
+            @if($offers->count() > 0)
+                <span class="offers-section-badge">{{ $offers->count() }} {{ app()->getLocale() === 'bn' ? 'টি লাইভ ডিল' : 'Live Deals' }}</span>
+            @endif
         </div>
 
         @if($offers->isEmpty())
@@ -194,13 +215,23 @@
                             <div class="offer-hidden-slot-inputs" id="offerHiddenInputs_{{ $offer->id }}"></div>
 
                             <div>
-                                <h3 style="margin:0 0 6px; font-size:1.22rem; font-weight:800; color:var(--text-primary); line-height:1.3;">
+                                <h3 style="margin:0 0 8px; font-size:1.22rem; font-weight:800; color:var(--text-primary); line-height:1.35;">
                                     {{ $offer->title }}
                                 </h3>
                                 @if($offer->description)
-                                    <p style="margin:0; font-size:0.86rem; color:var(--text-secondary); line-height:1.55;">
-                                        {{ $offer->description }}
-                                    </p>
+                                    @php $isLongDesc = mb_strlen(trim((string) $offer->description)) > 170; @endphp
+                                    <div class="offer-desc-wrap">
+                                        <p class="offer-desc-text {{ $isLongDesc ? 'is-clamped' : '' }}" id="offerDesc_{{ $offer->id }}">{!! nl2br(e(trim((string) $offer->description))) !!}</p>
+                                        @if($isLongDesc)
+                                            <button type="button"
+                                                    class="offer-desc-toggle"
+                                                    data-more="{{ app()->getLocale() === 'bn' ? 'আরও দেখুন ▾' : 'Read more ▾' }}"
+                                                    data-less="{{ app()->getLocale() === 'bn' ? 'কম দেখুন ▴' : 'Show less ▴' }}"
+                                                    onclick="toggleOfferDesc({{ $offer->id }}, this)">
+                                                {{ app()->getLocale() === 'bn' ? 'আরও দেখুন ▾' : 'Read more ▾' }}
+                                            </button>
+                                        @endif
+                                    </div>
                                 @endif
                             </div>
 
@@ -323,7 +354,7 @@
 </section>
 
 {{-- SECTION 2: ALL ACTIVE PROMO CODES --}}
-<section class="section" id="promo-codes" style="padding-top: 28px; padding-bottom: 54px; background: var(--bg-secondary); border-top: 1px solid var(--border-color);">
+<section class="section offers-anchor-section" id="promo-codes" style="padding-top: 34px; padding-bottom: 58px; background: var(--bg-secondary); border-top: 1px solid var(--border-color);">
     <div class="container">
         <div style="margin-bottom:22px;">
             <h2 style="margin:0 0 6px; font-size:clamp(1.3rem, 3vw, 1.75rem); font-weight:900; color:var(--text-primary);">
@@ -477,6 +508,15 @@
         }
         return true;
     }
+
+    window.toggleOfferDesc = function(offerId, btn) {
+        const el = document.getElementById(`offerDesc_${offerId}`);
+        if (!el) return;
+        const expanded = !el.classList.toggle('is-clamped');
+        if (btn) {
+            btn.textContent = expanded ? (btn.dataset.less || 'Show less ▴') : (btn.dataset.more || 'Read more ▾');
+        }
+    };
 
     window.setOfferFixedBottle = function(offerId, productId, type, btn) {
         const inp = document.getElementById(`fixedBottleInput_${offerId}_${productId}`);

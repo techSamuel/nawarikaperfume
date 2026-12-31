@@ -1,5 +1,6 @@
 @php
     $tc = $themeConfig ?? \App\Support\ThemeHelper::fromSettings($settings ?? []);
+    $fc = $fontConfig ?? \App\Support\FontHelper::fromSettings($settings ?? []);
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" data-theme="{{ $tc['resolved_site'] }}" data-theme-mode="{{ $tc['mode'] }}">
@@ -90,17 +91,29 @@
     <link rel="preconnect" href="https://connect.facebook.net" crossorigin>
 
     <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ file_exists(public_path('css/app.css')) ? filemtime(public_path('css/app.css')) : time() }}">
-    <!-- Non-blocking Google Fonts (trimmed to active Outfit + Hind Siliguri families only) -->
-    @php
-        $googleFontsUrl = app()->getLocale() === 'bn'
-            ? 'https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap'
-            : 'https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Hind+Siliguri:wght@400;600;700&display=swap';
-    @endphp
-    <link rel="stylesheet" href="{{ $googleFontsUrl }}" media="print" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="{{ $googleFontsUrl }}"></noscript>
+    <!-- Non-blocking Google Fonts (dynamically trimmed to Admin-selected English, Bangla & Heading families) -->
+    <link rel="stylesheet" href="{{ $fc['google_url'] }}" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="{{ $fc['google_url'] }}"></noscript>
     <style>
+        :root {
+            --font-sans: {!! $fc['sans_en'] !!};
+            --font-serif: {!! $fc['heading_en'] !!};
+            --font-heading: {!! $fc['heading_en'] !!};
+        }
+        html[lang="bn"] {
+            --font-sans: {!! $fc['sans_bn'] !!};
+            --font-serif: {!! $fc['heading_bn'] !!};
+            --font-heading: {!! $fc['heading_bn'] !!};
+        }
+        body,
         html[lang="bn"] body {
-            font-family: 'Hind Siliguri', 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-family: var(--font-sans);
+        }
+        button,
+        input,
+        select,
+        textarea {
+            font-family: inherit;
         }
         .nav-lang-switcher {
             display: inline-flex;

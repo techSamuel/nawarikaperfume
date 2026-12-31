@@ -1,3 +1,6 @@
+@php
+    $fc = $fontConfig ?? \App\Support\FontHelper::fromSettings($settings ?? []);
+@endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" data-theme="{{ $settings['theme_mode'] ?? 'dark' }}">
 
@@ -8,9 +11,10 @@
     <link rel="canonical" href="{{ preg_replace('#^(https?://)www\.#i', '$1', url()->current()) }}">
     <title>@yield('title', 'Authentication') — {{ $settings['site_name'] ?? 'LUXE Store' }}</title>
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
-    <link rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" media="print"
-        onload="this.media='all'">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="{{ $fc['google_url'] }}" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="{{ $fc['google_url'] }}"></noscript>
 
     @if(isset($settings['web_icon']) && $settings['web_icon'])
         <link rel="icon" href="{{ asset('uploads/' . $settings['web_icon']) }}">
@@ -45,8 +49,22 @@
     @endif
 
     <style>
+        :root {
+            --font-sans: {!! $fc['sans_en'] !!};
+            --font-serif: {!! $fc['heading_en'] !!};
+            --font-heading: {!! $fc['heading_en'] !!};
+        }
+        html[lang="bn"] {
+            --font-sans: {!! $fc['sans_bn'] !!};
+            --font-serif: {!! $fc['heading_bn'] !!};
+            --font-heading: {!! $fc['heading_bn'] !!};
+        }
+        body,
         html[lang="bn"] body {
-            font-family: 'Hind Siliguri', 'Outfit', sans-serif;
+            font-family: var(--font-sans);
+        }
+        button, input, select, textarea {
+            font-family: inherit;
         }
 
         [data-theme="dark"] .logo-light {

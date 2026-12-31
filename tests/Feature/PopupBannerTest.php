@@ -115,8 +115,14 @@ class PopupBannerTest extends TestCase
             ->assertOk()
             ->assertSee('id="nawarikaPopupBanner"', false)
             ->assertSee('data-close-only-cross="1"', false)
-            ->assertSee('Discover Luxury Scents — Pay ৳0 Now')
-            ->assertSee('Explore Combos');
+            ->assertSee('images/offers-popup-ai.webp', false)
+            ->assertSee('Exclusive Perfume Offers &amp; Promo Deals!', false)
+            ->assertSee('Explore Special Offers')
+            ->assertSee(route('offers.index'), false)
+            ->assertSee('View Promo Codes');
+
+        // Popup does not interrupt the /offers page itself
+        $this->get('/offers')->assertOk()->assertDontSee('id="nawarikaPopupBanner"', false);
 
         // Turning Close Only on Cross OFF sets data-close-only-cross="0"
         $this->setSetting('popup_banner_close_only_cross', '0');
@@ -130,7 +136,7 @@ class PopupBannerTest extends TestCase
         // Bangla locale auto-design text
         $this->withSession(['app_locale' => 'bn'])->get('/')
             ->assertOk()
-            ->assertSee('প্রিমিয়াম পারফিউম কম্বো — অগ্রিম ৳০');
+            ->assertSee('স্পেশাল পারফিউম অফার — অগ্রিম ৳০!');
 
         // Never renders on Cart or Login even when pages=all
         $this->get('/cart')->assertOk()->assertDontSee('id="nawarikaPopupBanner"', false);
@@ -160,9 +166,9 @@ class PopupBannerTest extends TestCase
         $this->withSession(['app_locale' => 'en'])->get('/')
             ->assertOk()
             ->assertDontSee('POP75')
-            ->assertSee('Discover Luxury Scents — Pay ৳0 Now');
+            ->assertSee('Exclusive Perfume Offers &amp; Promo Deals!', false);
 
-        // 5. Image-ONLY mode (image uploaded, no text, no promo, button OFF) -> poster only, no text body or CTA
+        // 5. Image-ONLY mode (custom image uploaded, no text, no promo, button OFF) -> poster only, no text body or CTA
         $this->setSetting('popup_banner_coupon_id', '');
         $this->setSetting('popup_banner_image', 'settings/promo-poster.webp');
         $this->setSetting('popup_banner_show_button', '0');
@@ -172,7 +178,7 @@ class PopupBannerTest extends TestCase
             ->assertOk()
             ->assertSee('settings/promo-poster.webp', false)
             ->assertDontSee('class="nawarika-popup-body"', false)
-            ->assertDontSee('Explore Combos');
+            ->assertDontSee('Explore Special Offers');
 
         // 6. Custom text WITHOUT image and WITHOUT button + home_only targeting
         $this->setSetting('popup_banner_image', '');

@@ -2,6 +2,8 @@
     $popupEnabled = ($settings['popup_banner_enabled'] ?? '0') === '1';
     $popupImage = trim((string) ($settings['popup_banner_image'] ?? ''));
     $popupImageUrl = $popupImage !== '' ? asset('uploads/' . $popupImage) : '';
+    $popupUseAiImage = ($settings['popup_banner_use_ai_image'] ?? '1') === '1';
+    $aiOffersBannerUrl = file_exists(public_path('images/offers-popup-ai.webp')) ? asset('images/offers-popup-ai.webp') : '';
     $popupBadge = (string) ($settings['popup_banner_badge'] ?? '');
     $popupTitle = (string) ($settings['popup_banner_title'] ?? '');
     $popupText = (string) ($settings['popup_banner_text'] ?? '');
@@ -9,6 +11,9 @@
     $popupShowButton = ($settings['popup_banner_show_button'] ?? '1') === '1';
     $popupButtonText = (string) ($settings['popup_banner_button_text'] ?? '');
     $popupButtonUrl = (string) ($settings['popup_banner_button_url'] ?? '');
+    $popupShowSecondaryButton = ($settings['popup_banner_show_secondary_button'] ?? '1') === '1';
+    $popupSecondaryButtonText = (string) ($settings['popup_banner_secondary_button_text'] ?? '');
+    $popupSecondaryButtonUrl = (string) ($settings['popup_banner_secondary_button_url'] ?? '');
     $popupDelay = (string) ($settings['popup_banner_delay_seconds'] ?? '3');
     $popupFrequency = (string) ($settings['popup_banner_frequency'] ?? 'once_session');
     $popupPages = (string) ($settings['popup_banner_pages'] ?? 'all');
@@ -18,7 +23,12 @@
 
 {{-- LEFT COLUMN: POPUP CONFIGURATION --}}
 <div>
-    <h3 style="margin-bottom: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 8px;">🪟 Popup Banner Settings</h3>
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 8px;">
+        <h3 style="margin:0;">🪟 Popup Banner Settings</h3>
+        <button type="button" onclick="applyOffersPopupPreset()" class="btn btn-outline btn-sm" style="font-size:0.76rem; border-color:rgba(249,115,22,0.5); color:#fb923c; font-weight:700;">
+            🔥 Load Offers Page Preset
+        </button>
+    </div>
 
     <div class="form-group" style="margin-bottom: 18px; padding: 14px; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 10px;">
         <label style="display:flex; align-items:center; gap:10px; cursor:pointer; font-weight:700; color:var(--text-primary);">
@@ -45,9 +55,19 @@
                 </label>
             </div>
         @endif
-        <input type="file" name="popup_banner_image" id="popup_banner_image" class="form-control" accept="image/*" onchange="onPopupImagePicked(this)" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
-        <small style="color: var(--text-muted); display:block; margin-top: 4px;">
-            Upload only an image (with text blank &amp; button off) for a clean full-bleed poster popup, or pair with text/promo code.
+        <input type="file" name="popup_banner_image" id="popup_banner_image" class="form-control" accept="image/*" onchange="onPopupImagePicked(this)" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 8px;">
+        @if($aiOffersBannerUrl !== '')
+            <div style="margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: rgba(249, 115, 22, 0.08); border: 1px solid rgba(249, 115, 22, 0.3); display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                <img src="{{ $aiOffersBannerUrl }}" alt="AI Offers Banner" style="height: 54px; width: 96px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border-color); flex-shrink:0;">
+                <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:0.84rem; font-weight:600; color:var(--text-primary); margin:0; flex:1; min-width:180px;">
+                    <input type="hidden" name="popup_banner_use_ai_image" value="0">
+                    <input type="checkbox" name="popup_banner_use_ai_image" id="popup_banner_use_ai_image" value="1" {{ $popupUseAiImage ? 'checked' : '' }} onchange="updatePopupLivePreview()" style="width:17px; height:17px; accent-color:#f97316;">
+                    <span>✨ Use Built-in AI Offers Banner Image <small style="color:var(--text-muted); font-weight:400;">(used when no custom image uploaded)</small></span>
+                </label>
+            </div>
+        @endif
+        <small style="color: var(--text-muted); display:block; margin-top: 6px;">
+            Upload your own image anytime to replace the built-in AI banner, or uncheck AI image for a clean text-only popup.
         </small>
     </div>
 
@@ -108,20 +128,38 @@
 
         <div class="admin-grid-2-compact" style="margin-bottom: 10px;">
             <div class="form-group" style="margin:0;">
-                <label for="popup_banner_button_text" style="display:block; margin-bottom: 5px; font-size:0.82rem;">Button Text</label>
-                <input type="text" name="popup_banner_button_text" id="popup_banner_button_text" class="form-control" value="{{ $popupButtonText }}" oninput="updatePopupLivePreview()" placeholder="Auto: Shop Now →" style="width: 100%; padding: 9px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                <label for="popup_banner_button_text" style="display:block; margin-bottom: 5px; font-size:0.82rem;">Primary Button Text</label>
+                <input type="text" name="popup_banner_button_text" id="popup_banner_button_text" class="form-control" value="{{ $popupButtonText }}" oninput="updatePopupLivePreview()" placeholder="Auto: 🔥 Explore Special Offers →" style="width: 100%; padding: 9px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 8px;">
             </div>
             <div class="form-group" style="margin:0;">
-                <label for="popup_banner_button_url" style="display:block; margin-bottom: 5px; font-size:0.82rem;">Button / Image Link URL</label>
-                <input type="text" name="popup_banner_button_url" id="popup_banner_button_url" class="form-control" value="{{ $popupButtonUrl }}" oninput="updatePopupLivePreview()" placeholder="/custom-combo" style="width: 100%; padding: 9px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                <label for="popup_banner_button_url" style="display:block; margin-bottom: 5px; font-size:0.82rem;">Primary Button / Image Link URL</label>
+                <input type="text" name="popup_banner_button_url" id="popup_banner_button_url" class="form-control" value="{{ $popupButtonUrl }}" oninput="updatePopupLivePreview()" placeholder="/offers" style="width: 100%; padding: 9px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 8px;">
             </div>
         </div>
-        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom: 14px;">
             <span style="font-size:0.74rem; color:var(--text-muted);">Quick links:</span>
+            <button type="button" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:0.72rem; border-color:rgba(249,115,22,0.5); color:#fb923c;" onclick="setPopupBtnUrl('/offers')">🔥 Offers Page</button>
+            <button type="button" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:0.72rem;" onclick="setPopupBtnUrl('/offers#promo-codes')">🎟️ Promo Codes</button>
             <button type="button" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:0.72rem;" onclick="setPopupBtnUrl('/custom-combo')">🧪 Custom Combo</button>
             <button type="button" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:0.72rem;" onclick="setPopupBtnUrl('/shop')">🛍️ Shop All</button>
-            <button type="button" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:0.72rem;" onclick="setPopupBtnUrl('/shop?gender=male')">♂ Men</button>
-            <button type="button" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:0.72rem;" onclick="setPopupBtnUrl('/shop?gender=female')">♀ Women</button>
+        </div>
+
+        <div style="padding-top:12px; border-top:1px dashed var(--border-color);">
+            <label style="display:flex; align-items:center; gap:10px; cursor:pointer; font-weight:700; margin-bottom: 10px; font-size:0.86rem;">
+                <input type="hidden" name="popup_banner_show_secondary_button" value="0">
+                <input type="checkbox" name="popup_banner_show_secondary_button" id="popup_banner_show_secondary_button" value="1" {{ $popupShowSecondaryButton ? 'checked' : '' }} onchange="updatePopupLivePreview()" style="width:17px; height:17px; accent-color:var(--accent-primary);">
+                <span>Show Secondary Button</span>
+            </label>
+            <div class="admin-grid-2-compact">
+                <div class="form-group" style="margin:0;">
+                    <label for="popup_banner_secondary_button_text" style="display:block; margin-bottom: 5px; font-size:0.8rem;">Secondary Button Text</label>
+                    <input type="text" name="popup_banner_secondary_button_text" id="popup_banner_secondary_button_text" class="form-control" value="{{ $popupSecondaryButtonText }}" oninput="updatePopupLivePreview()" placeholder="Auto: 🎟️ View Promo Codes" style="width: 100%; padding: 9px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 8px;">
+                </div>
+                <div class="form-group" style="margin:0;">
+                    <label for="popup_banner_secondary_button_url" style="display:block; margin-bottom: 5px; font-size:0.8rem;">Secondary Button URL</label>
+                    <input type="text" name="popup_banner_secondary_button_url" id="popup_banner_secondary_button_url" class="form-control" value="{{ $popupSecondaryButtonUrl }}" oninput="updatePopupLivePreview()" placeholder="/offers#promo-codes" style="width: 100%; padding: 9px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 8px;">
+                </div>
+            </div>
         </div>
     </div>
 
@@ -202,9 +240,10 @@
                     </div>
                 </div>
 
-                {{-- Preview CTA Button --}}
-                <div id="prevPopupBtnWrap">
-                    <span id="prevPopupBtn" style="display: inline-block; width: 100%; padding: 12px 18px; border-radius: 10px; background: var(--accent-gradient); color: #fff; font-weight: 800; font-size: 0.92rem;"></span>
+                {{-- Preview CTA Buttons --}}
+                <div id="prevPopupBtnWrap" style="display:flex; flex-direction:column; gap:8px;">
+                    <span id="prevPopupBtn" style="display: inline-block; width: 100%; padding: 12px 18px; border-radius: 10px; background: linear-gradient(135deg, #f97316, #ef4444); color: #fff; font-weight: 800; font-size: 0.92rem;"></span>
+                    <span id="prevPopupSecondaryBtn" style="display: none; width: 100%; padding: 9px 14px; border-radius: 10px; border: 1px solid var(--border-color); color: var(--text-primary); font-weight: 700; font-size: 0.82rem;"></span>
                 </div>
             </div>
         </div>
@@ -216,6 +255,33 @@
 <script>
     let popupPickedDataUrl = '';
     const existingPopupImageUrl = @json($popupImageUrl);
+    const aiOffersBannerUrl = @json($aiOffersBannerUrl);
+
+    function applyOffersPopupPreset() {
+        const en = document.getElementById('popup_banner_enabled');
+        if (en) en.checked = true;
+        const ai = document.getElementById('popup_banner_use_ai_image');
+        if (ai) ai.checked = true;
+        const b = document.getElementById('popup_banner_badge');
+        if (b) b.value = '';
+        const t = document.getElementById('popup_banner_title');
+        if (t) t.value = '';
+        const txt = document.getElementById('popup_banner_text');
+        if (txt) txt.value = '';
+        const showB = document.getElementById('popup_banner_show_button');
+        if (showB) showB.checked = true;
+        const bTxt = document.getElementById('popup_banner_button_text');
+        if (bTxt) bTxt.value = '';
+        const bUrl = document.getElementById('popup_banner_button_url');
+        if (bUrl) bUrl.value = '/offers';
+        const showS = document.getElementById('popup_banner_show_secondary_button');
+        if (showS) showS.checked = true;
+        const sTxt = document.getElementById('popup_banner_secondary_button_text');
+        if (sTxt) sTxt.value = '';
+        const sUrl = document.getElementById('popup_banner_secondary_button_url');
+        if (sUrl) sUrl.value = '/offers#promo-codes';
+        updatePopupLivePreview();
+    }
 
     function setPopupBtnUrl(url) {
         const el = document.getElementById('popup_banner_button_url');
@@ -244,7 +310,10 @@
 
     function updatePopupLivePreview() {
         const removeChk = document.getElementById('remove_popup_banner_image');
-        const activeImg = popupPickedDataUrl || ((removeChk && removeChk.checked) ? '' : existingPopupImageUrl);
+        const customImg = popupPickedDataUrl || ((removeChk && removeChk.checked) ? '' : existingPopupImageUrl);
+        const useAi = !!document.getElementById('popup_banner_use_ai_image')?.checked;
+        const hasCustomImg = customImg !== '';
+        const activeImg = hasCustomImg ? customImg : (useAi && aiOffersBannerUrl ? aiOffersBannerUrl : '');
         const hasImg = activeImg !== '';
 
         const rawBadge = (document.getElementById('popup_banner_badge')?.value || '').trim();
@@ -252,6 +321,8 @@
         const rawText = (document.getElementById('popup_banner_text')?.value || '').trim();
         const showBtn = !!document.getElementById('popup_banner_show_button')?.checked;
         const rawBtnText = (document.getElementById('popup_banner_button_text')?.value || '').trim();
+        const showSecBtn = showBtn && !!document.getElementById('popup_banner_show_secondary_button')?.checked;
+        const rawSecBtnText = (document.getElementById('popup_banner_secondary_button_text')?.value || '').trim();
 
         const couponSel = document.getElementById('popup_banner_coupon_id');
         const couponOpt = couponSel && couponSel.value ? couponSel.options[couponSel.selectedIndex] : null;
@@ -261,36 +332,35 @@
         const cMin = hasCoupon ? (couponOpt.dataset.min || '') : '';
 
         const hasCustomText = rawBadge !== '' || rawTitle !== '' || rawText !== '';
-        const isImageOnly = hasImg && !hasCustomText && !hasCoupon && !showBtn;
-        const shouldAutoApplyDesignText = (!hasCustomText && !hasImg) || (!hasCustomText && hasCoupon);
+        const isImageOnly = hasCustomImg && !hasCustomText && !hasCoupon && !showBtn;
+        const shouldAutoApplyDesignText = (!hasCustomText && !hasCustomImg) || (!hasCustomText && hasCoupon);
 
-        // Compute displayed text
         let dispBadge = rawBadge;
         let dispTitle = rawTitle;
         let dispText = rawText;
 
         if (shouldAutoApplyDesignText) {
             if (hasCoupon) {
-                dispBadge = dispBadge || '🎟️ SPECIAL PROMO OFFER';
+                dispBadge = dispBadge || '🔥 SPECIAL OFFERS & PROMO CODE';
                 dispTitle = dispTitle || `Unlock ${cDisc} on Your Order!`;
-                dispText = dispText || `Copy code ${cCode} and apply at checkout${cMin ? ' (' + cMin + ')' : ''} — Cash on Delivery across Bangladesh.`;
+                dispText = dispText || `Use code ${cCode} at checkout${cMin ? ' (' + cMin + ')' : ''} or explore all live deals on our Offers page.`;
             } else {
-                dispBadge = dispBadge || '✨ EXCLUSIVE OFFER';
-                dispTitle = dispTitle || 'Discover Luxury Scents — Pay ৳0 Now';
-                dispText = dispText || 'Build your custom perfume combo with 7–8+ hours lasting fragrance & Free Home Delivery across Bangladesh.';
+                dispBadge = dispBadge || '🔥 SPECIAL OFFERS & PROMOS';
+                dispTitle = dispTitle || 'Exclusive Perfume Offers & Promo Deals!';
+                dispText = dispText || 'Grab curated perfume bundles, build-your-own offer slots, and active discount promo codes — Pay ৳0 Now with Cash on Delivery!';
             }
         }
 
-        const dispBtn = rawBtnText || (hasCoupon ? 'Use Code & Shop Now →' : 'Explore Combos →');
+        const dispBtn = rawBtnText || (hasCoupon ? '🔥 Claim Code & View Offers →' : '🔥 Explore Special Offers →');
+        const dispSecBtn = rawSecBtnText || '🎟️ View Promo Codes';
 
-        // Image vs decorative header
         const imgWrap = document.getElementById('prevPopupImgWrap');
         const imgEl = document.getElementById('prevPopupImg');
         const autoHeader = document.getElementById('prevPopupAutoHeader');
         if (hasImg) {
             imgEl.src = activeImg;
             imgWrap.style.display = 'block';
-            imgEl.style.maxHeight = isImageOnly ? '420px' : '220px';
+            imgEl.style.maxHeight = isImageOnly ? '420px' : '210px';
             autoHeader.style.display = 'none';
         } else {
             imgWrap.style.display = 'none';
@@ -323,12 +393,19 @@
 
         const btnWrap = document.getElementById('prevPopupBtnWrap');
         const btnEl = document.getElementById('prevPopupBtn');
-        btnWrap.style.display = showBtn ? 'block' : 'none';
+        const secBtnEl = document.getElementById('prevPopupSecondaryBtn');
+        btnWrap.style.display = showBtn ? 'flex' : 'none';
         btnEl.textContent = dispBtn;
+        if (secBtnEl) {
+            secBtnEl.style.display = showSecBtn ? 'inline-block' : 'none';
+            secBtnEl.textContent = dispSecBtn;
+        }
 
         const modeNote = document.getElementById('prevPopupModeNote');
         if (isImageOnly) {
             modeNote.innerHTML = 'Mode: <strong style="color:#34d399;">Image-Only Poster Popup</strong> (full-bleed banner, no extra text box).';
+        } else if (!hasCustomImg && useAi && aiOffersBannerUrl) {
+            modeNote.innerHTML = 'Mode: <strong style="color:#fb923c;">AI Offers Banner + Smart Offers Copy</strong> (linked directly to /offers).';
         } else if (shouldAutoApplyDesignText) {
             modeNote.innerHTML = 'Mode: <strong style="color:#c4b5fd;">Auto-Styled Promotional Copy</strong> (applied automatically because custom text was left empty).';
         } else {

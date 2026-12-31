@@ -326,8 +326,12 @@
                         $discLabel = $coupon->type === 'percent'
                             ? (rtrim(rtrim(number_format((float) $coupon->value, 2), '0'), '.') . '% ' . __('messages.off'))
                             : ('৳' . number_format((float) $coupon->value, 0) . ' ' . __('messages.off'));
+                        $isMaxedOut = $coupon->usage_limit !== null && (int) $coupon->used_count >= (int) $coupon->usage_limit;
+                        $usesLeft = ($coupon->usage_limit !== null && !$isMaxedOut)
+                            ? max(0, (int) $coupon->usage_limit - (int) $coupon->used_count)
+                            : null;
                     @endphp
-                    <div class="promo-ticket-card">
+                    <div class="promo-ticket-card" style="{{ $isMaxedOut ? 'opacity:0.72;' : '' }}">
                         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
                             <div>
                                 <div class="promo-ticket-discount">{{ $discLabel }}</div>
@@ -338,6 +342,11 @@
                                     @if($coupon->type === 'percent' && $coupon->max_discount && (float) $coupon->max_discount > 0)
                                         <span>• {{ __('messages.offers_max_discount', ['amount' => number_format((float) $coupon->max_discount, 0)]) }}</span>
                                     @endif
+                                    @if($isMaxedOut)
+                                        <span style="color:#f59e0b; font-weight:700;">• 🔒 {{ __('messages.offers_limit_reached') }} ({{ $coupon->used_count }}/{{ $coupon->usage_limit }})</span>
+                                    @elseif($usesLeft !== null)
+                                        <span style="color:#10b981; font-weight:700;">• ⚡ {{ __('messages.offers_uses_left', ['count' => $usesLeft]) }}</span>
+                                    @endif
                                 </div>
                             </div>
                             <span style="font-size:1.35rem;">🎟️</span>
@@ -345,9 +354,15 @@
 
                         <div class="promo-ticket-code-box">
                             <span class="promo-ticket-code">{{ $coupon->code }}</span>
-                            <button type="button" class="btn btn-outline btn-sm" style="padding:5px 11px; font-size:0.76rem; font-weight:700;" onclick="copyOfferPromoCode('{{ $coupon->code }}', this)">
-                                📋 {{ __('messages.offers_copy_code') }}
-                            </button>
+                            @if($isMaxedOut)
+                                <span style="font-size:0.72rem; font-weight:700; padding:4px 9px; border-radius:999px; background:rgba(245,158,11,0.16); color:#f59e0b; border:1px solid rgba(245,158,11,0.35);">
+                                    🔒 {{ __('messages.offers_limit_reached') }}
+                                </span>
+                            @else
+                                <button type="button" class="btn btn-outline btn-sm" style="padding:5px 11px; font-size:0.76rem; font-weight:700;" onclick="copyOfferPromoCode('{{ $coupon->code }}', this)">
+                                    📋 {{ __('messages.offers_copy_code') }}
+                                </button>
+                            @endif
                         </div>
 
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-top:auto;">
@@ -358,9 +373,15 @@
                                     ✨ {{ __('messages.cash_on_delivery') }}
                                 @endif
                             </div>
-                            <button type="button" class="btn btn-primary btn-sm" style="padding:6px 12px; font-size:0.78rem; font-weight:700;" onclick="applyOfferPromoCode('{{ $coupon->code }}', this)">
-                                ✓ {{ __('messages.offers_apply_code') }}
-                            </button>
+                            @if($isMaxedOut)
+                                <button type="button" disabled class="btn btn-outline btn-sm" style="padding:6px 12px; font-size:0.76rem; opacity:0.5; cursor:not-allowed;">
+                                    {{ __('messages.offers_limit_reached') }}
+                                </button>
+                            @else
+                                <button type="button" class="btn btn-primary btn-sm" style="padding:6px 12px; font-size:0.78rem; font-weight:700;" onclick="applyOfferPromoCode('{{ $coupon->code }}', this)">
+                                    ✓ {{ __('messages.offers_apply_code') }}
+                                </button>
+                            @endif
                         </div>
                     </div>
                 @endforeach

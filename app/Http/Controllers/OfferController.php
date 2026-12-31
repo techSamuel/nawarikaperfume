@@ -21,11 +21,10 @@ class OfferController extends Controller
                 ->where(function ($q) {
                     $q->whereNull('expires_at')->orWhere('expires_at', '>', now());
                 })
-                ->where(function ($q) {
-                    $q->whereNull('usage_limit')->orWhereColumn('used_count', '<', 'usage_limit');
-                })
                 ->latest()
                 ->get()
+                ->sortBy(fn (Coupon $c) => ($c->usage_limit !== null && $c->used_count >= $c->usage_limit) ? 1 : 0)
+                ->values()
             : collect();
 
         $pickerProducts = Product::with('category')

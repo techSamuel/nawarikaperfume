@@ -466,5 +466,7 @@ return [
     'offers_min_order' => 'সর্বনিম্ন অর্ডার ৳:amount',
     'offers_max_discount' => 'সর্বোচ্চ ছাড় ৳:amount',
     'offers_valid_until' => 'মেয়াদ: :date পর্যন্ত',
+    'offers_limit_reached' => 'লিমিট শেষ',
+    'offers_uses_left' => 'মাত্র :count বার বাকি',
     'offers_no_promo_codes' => 'এই মুহূর্তে কোনো প্রোমো কোড চালু নেই। শীঘ্রই নতুন অফার আসছে!',
 ];

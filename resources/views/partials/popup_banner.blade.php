@@ -1,6 +1,7 @@
 @php
     $popupEnabled = ($settings['popup_banner_enabled'] ?? '0') === '1';
     $isExcludedRoute = request()->routeIs(
+        'offers.*',
         'cart.*',
         'checkout.*',
         'order.confirmation',
@@ -24,7 +25,15 @@
     @php
         $isBn = app()->getLocale() === 'bn';
         $popupImagePath = trim((string) ($settings['popup_banner_image'] ?? ''));
-        $popupImageUrl = $popupImagePath !== '' ? asset('uploads/' . $popupImagePath) : '';
+        $useAiImage = ($settings['popup_banner_use_ai_image'] ?? '1') === '1';
+        $aiImageRel = 'images/offers-popup-ai.webp';
+        $aiImageExists = file_exists(public_path($aiImageRel));
+
+        $hasCustomImg = $popupImagePath !== '';
+        $usesAiImg = !$hasCustomImg && $useAiImage && $aiImageExists;
+        $popupImageUrl = $hasCustomImg
+            ? asset('uploads/' . $popupImagePath)
+            : ($usesAiImg ? asset($aiImageRel) : '');
 
         $activeCoupon = null;
         if (isset($popupBannerCoupon) && $popupBannerCoupon instanceof \App\Models\Coupon) {
@@ -42,12 +51,16 @@
         $rawBtnText = trim((string) ($settings['popup_banner_button_text'] ?? ''));
         $rawBtnUrl = trim((string) ($settings['popup_banner_button_url'] ?? ''));
 
+        $showSecondaryBtn = $showBtn && ($settings['popup_banner_show_secondary_button'] ?? '1') === '1';
+        $rawSecondaryBtnText = trim((string) ($settings['popup_banner_secondary_button_text'] ?? ''));
+        $rawSecondaryBtnUrl = trim((string) ($settings['popup_banner_secondary_button_url'] ?? ''));
+
         $hasImg = $popupImageUrl !== '';
         $hasCustomText = $rawBadge !== '' || $rawTitle !== '' || $rawText !== '';
         $hasCoupon = $activeCoupon !== null;
 
-        $isImageOnly = $hasImg && !$hasCustomText && !$hasCoupon && !$showBtn;
-        $shouldAutoDesignText = (!$hasCustomText && !$hasImg) || (!$hasCustomText && $hasCoupon);
+        $isImageOnly = $hasCustomImg && !$hasCustomText && !$hasCoupon && !$showBtn;
+        $shouldAutoDesignText = (!$hasCustomText && !$hasCustomImg) || (!$hasCustomText && $hasCoupon);
 
         $couponDiscountLabel = '';
         $couponMinLabel = '';
@@ -68,34 +81,38 @@
 
         if ($shouldAutoDesignText) {
             if ($hasCoupon) {
-                $dispBadge = $dispBadge !== '' ? $dispBadge : ($isBn ? '🎟️ স্পেশাল প্রোমো অফার' : '🎟️ SPECIAL PROMO OFFER');
+                $dispBadge = $dispBadge !== '' ? $dispBadge : ($isBn ? '🔥 স্পেশাল অফার ও প্রোমো কোড' : '🔥 SPECIAL OFFERS & PROMO CODE');
                 $dispTitle = $dispTitle !== '' ? $dispTitle : ($isBn
                     ? "আজকের অর্ডারে পাচ্ছেন {$couponDiscountLabel}!"
                     : "Unlock {$couponDiscountLabel} on Your Order!");
                 $dispText = $dispText !== '' ? $dispText : ($isBn
-                    ? "চেকআউটে কোড {$activeCoupon->code} ব্যবহার করুন" . ($couponMinLabel ? " ({$couponMinLabel})" : '') . " — সারা বাংলাদেশে ক্যাশ অন ডেলিভারি!"
-                    : "Use code {$activeCoupon->code} at checkout" . ($couponMinLabel ? " ({$couponMinLabel})" : '') . " — Cash on Delivery across Bangladesh.");
+                    ? "চেকআউটে কোড {$activeCoupon->code} ব্যবহার করুন" . ($couponMinLabel ? " ({$couponMinLabel})" : '') . " অথবা অফার পেজে সব স্পেশাল ডিল দেখুন!"
+                    : "Use code {$activeCoupon->code} at checkout" . ($couponMinLabel ? " ({$couponMinLabel})" : '') . " or explore all live deals on our Offers page.");
             } else {
-                $dispBadge = $dispBadge !== '' ? $dispBadge : ($isBn ? '✨ স্পেশাল অফার' : '✨ EXCLUSIVE OFFER');
+                $dispBadge = $dispBadge !== '' ? $dispBadge : ($isBn ? '🔥 স্পেশাল অফার ও প্রোমো কোড' : '🔥 SPECIAL OFFERS & PROMOS');
                 $dispTitle = $dispTitle !== '' ? $dispTitle : ($isBn
-                    ? 'প্রিমিয়াম পারফিউম কম্বো — অগ্রিম ৳০'
-                    : 'Discover Luxury Scents — Pay ৳0 Now');
+                    ? 'স্পেশাল পারফিউম অফার — অগ্রিম ৳০!'
+                    : 'Exclusive Perfume Offers & Promo Deals!');
                 $dispText = $dispText !== '' ? $dispText : ($isBn
-                    ? 'নিজের পছন্দমতো পারফিউম কম্বো সাজান — ৭–৮+ ঘণ্টা দীর্ঘস্থায়ী সুবাস ও সারা বাংলাদেশে ফ্রি হোম ডেলিভারি।'
-                    : 'Build your custom perfume combo with 7–8+ hours lasting fragrance & Free Home Delivery across Bangladesh.');
+                    ? 'সেরা পারফিউম বান্ডেল, নিজের পছন্দমতো অফার স্লট ও চালু থাকা সব প্রোমো কোড এক পেজেই — সারা বাংলাদেশে ক্যাশ অন ডেলিভারি!'
+                    : 'Grab curated perfume bundles, build-your-own offer slots, and active discount promo codes — Pay ৳0 Now with Cash on Delivery!');
             }
         }
 
         $dispBtnText = $rawBtnText !== ''
             ? $rawBtnText
             : ($hasCoupon
-                ? ($isBn ? 'কোড নিয়ে শপিং করুন →' : 'Use Code & Shop Now →')
-                : ($isBn ? 'কম্বো দেখুন →' : 'Explore Combos →'));
+                ? ($isBn ? '🔥 কোড নিয়ে অফার দেখুন →' : '🔥 Claim Code & View Offers →')
+                : ($isBn ? '🔥 সব স্পেশাল অফার দেখুন →' : '🔥 Explore Special Offers →'));
 
-        $defaultUrl = ($settings['custom_combo_enabled'] ?? '1') === '1'
-            ? route('custom-combo.index')
-            : route('shop');
-        $resolvedBtnUrl = $rawBtnUrl !== '' ? $rawBtnUrl : $defaultUrl;
+        $resolvedBtnUrl = $rawBtnUrl !== '' ? $rawBtnUrl : route('offers.index');
+
+        $dispSecondaryBtnText = $rawSecondaryBtnText !== ''
+            ? $rawSecondaryBtnText
+            : ($isBn ? '🎟️ প্রোমো কোড দেখুন' : '🎟️ View Promo Codes');
+        $resolvedSecondaryBtnUrl = $rawSecondaryBtnUrl !== ''
+            ? $rawSecondaryBtnUrl
+            : (route('offers.index') . '#promo-codes');
 
         $delayMs = max(0, min(30, (int) ($settings['popup_banner_delay_seconds'] ?? 3))) * 1000;
         $frequency = (string) ($settings['popup_banner_frequency'] ?? 'once_session');
@@ -273,12 +290,16 @@
                     <a href="{{ $resolvedBtnUrl }}" onclick="nawarikaDismissPopup()" style="display:block;">
                         <img src="{{ $popupImageUrl }}" alt="{{ $dispTitle !== '' ? $dispTitle : 'Special Offer' }}" class="nawarika-popup-img" style="max-height: 80vh; object-fit: contain; background: #09090f;" loading="lazy" decoding="async">
                     </a>
+                @elseif(!$isImageOnly && $showBtn)
+                    <a href="{{ $resolvedBtnUrl }}" onclick="nawarikaPopupCtaClick()" style="display:block; position:relative;">
+                        <img src="{{ $popupImageUrl }}" alt="{{ $dispTitle !== '' ? $dispTitle : 'Special Offers' }}" class="nawarika-popup-img" style="max-height: 225px; width:100%; object-fit:cover; background: #09090f;" loading="lazy" decoding="async">
+                    </a>
                 @else
-                    <img src="{{ $popupImageUrl }}" alt="{{ $dispTitle !== '' ? $dispTitle : 'Special Offer' }}" class="nawarika-popup-img" style="max-height: {{ $isImageOnly ? '80vh' : '250px' }}; {{ $isImageOnly ? 'object-fit: contain; background: #09090f;' : '' }}" loading="lazy" decoding="async">
+                    <img src="{{ $popupImageUrl }}" alt="{{ $dispTitle !== '' ? $dispTitle : 'Special Offer' }}" class="nawarika-popup-img" style="max-height: {{ $isImageOnly ? '80vh' : '225px' }}; {{ $isImageOnly ? 'object-fit: contain; background: #09090f;' : '' }}" loading="lazy" decoding="async">
                 @endif
             @elseif(!$isImageOnly)
                 <div class="nawarika-popup-auto-top">
-                    <span style="font-size: 2.15rem; line-height: 1;">{{ $hasCoupon ? '🎟️' : '✨' }}</span>
+                    <span style="font-size: 2.15rem; line-height: 1;">{{ $hasCoupon ? '🎟️' : '🔥' }}</span>
                 </div>
             @endif
 
@@ -311,12 +332,22 @@
                     @endif
 
                     @if($showBtn)
-                        <a href="{{ $resolvedBtnUrl }}"
-                           class="btn btn-primary btn-block btn-lg"
-                           onclick="nawarikaPopupCtaClick()"
-                           style="font-weight: 800; width: 100%; display: inline-flex; justify-content: center; align-items: center;">
-                            {{ $dispBtnText }}
-                        </a>
+                        <div style="display:flex; flex-direction:column; gap:8px;">
+                            <a href="{{ $resolvedBtnUrl }}"
+                               class="btn btn-primary btn-block btn-lg"
+                               onclick="nawarikaPopupCtaClick()"
+                               style="font-weight: 800; width: 100%; display: inline-flex; justify-content: center; align-items: center; background: linear-gradient(135deg, #f97316, #ef4444); border: none;">
+                                {{ $dispBtnText }}
+                            </a>
+                            @if($showSecondaryBtn)
+                                <a href="{{ $resolvedSecondaryBtnUrl }}"
+                                   class="btn btn-outline btn-block btn-sm"
+                                   onclick="nawarikaPopupCtaClick()"
+                                   style="font-weight: 700; width: 100%; padding: 9px 14px; display: inline-flex; justify-content: center; align-items: center;">
+                                    {{ $dispSecondaryBtnText }}
+                                </a>
+                            @endif
+                        </div>
                     @endif
                 </div>
             @endif

@@ -296,4 +296,58 @@ class OffersPageAndAdminTest extends TestCase
             'offer_id' => $expiredOffer->id,
         ])->assertStatus(422);
     }
+
+    public function test_active_maxed_out_promo_code_shows_on_offers_page_and_admin_can_edit_and_reset_usage(): void
+    {
+        $f = $this->createFixture();
+
+        $coupon = Coupon::create([
+            'code' => 'WELCOME150',
+            'type' => 'fixed',
+            'value' => 150,
+            'min_order_amount' => 1600,
+            'usage_limit' => 1,
+            'used_count' => 1,
+            'expires_at' => now()->addYear(),
+            'is_active' => true,
+        ]);
+
+        // Active promo code at 1/1 limit still appears on /offers with Limit Reached status
+        $this->get(route('offers.index'))
+            ->assertOk()
+            ->assertSee('WELCOME150')
+            ->assertSee('Limit Reached');
+
+        // Admin Promo Codes page shows Limit Reached badge and Edit button
+        $this->actingAs($f['admin'])
+            ->get(route('admin.coupons.index'))
+            ->assertOk()
+            ->assertSee('WELCOME150')
+            ->assertSee('Limit Reached')
+            ->assertSee('coupon-edit-btn');
+
+        // Admin edits WELCOME150 to Unlimited & resets used_count to 0
+        $this->actingAs($f['admin'])
+            ->put(route('admin.coupons.update', $coupon), [
+                'code' => 'WELCOME150',
+                'type' => 'fixed',
+                'value' => 150,
+                'min_order_amount' => 1600,
+                'usage_limit' => '',
+                'is_active' => '1',
+                'reset_usage' => '1',
+            ])
+            ->assertRedirect();
+
+        $coupon->refresh();
+        $this->assertNull($coupon->usage_limit);
+        $this->assertEquals(0, (int) $coupon->used_count);
+
+        // Now WELCOME150 shows as fully claimable (Copy Code & Apply to Cart) on /offers
+        $this->get(route('offers.index'))
+            ->assertOk()
+            ->assertSee('WELCOME150')
+            ->assertSee('Copy Code')
+            ->assertDontSee('Limit Reached');
+    }
 }

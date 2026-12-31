@@ -466,5 +466,7 @@ return [
     'offers_min_order' => 'Min order ৳:amount',
     'offers_max_discount' => 'Max discount ৳:amount',
     'offers_valid_until' => 'Valid until :date',
+    'offers_limit_reached' => 'Limit Reached',
+    'offers_uses_left' => 'Only :count left',
     'offers_no_promo_codes' => 'No active promo codes available right now. Check back soon!',
 ];

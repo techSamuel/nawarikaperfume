@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/shop', [ShopController::class, 'index'])->name('shop');
 Route::get('/offers', [\App\Http\Controllers\OfferController::class, 'index'])->name('offers.index');
+Route::get('/offers/{slug}', [\App\Http\Controllers\OfferController::class, 'show'])->name('offers.show');
 Route::get('/custom-combo', [HomeController::class, 'customCombo'])->name('custom-combo.index');
 Route::get('/product/{slug}', [ShopController::class, 'show'])->name('product.show');
 Route::post('/product/{slug}/reviews', [ShopController::class, 'submitReview'])->middleware('throttle:6,1')->name('product.reviews.submit');
@@ -175,6 +176,7 @@ Route::middleware(['auth', \App\Http\Middleware\AdminMiddleware::class])
         Route::get('/offers/{offer}/edit', [\App\Http\Controllers\Admin\OfferController::class, 'edit'])->name('offers.edit');
         Route::put('/offers/{offer}', [\App\Http\Controllers\Admin\OfferController::class, 'update'])->name('offers.update');
         Route::patch('/offers/{offer}/toggle', [\App\Http\Controllers\Admin\OfferController::class, 'toggle'])->name('offers.toggle');
+        Route::patch('/offers/{offer}/toggle-shop', [\App\Http\Controllers\Admin\OfferController::class, 'toggleShop'])->name('offers.toggle-shop');
         Route::delete('/offers/{offer}', [\App\Http\Controllers\Admin\OfferController::class, 'destroy'])->name('offers.destroy');
 
         Route::get('/coupons', [\App\Http\Controllers\Admin\CouponController::class, 'index'])->name('coupons.index');

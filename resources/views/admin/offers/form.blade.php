@@ -210,11 +210,46 @@
                         <small style="color:var(--text-muted); font-size:0.74rem;">Lower number displays first (e.g. 0, 1, 2).</small>
                     </div>
 
-                    <label style="display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:8px; background:var(--bg-tertiary); border:1px solid var(--border-color); cursor:pointer; margin-bottom:16px;">
+                    <label style="display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:8px; background:var(--bg-tertiary); border:1px solid var(--border-color); cursor:pointer; margin-bottom:12px;">
                         <input type="hidden" name="is_active" value="0">
                         <input type="checkbox" name="is_active" value="1" {{ old('is_active', $offer->is_active ?? true) ? 'checked' : '' }} style="accent-color:var(--accent-primary);">
                         <span style="font-weight:700; color:var(--text-primary); font-size:0.88rem;">Active (Visible on Offers Page)</span>
                     </label>
+
+                    <div style="padding:12px; border-radius:10px; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.3); margin-bottom:16px;">
+                        <label style="display:flex; align-items:flex-start; gap:10px; cursor:pointer; margin-bottom:10px;">
+                            <input type="hidden" name="show_in_shop" value="0">
+                            <input type="checkbox" id="showInShopToggle" name="show_in_shop" value="1" {{ old('show_in_shop', $offer->show_in_shop ?? false) ? 'checked' : '' }} style="accent-color:#10b981; margin-top:3px;">
+                            <span>
+                                <strong style="display:block; color:var(--text-primary); font-size:0.88rem;">🛍️ Also Show Directly in Shop Page</strong>
+                                <small style="color:var(--text-muted); font-size:0.74rem; line-height:1.4; display:block;">Lists this offer (Fixed OR Custom Blank-Slot) directly inside the main <code>/shop</code> product grid &amp; instant search.</small>
+                            </span>
+                        </label>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label for="shopCategoryId" style="font-size:0.78rem; margin-bottom:4px;">Shop Category <small style="color:var(--text-muted);">(Optional)</small></label>
+                            <select id="shopCategoryId" name="shop_category_id" class="form-control" style="font-size:0.82rem;">
+                                <option value="">All Shop Products (No specific category)</option>
+                                @foreach($categories as $cat)
+                                    <option value="{{ $cat->id }}" {{ (int) old('shop_category_id', $offer->shop_category_id ?? 0) === (int) $cat->id ? 'selected' : '' }}>
+                                        {{ $cat->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                            <small style="color:var(--text-muted); font-size:0.72rem; display:block; margin-top:3px;">If chosen, shoppers filtering by this category on /shop will also see this offer.</small>
+                        </div>
+                    </div>
+
+                    @if($isEdit)
+                        @php $directOfferUrl = route('offers.show', $offer->slug); @endphp
+                        <div style="padding:11px 12px; border-radius:10px; background:var(--bg-tertiary); border:1px solid var(--border-color); margin-bottom:16px;">
+                            <div style="font-size:0.74rem; font-weight:700; color:var(--text-muted); margin-bottom:6px;">🔗 Direct Shareable Offer Link</div>
+                            <div style="display:flex; gap:6px; align-items:center;">
+                                <input type="text" readonly value="{{ $directOfferUrl }}" id="adminOfferDirectLink" class="form-control" style="font-size:0.75rem; padding:6px 8px; flex:1; min-width:0;">
+                                <button type="button" class="btn btn-outline btn-sm" style="padding:6px 9px; font-size:0.74rem; white-space:nowrap;" onclick="navigator.clipboard?.writeText(document.getElementById('adminOfferDirectLink').value); this.textContent='✓ Copied'; setTimeout(() => this.textContent='📋 Copy', 1600);">📋 Copy</button>
+                                <a href="{{ $directOfferUrl }}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="padding:6px 9px; font-size:0.74rem; white-space:nowrap;">↗</a>
+                            </div>
+                        </div>
+                    @endif
 
                     <button type="submit" class="btn btn-primary btn-block" style="padding:12px; font-weight:800;">
                         {{ $isEdit ? '💾 Update Special Offer' : '🚀 Publish Special Offer' }}

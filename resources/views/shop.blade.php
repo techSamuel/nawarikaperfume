@@ -540,8 +540,13 @@
                             {{ __('messages.shop') }}
                         @endif
                     </h1>
+                    @php
+                        $shopOffersList = $shopOffers ?? collect();
+                        $shopOffersCount = (int) ($shopOffersTotal ?? $shopOffersList->count());
+                        $combinedShopTotal = $products->total() + $shopOffersCount;
+                    @endphp
                     <div style="font-size: 0.84rem; color: var(--text-muted);">
-                        {{ __('messages.showing') }} {{ $products->total() }} {{ $products->total() === 1 ? __('messages.product_singular') : __('messages.product_plural') }}
+                        {{ __('messages.showing') }} {{ $combinedShopTotal }} {{ $combinedShopTotal === 1 ? __('messages.product_singular') : __('messages.product_plural') }}
                     </div>
                     @if($activeCatObj && !empty(trim((string) $activeCatObj->description)))
                         <p class="shop-category-seo-intro" style="margin: 8px 0 0; font-size: 0.88rem; color: var(--text-secondary); max-width: 680px; line-height: 1.55;">
@@ -591,8 +596,98 @@
                 </div>
             @endif
 
-            @if($products->count() > 0)
+            @if($products->count() > 0 || $shopOffersList->count() > 0)
                 <div class="product-grid" id="shopProductGrid">
+                    {{-- SHOP-LISTED SPECIAL OFFERS (FIXED OR CUSTOM BLANK-SLOT) --}}
+                    @foreach($shopOffersList as $shopOffer)
+                        @php
+                            $soSlots = $shopOffer->normalized_blank_slots;
+                            $soSlotCount = count($soSlots);
+                            $soFixedCount = $shopOffer->products->sum(fn($p) => max(1, (int) ($p->pivot->quantity ?? 1)));
+                            $soOrigPrice = $shopOffer->effective_original_price;
+                            $soDiscPct = $shopOffer->discount_percent;
+                            $soOfferUrl = route('offers.show', $shopOffer->slug);
+                            $soIsFreeDelivery = $shopOffer->delivery_charge !== null && (float) $shopOffer->delivery_charge <= 0;
+                        @endphp
+                        <div class="product-card is-offer-card animate-fade-in-up">
+                            <a href="{{ $soOfferUrl }}" class="product-card-image">
+                                @if($shopOffer->image)
+                                    <img src="{{ asset('uploads/' . $shopOffer->image) }}" alt="{{ $shopOffer->title }}" width="400" height="400" decoding="async" style="object-fit: cover;">
+                                @elseif($shopOffer->primary_image_url)
+                                    <img src="{{ $shopOffer->primary_image_url }}" alt="{{ $shopOffer->title }}" width="400" height="400" decoding="async">
+                                @else
+                                    <div class="shop-offer-mini-collage">
+                                        @for($si = 0; $si < min(3, max(1, $soSlotCount)); $si++)
+                                            <span class="shop-offer-mini-slot">＋</span>
+                                        @endfor
+                                    </div>
+                                @endif
+                                @if($soDiscPct > 0)
+                                    <span class="product-card-badge badge-sale">-{{ $soDiscPct }}%</span>
+                                @else
+                                    <span class="product-card-badge badge-new">🔥 {{ __('messages.offers_nav') }}</span>
+                                @endif
+                                <span class="shop-offer-corner-tag">
+                                    🔥 {{ $shopOffer->badge_text ?: __('messages.offers_special_offer_badge') }}
+                                </span>
+                            </a>
+                            <div class="product-card-body product-card-body-pad">
+                                <div class="shop-card-meta-row">
+                                    @if($soSlotCount > 0)
+                                        <span class="pill-badge" style="font-size:0.66rem; padding:2px 7px; background:rgba(139,92,246,0.16); color:#a78bfa; border:1px solid rgba(139,92,246,0.35);">
+                                            🧩 {{ __('messages.offers_custom_slots_badge', ['count' => $soSlotCount]) }}
+                                        </span>
+                                    @endif
+                                    @if($soFixedCount > 0)
+                                        <span class="pill-badge pill-size" style="font-size:0.66rem; padding:2px 7px;">
+                                            📦 {{ __('messages.offers_fixed_bundle_badge', ['count' => $soFixedCount]) }}
+                                        </span>
+                                    @endif
+                                    @if($soIsFreeDelivery)
+                                        <span class="pill-badge" style="font-size:0.66rem; padding:2px 7px; background:rgba(16,185,129,0.16); color:#10b981; border:1px solid rgba(16,185,129,0.35);">
+                                            🚚 {{ __('messages.free_delivery') }}
+                                        </span>
+                                    @endif
+                                </div>
+
+                                <h3 class="product-card-title" style="margin-bottom: 6px; font-size: 1.02rem; font-weight: 700; letter-spacing: -0.2px;">
+                                    <a href="{{ $soOfferUrl }}">{{ $shopOffer->title }}</a>
+                                </h3>
+
+                                @if($shopOffer->description)
+                                    <p class="shop-card-notes" title="{{ strip_tags((string) $shopOffer->description) }}">✨ {{ \Illuminate\Support\Str::limit(preg_replace('/\s+/u', ' ', trim(strip_tags((string) $shopOffer->description))), 90) }}</p>
+                                @endif
+
+                                <div class="product-card-price" style="margin-bottom: 14px; display: flex; gap: 6px; align-items: center;">
+                                    <span class="price-current" style="font-weight: 800; font-size: 1.1rem; color: var(--accent-primary);">৳{{ number_format((float) $shopOffer->offer_price, 2) }}</span>
+                                    @if($soOrigPrice)
+                                        <span class="price-original" style="text-decoration: line-through; color: var(--text-muted); font-size: 0.84rem;">৳{{ number_format($soOrigPrice, 2) }}</span>
+                                    @endif
+                                </div>
+
+                                <div class="product-card-actions" style="margin-top: auto; display: flex; gap: 6px;">
+                                    @if($soSlotCount > 0)
+                                        <a href="{{ $soOfferUrl }}" class="btn btn-primary btn-block product-card-cta-btn" style="flex: 1; min-width: 0; text-align:center;">
+                                            🧩 {{ __('messages.offers_customize_and_buy') }}
+                                        </a>
+                                    @else
+                                        <form action="{{ route('cart.add-offer') }}" method="POST" class="shop-offer-add-form" style="flex: 1; min-width: 0;">
+                                            @csrf
+                                            <input type="hidden" name="offer_id" value="{{ $shopOffer->id }}">
+                                            <input type="hidden" name="quantity" value="1">
+                                            <button type="submit" class="btn btn-primary btn-block product-card-cta-btn">
+                                                {{ __('messages.buy') }}
+                                            </button>
+                                        </form>
+                                    @endif
+                                    <button type="button" onclick="copyShopOfferLink('{{ $soOfferUrl }}', this)" class="btn btn-outline product-card-wish-btn" title="{{ __('messages.offers_share_link') }}" aria-label="{{ __('messages.offers_share_link') }}">
+                                        🔗
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    @endforeach
+
                     @foreach($products as $product)
                         <div class="product-card animate-fade-in-up">
                             <a href="{{ route('product.show', $product->slug) }}" class="product-card-image" onmouseenter="let v=this.querySelector('video'); if(v) v.play()" onmouseleave="let v=this.querySelector('video'); if(v) { v.pause(); v.currentTime = 0; }">
@@ -660,12 +755,15 @@
                     {{ $products->links() }}
                 </div>
 
+                @php
+                    $shownNowCount = $products->count() + $shopOffersList->count();
+                @endphp
                 <div class="shop-mobile-load-more" id="shopMobileLoadMore"
                      data-next-url="{{ $products->nextPageUrl() ?? '' }}"
-                     data-shown="{{ $products->count() }}"
-                     data-total="{{ $products->total() }}">
+                     data-shown="{{ $shownNowCount }}"
+                     data-total="{{ $combinedShopTotal }}">
                     <div class="shop-load-more-status" id="shopLoadMoreStatus">
-                        {{ __('messages.showing_x_of_y', ['shown' => $products->count(), 'total' => $products->total()]) }}
+                        {{ __('messages.showing_x_of_y', ['shown' => $shownNowCount, 'total' => $combinedShopTotal]) }}
                     </div>
                     @if($products->hasMorePages())
                         <button type="button" id="shopLoadMoreBtn" class="btn btn-outline shop-load-more-btn">
@@ -673,7 +771,7 @@
                             <span class="load-more-label">{{ __('messages.load_more_products') }}</span>
                         </button>
                         <div id="shopInfiniteSentinel" class="shop-infinite-sentinel" aria-hidden="true"></div>
-                    @elseif($products->total() > 0)
+                    @elseif($combinedShopTotal > 0)
                         <div class="shop-load-more-end">{{ __('messages.all_products_loaded') }}</div>
                     @endif
                 </div>
@@ -1135,6 +1233,103 @@
             if (maxInput) maxInput.value = maxVal;
             fetchShopResults();
         };
+
+        window.copyShopOfferLink = function (url, btn) {
+            const copiedMsg = @json(__('messages.offers_link_copied'));
+            const done = () => {
+                if (btn) {
+                    const orig = btn.innerHTML;
+                    btn.textContent = '✓';
+                    setTimeout(() => { btn.innerHTML = orig; }, 1600);
+                }
+                if (typeof showToast === 'function') showToast(copiedMsg, 'success');
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(url).then(done).catch(() => {
+                    window.prompt('Copy link:', url);
+                    done();
+                });
+            } else {
+                window.prompt('Copy link:', url);
+                done();
+            }
+        };
+
+        // Delegated AJAX handler for Fixed Special Offers ordered directly from /shop
+        document.addEventListener('submit', function (e) {
+            const offerForm = e.target.closest('.shop-offer-add-form');
+            if (!offerForm) return;
+            e.preventDefault();
+
+            const btn = offerForm.querySelector('button[type="submit"]');
+            const origText = btn ? btn.textContent : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = @json(__('messages.offers_adding'));
+            }
+
+            const fd = new FormData(offerForm);
+            try {
+                if (window.getMetaFbc && window.getMetaFbc()) fd.append('fbc', window.getMetaFbc());
+                if (window.getMetaFbp && window.getMetaFbp()) fd.append('fbp', window.getMetaFbp());
+                if (window.getMetaFbclid && window.getMetaFbclid()) fd.append('fbclid', window.getMetaFbclid());
+            } catch (err) {}
+
+            fetch(offerForm.action, {
+                method: 'POST',
+                body: fd,
+                headers: Object.assign({
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                }, window.sendMetaHeaders ? window.sendMetaHeaders() : {})
+            })
+            .then(r => r.json().then(d => ({ ok: r.ok, data: d })))
+            .then(({ ok, data }) => {
+                if (ok && data.success) {
+                    if (typeof fbq === 'function' && data.product) {
+                        const opts = data.event_id ? { eventID: data.event_id } : {};
+                        fbq('track', 'AddToCart', {
+                            content_name: data.product.name,
+                            content_category: 'Special Offer',
+                            content_ids: [String(data.product.id)],
+                            contents: [{ id: String(data.product.id), quantity: Number(data.product.quantity || 1), item_price: Number(data.product.price || 0) }],
+                            content_type: 'product',
+                            num_items: Number(data.product.quantity || 1),
+                            value: Number(data.product.total || 0),
+                            currency: 'BDT'
+                        }, opts);
+                    }
+                    if (typeof gtag === 'function' && data.product) {
+                        gtag('event', 'add_to_cart', {
+                            currency: 'BDT',
+                            value: Number(data.product.total || 0),
+                            items: [{
+                                item_id: String(data.product.id),
+                                item_name: data.product.name,
+                                item_category: 'Special Offer',
+                                price: Number(data.product.price || 0),
+                                quantity: Number(data.product.quantity || 1)
+                            }]
+                        });
+                    }
+                    if (typeof openCheckoutSidebar === 'function') {
+                        openCheckoutSidebar();
+                    } else {
+                        window.location.href = '{{ route("cart.index") }}';
+                    }
+                } else {
+                    if (typeof showToast === 'function') showToast(data.message || 'Could not add offer.', 'error');
+                    else alert(data.message || 'Could not add offer.');
+                }
+            })
+            .catch(() => alert('Network error. Please try again.'))
+            .finally(() => {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = origText;
+                }
+            });
+        });
 
         bindSortAndPagination();
     })();

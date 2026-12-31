@@ -20,7 +20,7 @@ class OfferController extends Controller
     public function index()
     {
         $offers = Schema::hasTable('offers')
-            ? Offer::with('products.category')->ordered()->get()
+            ? Offer::with(['products.category', 'shopCategory'])->ordered()->get()
             : collect();
         $globalDelivery = (float) Setting::get('global_delivery_charge', 70);
 
@@ -77,6 +77,8 @@ class OfferController extends Controller
                 'blank_slots' => $blankSlots,
                 'sort_order' => (int) ($validated['sort_order'] ?? 0),
                 'is_active' => $request->boolean('is_active'),
+                'show_in_shop' => $request->boolean('show_in_shop'),
+                'shop_category_id' => !empty($validated['shop_category_id']) ? (int) $validated['shop_category_id'] : null,
             ]);
 
             $offer->products()->sync($fixedSync);
@@ -144,6 +146,8 @@ class OfferController extends Controller
                 'blank_slots' => $blankSlots,
                 'sort_order' => (int) ($validated['sort_order'] ?? 0),
                 'is_active' => $request->boolean('is_active'),
+                'show_in_shop' => $request->boolean('show_in_shop'),
+                'shop_category_id' => !empty($validated['shop_category_id']) ? (int) $validated['shop_category_id'] : null,
             ]);
 
             $offer->products()->sync($fixedSync);
@@ -160,6 +164,16 @@ class OfferController extends Controller
         Cache::forget('sitemap_xml_v1');
 
         return back()->with('success', "Offer \"{$offer->title}\" is now " . ($offer->is_active ? 'Active' : 'Inactive') . '.');
+    }
+
+    public function toggleShop(Offer $offer)
+    {
+        $offer->update(['show_in_shop' => !$offer->show_in_shop]);
+        Cache::forget('sitemap_xml_v1');
+
+        return back()->with('success', $offer->show_in_shop
+            ? "Offer \"{$offer->title}\" is now listed directly on the Shop page!"
+            : "Offer \"{$offer->title}\" removed from the Shop page (still visible on Offers page).");
     }
 
     public function destroy(Offer $offer)
@@ -190,6 +204,8 @@ class OfferController extends Controller
             'expires_at' => 'nullable|date|after_or_equal:starts_at',
             'sort_order' => 'nullable|integer|min:-999|max:9999',
             'is_active' => 'nullable|boolean',
+            'show_in_shop' => 'nullable|boolean',
+            'shop_category_id' => 'nullable|integer|exists:categories,id',
             'fixed_products' => 'nullable|array',
             'fixed_products.*.product_id' => 'required|integer|exists:products,id',
             'fixed_products.*.quantity' => 'required|integer|min:1|max:99',

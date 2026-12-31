@@ -41,11 +41,21 @@
 
     $offersClientConfig = [];
     foreach ($offers as $of) {
+        $fixedDefs = [];
+        foreach ($of->products as $fpItem) {
+            $fixedDefs[$fpItem->id] = [
+                'option' => $fpItem->resolvedBottleTypeOption(),
+                'default' => $fpItem->resolvedDefaultBottleType(),
+            ];
+        }
         $offersClientConfig[$of->id] = [
             'id' => $of->id,
+            'slug' => $of->slug,
             'title' => $of->title,
             'price' => (float) $of->offer_price,
+            'baseUrl' => route('offers.show', $of->slug),
             'slots' => $of->normalized_blank_slots,
+            'fixedDefaults' => $fixedDefs,
         ];
     }
 
@@ -60,6 +70,7 @@
         'spray' => __('messages.bottle_type_spray'),
         'rollOn' => __('messages.bottle_type_roll_on'),
         'copied' => __('messages.offers_copied'),
+        'linkCopied' => __('messages.offers_link_copied'),
         'copyCode' => __('messages.offers_copy_code'),
         'expired' => __('messages.offers_expired'),
     ];
@@ -146,7 +157,9 @@
                         {{-- MEDIA / COLLAGE HEADER --}}
                         <div class="offer-card-media">
                             @if($offer->image)
-                                <img src="{{ asset('uploads/' . $offer->image) }}" alt="{{ $offer->title }}" class="offer-banner-img" loading="lazy">
+                                <a href="{{ route('offers.show', $offer->slug) }}" style="display:block; width:100%;">
+                                    <img src="{{ asset('uploads/' . $offer->image) }}" alt="{{ $offer->title }}" class="offer-banner-img" loading="lazy">
+                                </a>
                             @else
                                 <div class="offer-collage-grid">
                                     @foreach($offer->products->take(4) as $fp)
@@ -216,7 +229,7 @@
 
                             <div>
                                 <h3 style="margin:0 0 8px; font-size:1.22rem; font-weight:800; color:var(--text-primary); line-height:1.35;">
-                                    {{ $offer->title }}
+                                    <a href="{{ route('offers.show', $offer->slug) }}" style="color:inherit; text-decoration:none;">{{ $offer->title }}</a>
                                 </h3>
                                 @if($offer->description)
                                     @php $isLongDesc = mb_strlen(trim((string) $offer->description)) > 170; @endphp
@@ -344,6 +357,21 @@
                                         🛒 {{ __('messages.offers_order_now') }} — ৳{{ number_format((float) $offer->offer_price, 0) }}
                                     @endif
                                 </button>
+
+                                <div class="offer-card-share-row">
+                                    <a href="{{ route('offers.show', $offer->slug) }}"
+                                       id="offerViewLink_{{ $offer->id }}"
+                                       class="btn btn-outline btn-sm"
+                                       style="flex:1; font-size:0.78rem; font-weight:700; padding:7px 10px; justify-content:center;">
+                                        👁️ {{ __('messages.offers_view_details') }}
+                                    </a>
+                                    <button type="button"
+                                            class="btn btn-outline btn-sm"
+                                            style="flex:1; font-size:0.78rem; font-weight:700; padding:7px 10px; justify-content:center;"
+                                            onclick="copyOfferCardShareLink({{ $offer->id }}, this)">
+                                        🔗 {{ $slotCount > 0 ? __('messages.offers_share_custom_link') : __('messages.offers_share_link') }}
+                                    </button>
+                                </div>
                             </div>
                         </form>
                     </article>
@@ -518,6 +546,62 @@
         }
     };
 
+    function buildOfferCardShareUrl(offerId) {
+        const cfg = OFFERS_CFG[offerId];
+        if (!cfg) return window.location.href;
+        const params = new URLSearchParams();
+
+        const slots = cfg.slots || [];
+        let hasSlots = false;
+        if (slots.length > 0) {
+            const tokens = slots.map(slot => {
+                const pick = selectedSlots[offerId]?.[slot.index];
+                if (!pick || !pick.product) return '';
+                hasSlots = true;
+                return `${pick.product.id}:${pick.bottleType === 'roll_on' ? 'r' : 's'}`;
+            });
+            if (hasSlots) params.set('s', tokens.join(','));
+        }
+
+        const fbPairs = [];
+        Object.keys(cfg.fixedDefaults || {}).forEach(pid => {
+            const meta = cfg.fixedDefaults[pid];
+            const inp = document.getElementById(`fixedBottleInput_${offerId}_${pid}`);
+            const cur = inp ? inp.value : meta.default;
+            if (meta.option === 'both' && cur && cur !== meta.default) {
+                fbPairs.push(`${pid}:${cur === 'roll_on' ? 'r' : 's'}`);
+            }
+        });
+        if (fbPairs.length > 0) params.set('fb', fbPairs.join(','));
+
+        const qs = params.toString();
+        return qs ? `${cfg.baseUrl}?${qs}` : cfg.baseUrl;
+    }
+
+    window.copyOfferCardShareLink = function(offerId, btn) {
+        const url = buildOfferCardShareUrl(offerId);
+        const viewAnchor = document.getElementById(`offerViewLink_${offerId}`);
+        if (viewAnchor) viewAnchor.href = url;
+
+        const done = () => {
+            if (btn) {
+                const orig = btn.innerHTML;
+                btn.textContent = '✓ ' + UI.linkCopied;
+                setTimeout(() => { btn.innerHTML = orig; }, 2000);
+            }
+            if (typeof showToast === 'function') showToast(UI.linkCopied, 'success');
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(done).catch(() => {
+                window.prompt('Copy link:', url);
+                done();
+            });
+        } else {
+            window.prompt('Copy link:', url);
+            done();
+        }
+    };
+
     window.setOfferFixedBottle = function(offerId, productId, type, btn) {
         const inp = document.getElementById(`fixedBottleInput_${offerId}_${productId}`);
         if (inp) inp.value = type;
@@ -526,6 +610,8 @@
             wrap.querySelectorAll('.cart-bottle-pill').forEach(b => b.classList.remove('is-active'));
             btn.classList.add('is-active');
         }
+        const viewAnchor = document.getElementById(`offerViewLink_${offerId}`);
+        if (viewAnchor) viewAnchor.href = buildOfferCardShareUrl(offerId);
     };
 
     window.openOfferSlotPicker = function(offerId, slotIndex) {
@@ -772,6 +858,8 @@
                 submitBtn.textContent = `🛒 ${UI.orderNow} — ৳${Math.round(cfg.price).toLocaleString('en-US')}`;
             }
         }
+        const viewAnchor = document.getElementById(`offerViewLink_${offerId}`);
+        if (viewAnchor) viewAnchor.href = buildOfferCardShareUrl(offerId);
     }
 
     // Offer form AJAX submission (opens Quick Checkout Sidebar + tracks Meta Pixel & GA4)

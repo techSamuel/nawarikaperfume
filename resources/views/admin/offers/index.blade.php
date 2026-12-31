@@ -72,6 +72,9 @@
                                                 @if($offer->badge_text)
                                                     <span style="font-size:0.68rem; font-weight:700; padding:1px 7px; border-radius:999px; background:rgba(245,158,11,0.16); color:#f59e0b; border:1px solid rgba(245,158,11,0.35);">{{ $offer->badge_text }}</span>
                                                 @endif
+                                                @if($offer->show_in_shop)
+                                                    <span style="font-size:0.68rem; font-weight:700; padding:1px 7px; border-radius:999px; background:rgba(16,185,129,0.16); color:#10b981; border:1px solid rgba(16,185,129,0.35);">🛍️ In Shop{{ $offer->shopCategory ? ' · ' . $offer->shopCategory->name : '' }}</span>
+                                                @endif
                                                 <span style="font-size:0.72rem; color:var(--text-muted);">Order #{{ $offer->sort_order }}</span>
                                             </div>
                                         </div>
@@ -123,7 +126,16 @@
                                     <span class="badge {{ $badgeClass }}">{{ $statusLabel }}</span>
                                 </td>
                                 <td style="text-align:right; white-space:nowrap;">
-                                    <div style="display:inline-flex; gap:6px; align-items:center; justify-content:flex-end;">
+                                    <div style="display:inline-flex; gap:6px; align-items:center; justify-content:flex-end; flex-wrap:wrap;">
+                                        <form action="{{ route('admin.offers.toggle-shop', $offer) }}" method="POST" style="margin:0;">
+                                            @csrf
+                                            @method('PATCH')
+                                            <button type="submit" class="btn btn-outline btn-sm" style="padding:5px 9px; font-size:0.74rem; {{ $offer->show_in_shop ? 'border-color:rgba(16,185,129,0.5); color:#10b981;' : '' }}" title="Show/Hide directly in Shop page">
+                                                {{ $offer->show_in_shop ? '🛍️ In Shop ✓' : '🛍️ + Shop' }}
+                                            </button>
+                                        </form>
+                                        <a href="{{ route('offers.show', $offer->slug) }}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="padding:5px 8px; font-size:0.74rem;" title="View Offer Page">👁️</a>
+                                        <button type="button" class="btn btn-outline btn-sm" style="padding:5px 8px; font-size:0.74rem;" title="Copy Shareable Offer Link" onclick="navigator.clipboard?.writeText('{{ route('offers.show', $offer->slug) }}'); this.textContent='✓'; setTimeout(() => this.textContent='🔗', 1400);">🔗</button>
                                         <form action="{{ route('admin.offers.toggle', $offer) }}" method="POST" style="margin:0;">
                                             @csrf
                                             @method('PATCH')

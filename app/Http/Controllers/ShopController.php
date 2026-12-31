@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Offer;
 use App\Models\Product;
 use App\Models\Category;
 use App\Services\ProductFilterMetadataService;
 use App\Services\ProductSimilarityService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 
 class ShopController extends Controller
 {
@@ -18,9 +20,11 @@ class ShopController extends Controller
             ->withAvg(['reviews as approved_reviews_avg_rating' => fn($q) => $q->where('is_approved', true)], 'rating')
             ->withCount(['reviews as approved_reviews_count' => fn($q) => $q->where('is_approved', true)]);
 
+        $activeCategoryModel = null;
         if ($request->filled('category')) {
             $categorySlug = trim((string) $request->category);
-            if (!Category::active()->where('slug', $categorySlug)->exists()) {
+            $activeCategoryModel = Category::active()->where('slug', $categorySlug)->first();
+            if (!$activeCategoryModel) {
                 abort(404);
             }
             $query->whereHas('category', fn($q) => $q->where('slug', $categorySlug));
@@ -124,6 +128,46 @@ class ShopController extends Controller
         $products = $query->paginate(12)->withQueryString();
         $categories = Category::active()->withCount(['products' => fn($q) => $q->active()->inStock()])->get();
 
+        // Live Special Offers enabled for direct listing on /shop (supports both Fixed and Custom Blank-Slot offers)
+        $shopOffers = collect();
+        $shopOffersTotal = 0;
+        if (Schema::hasTable('offers') && Schema::hasColumn('offers', 'show_in_shop')) {
+            $offerFilters = [
+                'category_id' => $activeCategoryModel?->id,
+                'search' => $request->filled('search') ? trim((string) $request->search) : null,
+                'gender' => $request->filled('gender') ? strtolower(trim((string) $request->gender)) : null,
+                'size' => $request->filled('size') ? strtolower(trim((string) $request->size)) : null,
+                'families' => $request->filled('family') ? array_values(array_filter(array_map('trim', (array) $request->family))) : [],
+                'notes' => $request->filled('note') ? array_values(array_filter(array_map('trim', (array) $request->note))) : [],
+                'occasions' => $request->filled('occasion') ? array_values(array_filter(array_map('trim', (array) $request->occasion))) : [],
+                'min_price' => ($request->filled('min_price') && is_numeric($request->min_price)) ? (float) $request->min_price : null,
+                'max_price' => ($request->filled('max_price') && is_numeric($request->max_price)) ? (float) $request->max_price : null,
+            ];
+
+            $matchingOffers = Offer::live()
+                ->forShop()
+                ->with(['products.category', 'shopCategory'])
+                ->ordered()
+                ->get()
+                ->filter(fn (Offer $offer) => $offer->matchesShopFilters($offerFilters))
+                ->values();
+
+            $matchingOffers = match ($sort) {
+                'price_low' => $matchingOffers->sortBy(fn (Offer $o) => (float) $o->offer_price)->values(),
+                'price_high' => $matchingOffers->sortByDesc(fn (Offer $o) => (float) $o->offer_price)->values(),
+                'discount' => $matchingOffers->sortByDesc(fn (Offer $o) => $o->discount_percent)->values(),
+                'newest' => $matchingOffers->sortByDesc('created_at')->values(),
+                'name' => $matchingOffers->sortBy(fn (Offer $o) => mb_strtolower((string) $o->title))->values(),
+                default => $matchingOffers,
+            };
+
+            $shopOffersTotal = $matchingOffers->count();
+            // Display shop-listed offers on Page 1 so pagination & mobile Load More never duplicate them
+            if ((int) $request->get('page', 1) <= 1) {
+                $shopOffers = $matchingOffers;
+            }
+        }
+
         $filterOptions = [
             'genders' => ProductFilterMetadataService::GENDERS,
             'families' => ProductFilterMetadataService::FRAGRANCE_FAMILIES,
@@ -132,7 +176,7 @@ class ShopController extends Controller
             'sizes' => ProductFilterMetadataService::BOTTLE_SIZES,
         ];
 
-        return view('shop', compact('products', 'categories', 'searchEventId', 'filterOptions'));
+        return view('shop', compact('products', 'categories', 'searchEventId', 'filterOptions', 'shopOffers', 'shopOffersTotal'));
     }
 
     public function show($slug, ProductSimilarityService $similarityService)
@@ -295,7 +339,43 @@ class ShopController extends Controller
             ];
         });
 
-        return response()->json(['results' => $results]);
+        $offerResults = collect();
+        if (Schema::hasTable('offers') && Schema::hasColumn('offers', 'show_in_shop')) {
+            $liveCatId = !empty($categorySlug)
+                ? Category::active()->where('slug', $categorySlug)->value('id')
+                : null;
+            $offerResults = Offer::live()
+                ->forShop()
+                ->with(['products.category', 'shopCategory'])
+                ->ordered()
+                ->get()
+                ->filter(fn (Offer $o) => $o->matchesShopFilters([
+                    'category_id' => $liveCatId,
+                    'search' => $q,
+                ]))
+                ->take(3)
+                ->map(function (Offer $offer) {
+                    $orig = $offer->effective_original_price;
+                    return [
+                        'id' => 'offer_' . $offer->id,
+                        'name' => $offer->title,
+                        'slug' => $offer->slug,
+                        'url' => route('offers.show', $offer->slug),
+                        'price' => '৳' . number_format((float) $offer->offer_price, 2),
+                        'original_price' => $orig ? '৳' . number_format($orig, 2) : null,
+                        'discount_percent' => $offer->discount_percent > 0 ? $offer->discount_percent : null,
+                        'image_url' => $offer->primary_image_url,
+                        'category_name' => '🔥 ' . ($offer->badge_text ?: __('messages.offers_special_offer_badge')),
+                        'gender_label' => null,
+                        'ml_label' => $offer->hasBlankSlots() ? ('🧩 ' . count($offer->normalized_blank_slots) . ' Custom') : 'Bundle',
+                        'scent_notes' => $offer->description ? \Illuminate\Support\Str::limit(strip_tags((string) $offer->description), 60) : null,
+                        'in_stock' => true,
+                    ];
+                })
+                ->values();
+        }
+
+        return response()->json(['results' => $offerResults->concat($results)->take(10)->values()]);
     }
 
     public function pingVisitorLog(Request $request)

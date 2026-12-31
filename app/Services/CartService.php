@@ -10,6 +10,65 @@ use App\Models\Setting;
 
 class CartService
 {
+    public const BOTTLE_SPRAY = 'spray';
+    public const BOTTLE_ROLL_ON = 'roll_on';
+
+    /**
+     * Normalize requested bottle type for an item.
+     * Only 6ml and 15ml items support roll_on; defaults to spray for eligible items and null otherwise.
+     */
+    public static function normalizeBottleType(?string $raw, bool $supportsRollOn): ?string
+    {
+        if (!$supportsRollOn) {
+            return null;
+        }
+
+        $clean = strtolower(trim((string) $raw));
+        if (in_array($clean, ['roll_on', 'roll-on', 'rollon', 'roll on'], true)) {
+            return self::BOTTLE_ROLL_ON;
+        }
+
+        return self::BOTTLE_SPRAY;
+    }
+
+    public static function bottleTypeLabel(?string $bottleType): ?string
+    {
+        return match ($bottleType) {
+            self::BOTTLE_ROLL_ON => 'Roll-on',
+            self::BOTTLE_SPRAY => 'Spray',
+            default => null,
+        };
+    }
+
+    public static function productCartKey(int $productId, ?string $bottleType): string
+    {
+        return $bottleType === self::BOTTLE_ROLL_ON
+            ? ($productId . '_roll_on')
+            : (string) $productId;
+    }
+
+    public static function comboCartKey(int $packId, array $selectedQuantities, ?string $bottleType): string
+    {
+        ksort($selectedQuantities);
+        $suffix = $bottleType === self::BOTTLE_ROLL_ON ? '_roll_on' : '';
+
+        return 'combo_' . $packId . '_' . substr(md5(json_encode($selectedQuantities)), 0, 10) . $suffix;
+    }
+
+    public static function formatOrderItemName(string $baseName, ?string $bottleType, ?string $subtitle = null): string
+    {
+        $displayName = $baseName;
+        if ($bottleType === self::BOTTLE_ROLL_ON && stripos($displayName, '[roll-on]') === false) {
+            $displayName .= ' [Roll-on]';
+        }
+
+        if ($subtitle !== null && $subtitle !== '') {
+            return "{$displayName} ({$subtitle})";
+        }
+
+        return $displayName;
+    }
+
     /**
      * Resolve session cart entries (standard products and custom combos) into unified display/order items.
      */
@@ -32,12 +91,15 @@ class CartService
                     $comboPackIds[] = (int) $item['combo_pack_id'];
                 }
             } else {
-                $productIds[] = (int) $key;
+                $pid = (int) ($item['product_id'] ?? $key);
+                if ($pid > 0) {
+                    $productIds[] = $pid;
+                }
             }
         }
 
         $products = !empty($productIds)
-            ? Product::whereIn('id', array_unique($productIds))->get()->keyBy('id')
+            ? Product::with('category')->whereIn('id', array_unique($productIds))->get()->keyBy('id')
             : collect();
 
         $comboPacks = !empty($comboPackIds)
@@ -97,14 +159,22 @@ class CartService
                 $subtotal += $lineTotal;
                 $count += $qty;
 
+                $supportsRollOn = $pack
+                    ? $pack->supportsRollOn()
+                    : in_array(strtolower(preg_replace('/\s+/', '', (string) ($item['bottle_size'] ?? ''))), ['6ml', '15ml'], true);
+                $bottleType = self::normalizeBottleType($item['bottle_type'] ?? null, $supportsRollOn);
+
                 $items[] = [
                     'key' => (string) $key,
                     'type' => 'combo',
                     'product' => null,
                     'combo_pack' => $pack,
                     'name' => $name,
-                    'order_item_name' => $subtitle !== '' ? "{$name} ({$subtitle})" : $name,
+                    'order_item_name' => self::formatOrderItemName($name, $bottleType, $subtitle),
                     'subtitle' => $subtitle,
+                    'supports_roll_on' => $supportsRollOn,
+                    'bottle_type' => $bottleType,
+                    'bottle_type_label' => self::bottleTypeLabel($bottleType),
                     'selected_perfumes' => $selectedPerfumes,
                     'image_url' => $imageUrl,
                     'url' => route('home') . '#custom-combo-builder',
@@ -116,7 +186,8 @@ class CartService
                     'capi_id' => 'combo_' . $packId,
                 ];
             } else {
-                $product = $products->get((int) $key);
+                $pid = (int) ($item['product_id'] ?? $key);
+                $product = $products->get($pid);
                 if (!$product) {
                     continue;
                 }
@@ -126,14 +197,21 @@ class CartService
                 $subtotal += $lineTotal;
                 $count += $qty;
 
+                $supportsRollOn = $product->supportsRollOn();
+                $rawBottle = $item['bottle_type'] ?? (str_ends_with((string) $key, '_roll_on') ? self::BOTTLE_ROLL_ON : null);
+                $bottleType = self::normalizeBottleType($rawBottle, $supportsRollOn);
+
                 $items[] = [
                     'key' => (string) $key,
                     'type' => 'product',
                     'product' => $product,
                     'combo_pack' => null,
                     'name' => $product->name,
-                    'order_item_name' => $product->name,
+                    'order_item_name' => self::formatOrderItemName($product->name, $bottleType),
                     'subtitle' => null,
+                    'supports_roll_on' => $supportsRollOn,
+                    'bottle_type' => $bottleType,
+                    'bottle_type_label' => self::bottleTypeLabel($bottleType),
                     'selected_perfumes' => [],
                     'image_url' => $product->image ? asset('uploads/' . $product->image) : null,
                     'url' => route('product.show', $product->slug),

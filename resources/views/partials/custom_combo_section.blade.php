@@ -39,6 +39,7 @@
 
     $firstPack = $comboPacks->first();
     $firstSizeKey = $firstPack ? strtolower(trim($firstPack->bottle_size)) : '';
+    $firstPackSupportsRollOn = $firstPack ? $firstPack->supportsRollOn() : false;
     $firstVariationImg = $variationImagesJson[$firstSizeKey] ?? $defaultImgUrl;
 
     $maleCount = $comboPerfumes->where('gender', 'male')->count();
@@ -102,6 +103,7 @@
                      data-pack-count="{{ $pack->item_count }}"
                      data-pack-price="{{ (float) $pack->price }}"
                      data-pack-delivery="{{ $deliveryText }}"
+                     data-supports-roll-on="{{ $pack->supportsRollOn() ? '1' : '0' }}"
                      onclick="selectComboPack({{ $pack->id }})">
                     <div class="product-card-image" style="cursor: pointer;">
                         <img src="{{ $packImgUrl }}" alt="{{ $pack->name }}" loading="lazy">
@@ -115,6 +117,9 @@
                         <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 8px; flex-wrap: wrap;">
                             <span class="combo-meta-chip">{{ $pack->item_count }} Pcs × {{ $pack->bottle_size }}</span>
                             <span class="combo-meta-chip combo-delivery-chip">{{ $deliveryText }}</span>
+                            @if($pack->supportsRollOn())
+                                <span class="combo-meta-chip" style="background: rgba(245, 158, 11, 0.14); color: #f59e0b; border-color: rgba(245, 158, 11, 0.32);">💨 {{ __('messages.bottle_type_spray') }} / 🫧 {{ __('messages.bottle_type_roll_on') }}</span>
+                            @endif
                         </div>
                         <h3 class="product-card-title" style="margin-bottom: 8px; font-size: 1.1rem; font-weight: 700;">
                             {{ $pack->name }}
@@ -154,6 +159,37 @@
 
                 <div class="combo-progress-pill" id="comboProgressPill">
                     <span id="comboProgressCount">0</span> / <span id="comboProgressTarget">{{ $firstPack->item_count }}</span> {{ __('messages.selected') }}
+                </div>
+            </div>
+
+            {{-- Bottle Type Selector (Shown ONLY for 6ml & 15ml Combo Packs; defaults to Spray) --}}
+            <div class="bottle-type-selector" id="comboBottleTypeWrap" style="display: {{ $firstPackSupportsRollOn ? 'block' : 'none' }}; margin-bottom: 16px;">
+                <div class="bottle-type-header">
+                    <span class="bottle-type-label">🧴 {{ __('messages.bottle_type_label') }}</span>
+                    <span class="bottle-type-hint">{{ __('messages.bottle_type_combo_hint') }}</span>
+                </div>
+                <div class="bottle-type-grid" role="radiogroup" aria-label="{{ __('messages.bottle_type_label') }}">
+                    <label class="bottle-type-option is-selected" data-combo-bottle-option="spray">
+                        <input type="radio" name="combo_bottle_type_ui" value="spray" checked onchange="setComboBottleType('spray')">
+                        <span class="bottle-type-icon" aria-hidden="true">💨</span>
+                        <span class="bottle-type-text">
+                            <span class="bottle-type-title">
+                                {{ __('messages.bottle_type_spray') }}
+                                <span class="bottle-type-default-pill">{{ __('messages.bottle_type_default_tag') }}</span>
+                            </span>
+                            <span class="bottle-type-sub">{{ __('messages.bottle_type_spray_sub') }}</span>
+                        </span>
+                        <span class="bottle-type-check" aria-hidden="true">✓</span>
+                    </label>
+                    <label class="bottle-type-option" data-combo-bottle-option="roll_on">
+                        <input type="radio" name="combo_bottle_type_ui" value="roll_on" onchange="setComboBottleType('roll_on')">
+                        <span class="bottle-type-icon" aria-hidden="true">🫧</span>
+                        <span class="bottle-type-text">
+                            <span class="bottle-type-title">{{ __('messages.bottle_type_roll_on') }}</span>
+                            <span class="bottle-type-sub">{{ __('messages.bottle_type_roll_on_sub') }}</span>
+                        </span>
+                        <span class="bottle-type-check" aria-hidden="true">✓</span>
+                    </label>
                 </div>
             </div>
 
@@ -246,6 +282,7 @@
             <form id="customComboAddForm" action="{{ route('cart.add-combo') }}" method="POST" class="combo-workbench-footer is-sticky-bar">
                 @csrf
                 <input type="hidden" name="combo_pack_id" id="comboPackIdInput" value="{{ $firstPack->id }}">
+                <input type="hidden" name="bottle_type" id="comboBottleTypeInput" value="{{ $firstPackSupportsRollOn ? 'spray' : '' }}">
                 <input type="hidden" name="quantity" value="1">
                 <div id="comboHiddenPerfumeInputs"></div>
 
@@ -301,10 +338,30 @@
         let activePackName = @json($firstPack->name);
         let activePackSize = @json($firstPack->bottle_size);
         let activePackPrice = {{ (float) $firstPack->price }};
+        let activePackSupportsRollOn = {{ $firstPackSupportsRollOn ? 'true' : 'false' }};
+        let activeComboBottleType = activePackSupportsRollOn ? 'spray' : '';
         const variationImages = @json($variationImagesJson);
         const stickerImages = @json($stickerImagesJson);
         const defaultFallbackImg = @json($defaultImgUrl);
         const selectedPerfumes = {}; // { perfumeId: { name, qty } }
+
+        window.setComboBottleType = function (type) {
+            const normalized = activePackSupportsRollOn
+                ? (type === 'roll_on' ? 'roll_on' : 'spray')
+                : '';
+            activeComboBottleType = normalized;
+            const hiddenInput = document.getElementById('comboBottleTypeInput');
+            if (hiddenInput) hiddenInput.value = normalized;
+            const wrap = document.getElementById('comboBottleTypeWrap');
+            if (wrap) {
+                wrap.querySelectorAll('.bottle-type-option').forEach(opt => {
+                    const isSel = opt.dataset.comboBottleOption === (normalized || 'spray');
+                    opt.classList.toggle('is-selected', isSel);
+                    const radio = opt.querySelector('input[type="radio"]');
+                    if (radio) radio.checked = isSel;
+                });
+            }
+        };
 
         window.selectBottleVariation = function (varKey, matchingPackId) {
             document.querySelectorAll('.combo-variation-pill').forEach(btn => {
@@ -356,7 +413,10 @@
             const listText = entries.length > 0
                 ? entries.map(i => `${i.name} ×${i.qty}`).join(', ')
                 : '(Not selected yet)';
-            const message = `Assalamu Alaikum! I want to order a Custom Combo:\nPack: ${activePackName} (${activePackSize})\nPrice: ৳${activePackPrice.toFixed(0)}\nPerfumes: ${listText}\nLink: ${window.location.href}`;
+            const bottleLine = activePackSupportsRollOn
+                ? `\nBottle Type: ${activeComboBottleType === 'roll_on' ? 'Roll-on' : 'Spray'}`
+                : '';
+            const message = `Assalamu Alaikum! I want to order a Custom Combo:\nPack: ${activePackName} (${activePackSize})${bottleLine}\nPrice: ৳${activePackPrice.toFixed(0)}\nPerfumes: ${listText}\nLink: ${window.location.href}`;
 
             // Track deduplicated Meta Pixel + Server CAPI Contact event for Custom Combo chat buyers
             try {
@@ -417,6 +477,13 @@
             const sizeKey = card.dataset.packSizeKey || '';
             activePackPrice = parseFloat(card.dataset.packPrice || '0');
             const deliveryText = card.dataset.packDelivery || '';
+            activePackSupportsRollOn = card.dataset.supportsRollOn === '1';
+
+            const bottleWrap = document.getElementById('comboBottleTypeWrap');
+            if (bottleWrap) {
+                bottleWrap.style.display = activePackSupportsRollOn ? 'block' : 'none';
+            }
+            window.setComboBottleType(activePackSupportsRollOn ? (activeComboBottleType || 'spray') : '');
 
             document.querySelectorAll('.combo-pack-card').forEach(c => {
                 const isThis = parseInt(c.dataset.packId, 10) === packId;

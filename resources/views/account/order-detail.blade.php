@@ -54,7 +54,16 @@
                                             <img src="{{ asset('uploads/' . $item->product->image) }}" alt="" style="width:100%; height:100%; object-fit:cover;">
                                         </div>
                                     @endif
-                                    <span style="font-weight:600;">{{ $item->product_name }}</span>
+                                    <div>
+                                        <span style="font-weight:600;">{{ $item->product_name }}</span>
+                                        @if($item->resolved_bottle_type)
+                                            <div style="margin-top:4px;">
+                                                <span class="bottle-type-badge {{ $item->resolved_bottle_type === 'roll_on' ? 'is-roll-on' : 'is-spray' }}">
+                                                    {{ $item->resolved_bottle_type === 'roll_on' ? '🫧 ' . __('messages.bottle_type_roll_on') : '💨 ' . __('messages.bottle_type_spray') }}
+                                                </span>
+                                            </div>
+                                        @endif
+                                    </div>
                                 </div>
                             </td>
                             <td>৳{{ number_format($item->price, 2) }}</td>

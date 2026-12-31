@@ -47,4 +47,36 @@ class ComboPack extends Model
 
         return 0;
     }
+
+    /**
+     * Resolve individual bottle size in ml for this custom combo pack.
+     */
+    public function resolvedBottleMl(): ?int
+    {
+        $bnToEn = static fn (string $s): string => str_replace(
+            ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'],
+            ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
+            $s
+        );
+
+        $sizeStr = $bnToEn((string) ($this->bottle_size ?? ''));
+        if ($sizeStr !== '' && preg_match('/(?<!\d)(\d+)\s*(?:ml\b|মিলি|মি\.?\s*লি\.?)/iu', $sizeStr, $m)) {
+            return (int) $m[1];
+        }
+
+        $nameStr = $bnToEn((string) ($this->name ?? ''));
+        if ($nameStr !== '' && preg_match('/(?<!\d)(\d+)\s*(?:ml\b|মিলি|মি\.?\s*লি\.?)/iu', $nameStr, $m)) {
+            return (int) $m[1];
+        }
+
+        return null;
+    }
+
+    /**
+     * Roll-on bottle option is available only for 6ml and 15ml combo packs.
+     */
+    public function supportsRollOn(): bool
+    {
+        return in_array($this->resolvedBottleMl(), [6, 15], true);
+    }
 }

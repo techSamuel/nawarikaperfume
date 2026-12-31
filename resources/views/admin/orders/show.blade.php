@@ -642,11 +642,16 @@
                                     </div>
                                     <div>
                                         <div style="font-weight:600; color:var(--text-primary);">{{ $item->product_name }}</div>
-                                        <div style="font-size:0.74rem; color:var(--text-muted); margin-top:2px;">
+                                        <div style="font-size:0.74rem; color:var(--text-muted); margin-top:2px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                            @if($item->resolved_bottle_type === 'roll_on')
+                                                <span style="display:inline-flex; align-items:center; gap:3px; padding:1px 8px; border-radius:999px; font-size:0.7rem; font-weight:800; background:rgba(245,158,11,0.18); color:#f59e0b; border:1px solid rgba(245,158,11,0.45);">🫧 ROLL-ON</span>
+                                            @elseif($item->resolved_bottle_type === 'spray')
+                                                <span style="display:inline-flex; align-items:center; gap:3px; padding:1px 8px; border-radius:999px; font-size:0.7rem; font-weight:700; background:rgba(99,102,241,0.14); color:#818cf8; border:1px solid rgba(99,102,241,0.32);">💨 Spray</span>
+                                            @endif
                                             @if($item->product)
-                                                Catalog #{{ $item->product->id }} · Stock: {{ (int) $item->product->stock }}
+                                                <span>Catalog #{{ $item->product->id }} · Stock: {{ (int) $item->product->stock }}</span>
                                             @else
-                                                Custom Item
+                                                <span>Custom Item</span>
                                             @endif
                                         </div>
                                     </div>

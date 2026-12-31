@@ -40,6 +40,13 @@
                 <div style="display:flex; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border-color);">
                     <div>
                         <div style="font-weight:600;">{{ $item->product_name }}</div>
+                        @if($item->resolved_bottle_type)
+                            <div style="margin:4px 0;">
+                                <span class="bottle-type-badge {{ $item->resolved_bottle_type === 'roll_on' ? 'is-roll-on' : 'is-spray' }}">
+                                    {{ $item->resolved_bottle_type === 'roll_on' ? '🫧 ' . __('messages.bottle_type_roll_on') : '💨 ' . __('messages.bottle_type_spray') }}
+                                </span>
+                            </div>
+                        @endif
                         <div style="font-size:0.8rem; color:var(--text-muted);">{{ __('messages.qty_short') }} {{ $item->quantity }} × ৳{{ number_format($item->price, 2) }}</div>
                     </div>
                     <div style="font-weight:600;">৳{{ number_format($item->price * $item->quantity, 2) }}</div>

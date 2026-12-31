@@ -423,4 +423,14 @@ return [
     'status_shipped' => 'শিপড',
     'status_delivered' => 'ডেলিভারড',
     'status_cancelled' => 'বাতিল',
+
+    // Bottle Type Selector (6ml & 15ml Single + Combo)
+    'bottle_type_label' => 'বোতলের ধরন',
+    'bottle_type_spray' => 'স্প্রে (Spray)',
+    'bottle_type_roll_on' => 'রোল-অন (Roll-on)',
+    'bottle_type_spray_sub' => 'ফাইন-মিস্ট গ্লাস স্প্রে',
+    'bottle_type_roll_on_sub' => 'সহজ গ্লাস রোল-অন',
+    'bottle_type_default_tag' => 'ডিফল্ট',
+    'bottle_type_combo_hint' => 'এই ৬মিলি / ১৫মিলি কম্বোর সব বোতলের জন্য প্রযোজ্য',
+    'bottle_type_spec_both' => 'স্প্রে / রোল-অন (পছন্দমতো)',
 ];

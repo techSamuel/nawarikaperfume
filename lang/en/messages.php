@@ -423,4 +423,14 @@ return [
     'status_shipped' => 'Shipped',
     'status_delivered' => 'Delivered',
     'status_cancelled' => 'Cancelled',
+
+    // Bottle Type Selector (6ml & 15ml Single + Combo)
+    'bottle_type_label' => 'Bottle Type',
+    'bottle_type_spray' => 'Spray',
+    'bottle_type_roll_on' => 'Roll-on',
+    'bottle_type_spray_sub' => 'Fine-mist glass spray',
+    'bottle_type_roll_on_sub' => 'Smooth glass roll-on',
+    'bottle_type_default_tag' => 'Default',
+    'bottle_type_combo_hint' => 'Applies to all bottles in this 6ml / 15ml combo',
+    'bottle_type_spec_both' => 'Spray / Roll-on (Selectable)',
 ];

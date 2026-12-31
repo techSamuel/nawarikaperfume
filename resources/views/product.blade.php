@@ -431,9 +431,41 @@
                     </div>
 
                     {{-- PURCHASE CONTROLS --}}
+                    @php $supportsRollOn = $product->supportsRollOn(); @endphp
                     @if($product->isInStock())
                         <form action="{{ route('cart.add', $product->id) }}" method="POST" id="productAddToCartForm" class="cyber-actions-group">
                             @csrf
+
+                            @if($supportsRollOn)
+                                <div class="bottle-type-selector" id="productBottleTypeSelector">
+                                    <div class="bottle-type-header">
+                                        <span class="bottle-type-label">🧴 {{ __('messages.bottle_type_label') }}</span>
+                                    </div>
+                                    <div class="bottle-type-grid" role="radiogroup" aria-label="{{ __('messages.bottle_type_label') }}">
+                                        <label class="bottle-type-option is-selected" data-bottle-option="spray">
+                                            <input type="radio" name="bottle_type" value="spray" checked onchange="syncProductBottleType(this)">
+                                            <span class="bottle-type-icon" aria-hidden="true">💨</span>
+                                            <span class="bottle-type-text">
+                                                <span class="bottle-type-title">
+                                                    {{ __('messages.bottle_type_spray') }}
+                                                    <span class="bottle-type-default-pill">{{ __('messages.bottle_type_default_tag') }}</span>
+                                                </span>
+                                                <span class="bottle-type-sub">{{ __('messages.bottle_type_spray_sub') }}</span>
+                                            </span>
+                                            <span class="bottle-type-check" aria-hidden="true">✓</span>
+                                        </label>
+                                        <label class="bottle-type-option" data-bottle-option="roll_on">
+                                            <input type="radio" name="bottle_type" value="roll_on" onchange="syncProductBottleType(this)">
+                                            <span class="bottle-type-icon" aria-hidden="true">🫧</span>
+                                            <span class="bottle-type-text">
+                                                <span class="bottle-type-title">{{ __('messages.bottle_type_roll_on') }}</span>
+                                                <span class="bottle-type-sub">{{ __('messages.bottle_type_roll_on_sub') }}</span>
+                                            </span>
+                                            <span class="bottle-type-check" aria-hidden="true">✓</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            @endif
 
                             <div class="cyber-qty-row">
                                 <span class="cyber-qty-label">{{ __('messages.quantity') }}</span>
@@ -562,13 +594,22 @@
                                 const qty = Math.max(1, parseInt(qtyEl ? qtyEl.value : '1', 10) || 1);
                                 const unitPrice = {{ (float) $product->display_price }};
                                 const total = (unitPrice * qty).toFixed(0);
+                                const selectedBottleEl = document.querySelector('#productAddToCartForm input[name="bottle_type"]:checked');
+                                const selectedBottleType = selectedBottleEl ? selectedBottleEl.value : null;
+                                const bottleTypeText = selectedBottleType === 'roll_on' ? 'Roll-on' : (selectedBottleType === 'spray' ? 'Spray' : '');
+                                const productDisplayName = bottleTypeText === 'Roll-on'
+                                    ? (@json($product->name) + ' [Roll-on]')
+                                    : @json($product->name);
                                 const template = @json($buyWaTemplate);
-                                const message = template
-                                    .replace(/\{product_name\}/g, @json($product->name))
+                                let message = template
+                                    .replace(/\{product_name\}/g, productDisplayName)
                                     .replace(/\{price\}/g, unitPrice.toFixed(0))
                                     .replace(/\{qty\}/g, String(qty))
                                     .replace(/\{total\}/g, total)
                                     .replace(/\{product_url\}/g, window.location.href);
+                                if (bottleTypeText) {
+                                    message += `\nBottle Type: ${bottleTypeText}`;
+                                }
 
                                 // Track deduplicated Meta Pixel + Server CAPI Contact event for WhatsApp/Messenger buyers
                                 try {
@@ -859,6 +900,12 @@
                             <span class="cyber-spec-label">{{ __('messages.spec_category') }}</span>
                             <span class="cyber-spec-val">{{ $product->category->translated_name ?? 'General' }}</span>
                         </div>
+                        @if($product->supportsRollOn())
+                            <div class="cyber-spec-card">
+                                <span class="cyber-spec-label">{{ __('messages.bottle_type_label') }}</span>
+                                <span class="cyber-spec-val">{{ __('messages.bottle_type_spec_both') }}</span>
+                            </div>
+                        @endif
                         <div class="cyber-spec-card">
                             <span class="cyber-spec-label">{{ __('messages.spec_stock_status') }}</span>
                             <span class="cyber-spec-val"
@@ -1174,6 +1221,15 @@
                     }
                 }
             }, { passive: true });
+        }
+
+        // Bottle Type Selector (Spray / Roll-on for 6ml & 15ml)
+        function syncProductBottleType(radioEl) {
+            const container = document.getElementById('productBottleTypeSelector');
+            if (!container || !radioEl) return;
+            container.querySelectorAll('.bottle-type-option').forEach(opt => {
+                opt.classList.toggle('is-selected', opt.dataset.bottleOption === radioEl.value);
+            });
         }
 
         // Quantity & Dynamic Price Calculation

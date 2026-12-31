@@ -1308,6 +1308,29 @@
             });
         }
 
+        function updateCartBottleType(id, bottleType) {
+            const formData = new FormData();
+            formData.append('_token', '{{ csrf_token() }}');
+            formData.append('_method', 'PATCH');
+            formData.append('bottle_type', bottleType);
+
+            fetch(`/cart/update/${id}`, {
+                method: 'POST',
+                body: formData,
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                }
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    refreshNavCartCount();
+                    openCheckoutSidebar(true);
+                }
+            });
+        }
+
         function removeCartItem(id) {
             if(!confirm(@json(__('messages.remove_item_confirm')))) return;
             

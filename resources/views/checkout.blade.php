@@ -99,6 +99,13 @@
                                     @if(!empty($item['subtitle']))
                                         <div style="font-size:0.72rem; color:var(--text-secondary);">{{ $item['subtitle'] }}</div>
                                     @endif
+                                    @if(!empty($item['bottle_type']))
+                                        <div style="margin:3px 0;">
+                                            <span class="bottle-type-badge {{ $item['bottle_type'] === 'roll_on' ? 'is-roll-on' : 'is-spray' }}">
+                                                {{ $item['bottle_type'] === 'roll_on' ? '🫧 ' . __('messages.bottle_type_roll_on') : '💨 ' . __('messages.bottle_type_spray') }}
+                                            </span>
+                                        </div>
+                                    @endif
                                     <div style="font-size:0.75rem; color:var(--text-muted);">{{ __('messages.qty_short') }} {{ $item['quantity'] }}</div>
                                 </div>
                             </div>

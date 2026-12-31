@@ -58,6 +58,21 @@
                                         style="font-size: 0.72rem; color: var(--text-secondary); margin-top: 2px; line-height: 1.35;">
                                         {{ $item['subtitle'] }}</div>
                                 @endif
+                                @if(!empty($item['supports_roll_on']))
+                                    @php $curBottle = ($item['bottle_type'] ?? 'spray') === 'roll_on' ? 'roll_on' : 'spray'; @endphp
+                                    <div class="cart-bottle-switcher" role="group" aria-label="{{ __('messages.bottle_type_label') }}">
+                                        <button type="button"
+                                            class="cart-bottle-pill {{ $curBottle === 'spray' ? 'is-active' : '' }}"
+                                            onclick="if('{{ $curBottle }}' !== 'spray') updateCartBottleType('{{ $item['key'] }}', 'spray')">
+                                            💨 {{ __('messages.bottle_type_spray') }}
+                                        </button>
+                                        <button type="button"
+                                            class="cart-bottle-pill is-roll-on {{ $curBottle === 'roll_on' ? 'is-active' : '' }}"
+                                            onclick="if('{{ $curBottle }}' !== 'roll_on') updateCartBottleType('{{ $item['key'] }}', 'roll_on')">
+                                            🫧 {{ __('messages.bottle_type_roll_on') }}
+                                        </button>
+                                    </div>
+                                @endif
                                 <div class="sidebar-cart-item-controls"
                                     style="display: flex; align-items: center; gap: 8px; margin-top: 6px;">
                                     <div

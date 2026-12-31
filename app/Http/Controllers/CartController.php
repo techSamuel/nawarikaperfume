@@ -32,7 +32,7 @@ class CartController extends Controller
 
     public function add(Request $request, $id)
     {
-        $product = Product::findOrFail($id);
+        $product = Product::with('category')->findOrFail($id);
 
         if (!$product->isInStock()) {
             if ($request->ajax() || $request->wantsJson()) {
@@ -41,17 +41,35 @@ class CartController extends Controller
             return back()->with('error', 'Product is out of stock.');
         }
 
+        $supportsRollOn = $product->supportsRollOn();
+        $bottleType = CartService::normalizeBottleType($request->input('bottle_type'), $supportsRollOn);
+        $cartKey = CartService::productCartKey($product->id, $bottleType);
+
         $cart = session()->get('cart', []);
-        $qty = $request->input('quantity', 1);
+        $qty = max(1, (int) $request->input('quantity', 1));
 
-        if (isset($cart[$id])) {
-            $cart[$id]['quantity'] += $qty;
-        } else {
-            $cart[$id] = ['quantity' => $qty];
+        // Account for other variants of the same product already in cart when capping against stock
+        $otherVariantQty = 0;
+        foreach ($cart as $existingKey => $existingEntry) {
+            if (($existingEntry['type'] ?? 'product') === 'product'
+                && (string) $existingKey !== $cartKey
+                && (int) ($existingEntry['product_id'] ?? $existingKey) === (int) $product->id
+            ) {
+                $otherVariantQty += max(0, (int) ($existingEntry['quantity'] ?? 0));
+            }
         }
+        $maxAllowedForKey = max(1, (int) $product->stock - $otherVariantQty);
 
-        if ($cart[$id]['quantity'] > $product->stock) {
-            $cart[$id]['quantity'] = $product->stock;
+        if (isset($cart[$cartKey])) {
+            $cart[$cartKey]['product_id'] = $product->id;
+            $cart[$cartKey]['bottle_type'] = $bottleType;
+            $cart[$cartKey]['quantity'] = min($maxAllowedForKey, (int) $cart[$cartKey]['quantity'] + $qty);
+        } else {
+            $cart[$cartKey] = [
+                'product_id' => $product->id,
+                'quantity' => min($maxAllowedForKey, $qty),
+                'bottle_type' => $bottleType,
+            ];
         }
 
         session()->put('cart', $cart);
@@ -107,6 +125,7 @@ class CartController extends Controller
                     'id' => (string) $product->id,
                     'name' => $product->name,
                     'category' => $product->category?->name,
+                    'bottle_type' => $bottleType,
                     'price' => (float) ($product->sale_price ?? $product->price),
                     'quantity' => (int) $qty,
                     'total' => (float) (($product->sale_price ?? $product->price) * $qty),
@@ -123,6 +142,7 @@ class CartController extends Controller
             'combo_pack_id' => 'required|exists:combo_packs,id',
             'perfumes' => 'required|array|min:1',
             'quantity' => 'nullable|integer|min:1|max:20',
+            'bottle_type' => 'nullable|string|max:20',
         ]);
 
         $pack = ComboPack::active()->findOrFail($request->input('combo_pack_id'));
@@ -171,19 +191,23 @@ class CartController extends Controller
             ];
         }
 
-        ksort($selectedQuantities);
-        $cartKey = 'combo_' . $pack->id . '_' . substr(md5(json_encode($selectedQuantities)), 0, 10);
+        $supportsRollOn = $pack->supportsRollOn();
+        $bottleType = CartService::normalizeBottleType($request->input('bottle_type'), $supportsRollOn);
+        $cartKey = CartService::comboCartKey($pack->id, $selectedQuantities, $bottleType);
 
         $cart = session()->get('cart', []);
         $qty = max(1, (int) $request->input('quantity', 1));
 
         if (isset($cart[$cartKey])) {
             $cart[$cartKey]['quantity'] += $qty;
+            $cart[$cartKey]['bottle_type'] = $bottleType;
         } else {
             $cart[$cartKey] = [
                 'type' => 'combo',
                 'combo_pack_id' => $pack->id,
                 'name' => $pack->name,
+                'bottle_size' => $pack->bottle_size,
+                'bottle_type' => $bottleType,
                 'price' => (float) $pack->price,
                 'delivery_charge' => $pack->delivery_charge !== null ? (float) $pack->delivery_charge : null,
                 'image' => $pack->image,
@@ -238,6 +262,7 @@ class CartController extends Controller
                     'id' => 'combo_' . $pack->id,
                     'name' => $pack->name,
                     'category' => 'Custom Perfume Combo',
+                    'bottle_type' => $bottleType,
                     'price' => (float) $pack->price,
                     'quantity' => $qty,
                     'total' => (float) ($pack->price * $qty),
@@ -251,23 +276,104 @@ class CartController extends Controller
     public function update(Request $request, $id)
     {
         $cart = session()->get('cart', []);
+        $activeKey = (string) $id;
 
-        if (isset($cart[$id])) {
-            $qty = max(1, (int) $request->input('quantity', 1));
-            if (($cart[$id]['type'] ?? 'product') === 'combo') {
-                $cart[$id]['quantity'] = min($qty, 99);
+        if (isset($cart[$activeKey])) {
+            $entry = $cart[$activeKey];
+            $isCombo = ($entry['type'] ?? 'product') === 'combo';
+
+            if ($isCombo) {
+                $qty = $request->filled('quantity')
+                    ? max(1, min(99, (int) $request->input('quantity', 1)))
+                    : max(1, (int) ($entry['quantity'] ?? 1));
+                $entry['quantity'] = $qty;
+
+                if ($request->filled('bottle_type')) {
+                    $pack = !empty($entry['combo_pack_id']) ? ComboPack::find((int) $entry['combo_pack_id']) : null;
+                    $supportsRollOn = $pack
+                        ? $pack->supportsRollOn()
+                        : in_array(strtolower(preg_replace('/\s+/', '', (string) ($entry['bottle_size'] ?? ''))), ['6ml', '15ml'], true);
+                    if ($supportsRollOn) {
+                        $newType = CartService::normalizeBottleType($request->input('bottle_type'), true);
+                        $entry['bottle_type'] = $newType;
+
+                        $selectedQtyMap = [];
+                        foreach (($entry['selected_perfumes'] ?? []) as $sp) {
+                            if (!empty($sp['id'])) {
+                                $selectedQtyMap[(int) $sp['id']] = max(1, (int) ($sp['qty'] ?? 1));
+                            }
+                        }
+                        $newKey = !empty($entry['combo_pack_id']) && !empty($selectedQtyMap)
+                            ? CartService::comboCartKey((int) $entry['combo_pack_id'], $selectedQtyMap, $newType)
+                            : $activeKey;
+
+                        if ($newKey !== $activeKey) {
+                            if (isset($cart[$newKey])) {
+                                $cart[$newKey]['quantity'] = min(99, (int) $cart[$newKey]['quantity'] + $qty);
+                            } else {
+                                $cart[$newKey] = $entry;
+                            }
+                            unset($cart[$activeKey]);
+                            $activeKey = $newKey;
+                        } else {
+                            $cart[$activeKey] = $entry;
+                        }
+                    }
+                } else {
+                    $cart[$activeKey] = $entry;
+                }
+
                 session()->put('cart', $cart);
             } else {
-                $product = Product::find($id);
+                $productId = (int) ($entry['product_id'] ?? $activeKey);
+                $product = Product::with('category')->find($productId);
                 if ($product) {
-                    $cart[$id]['quantity'] = min($qty, $product->stock);
+                    $qty = $request->filled('quantity')
+                        ? max(1, (int) $request->input('quantity', 1))
+                        : max(1, (int) ($entry['quantity'] ?? 1));
+
+                    $supportsRollOn = $product->supportsRollOn();
+                    $currentType = CartService::normalizeBottleType(
+                        $entry['bottle_type'] ?? (str_ends_with($activeKey, '_roll_on') ? CartService::BOTTLE_ROLL_ON : null),
+                        $supportsRollOn
+                    );
+                    $newType = $request->filled('bottle_type')
+                        ? CartService::normalizeBottleType($request->input('bottle_type'), $supportsRollOn)
+                        : $currentType;
+                    $newKey = CartService::productCartKey($product->id, $newType);
+
+                    $entry['product_id'] = $product->id;
+                    $entry['bottle_type'] = $newType;
+
+                    if ($newKey !== $activeKey) {
+                        $mergedQty = isset($cart[$newKey])
+                            ? ((int) $cart[$newKey]['quantity'] + $qty)
+                            : $qty;
+                        $entry['quantity'] = min((int) $product->stock, max(1, $mergedQty));
+                        $cart[$newKey] = $entry;
+                        unset($cart[$activeKey]);
+                        $activeKey = $newKey;
+                    } else {
+                        $otherQty = 0;
+                        foreach ($cart as $k => $other) {
+                            if ((string) $k !== $activeKey
+                                && ($other['type'] ?? 'product') === 'product'
+                                && (int) ($other['product_id'] ?? $k) === (int) $product->id
+                            ) {
+                                $otherQty += max(0, (int) ($other['quantity'] ?? 0));
+                            }
+                        }
+                        $entry['quantity'] = min(max(1, (int) $product->stock - $otherQty), $qty);
+                        $cart[$activeKey] = $entry;
+                    }
+
                     session()->put('cart', $cart);
                 }
             }
         }
 
         if ($request->ajax() || $request->wantsJson()) {
-            return response()->json(['success' => true]);
+            return response()->json(['success' => true, 'cart_key' => $activeKey]);
         }
 
         return back()->with('success', 'Cart updated!');

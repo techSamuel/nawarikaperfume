@@ -26,6 +26,23 @@
                                     {{ $item['subtitle'] }}
                                 </div>
                             @endif
+                            @if(!empty($item['supports_roll_on']))
+                                @php $curBottle = ($item['bottle_type'] ?? 'spray') === 'roll_on' ? 'roll_on' : 'spray'; @endphp
+                                <form action="{{ route('cart.update', $item['key']) }}" method="POST" style="margin: 4px 0 6px;">
+                                    @csrf
+                                    @method('PATCH')
+                                    <div class="cart-bottle-switcher" role="group" aria-label="{{ __('messages.bottle_type_label') }}">
+                                        <button type="submit" name="bottle_type" value="spray"
+                                            class="cart-bottle-pill {{ $curBottle === 'spray' ? 'is-active' : '' }}">
+                                            💨 {{ __('messages.bottle_type_spray') }}
+                                        </button>
+                                        <button type="submit" name="bottle_type" value="roll_on"
+                                            class="cart-bottle-pill is-roll-on {{ $curBottle === 'roll_on' ? 'is-active' : '' }}">
+                                            🫧 {{ __('messages.bottle_type_roll_on') }}
+                                        </button>
+                                    </div>
+                                </form>
+                            @endif
                             <div class="cart-item-price">৳{{ number_format($item['price'], 2) }}</div>
                         </div>
                         <div class="cart-item-quantity">

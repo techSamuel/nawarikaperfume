@@ -231,25 +231,44 @@ class CheckoutController extends Controller
 
             $subtotal = 0;
             $orderItems = [];
+            $hasBottleTypeCol = Schema::hasColumn('order_items', 'bottle_type');
+
+            // Aggregate requested stock per product_id so multiple bottle variants (Spray + Roll-on) never oversell
+            $requestedByProduct = [];
+            foreach ($resolved['items'] as $item) {
+                if ($item['type'] === 'product' && $item['product']) {
+                    $pid = (int) $item['product']->id;
+                    $requestedByProduct[$pid] = ($requestedByProduct[$pid] ?? 0) + (int) $item['quantity'];
+                }
+            }
+            $decrementedProducts = [];
 
             foreach ($resolved['items'] as $item) {
                 if ($item['type'] === 'product') {
                     $product = $item['product'];
-                    if (!$product || $product->stock < $item['quantity']) {
+                    $totalNeeded = $product ? (int) ($requestedByProduct[$product->id] ?? $item['quantity']) : $item['quantity'];
+                    if (!$product || (!isset($decrementedProducts[$product->id]) && $product->stock < $totalNeeded)) {
                         DB::rollBack();
                         $name = $product ? $product->name : 'Selected item';
                         return back()->with('error', "Product '{$name}' is out of stock or insufficient quantity.");
                     }
-                    $product->decrement('stock', $item['quantity']);
+                    if (!isset($decrementedProducts[$product->id])) {
+                        $product->decrement('stock', $totalNeeded);
+                        $decrementedProducts[$product->id] = true;
+                    }
                 }
 
                 $subtotal += $item['total'];
-                $orderItems[] = [
+                $row = [
                     'product_id' => $item['product'] ? $item['product']->id : null,
                     'product_name' => $item['order_item_name'],
                     'price' => $item['price'],
                     'quantity' => $item['quantity'],
                 ];
+                if ($hasBottleTypeCol) {
+                    $row['bottle_type'] = $item['bottle_type'] ?? null;
+                }
+                $orderItems[] = $row;
             }
 
             $couponData = CartService::resolveAppliedCoupon($subtotal);
@@ -475,6 +494,7 @@ class CheckoutController extends Controller
 
         $validated = $request->validate([
             'product_id' => 'required|integer|exists:products,id',
+            'bottle_type' => 'nullable|string|max:20',
         ]);
 
         try {
@@ -494,12 +514,18 @@ class CheckoutController extends Controller
                 $addedProduct = $product;
                 $addedPrice = $price;
 
-                $addedItem = $order->items()->create([
+                $upsellBottleType = CartService::normalizeBottleType($validated['bottle_type'] ?? null, $product->supportsRollOn());
+                $upsellItemData = [
                     'product_id' => $product->id,
-                    'product_name' => $product->name . ' (Post-Order Add-on)',
+                    'product_name' => CartService::formatOrderItemName($product->name, $upsellBottleType) . ' (Post-Order Add-on)',
                     'price' => $price,
                     'quantity' => 1,
-                ]);
+                ];
+                if (Schema::hasColumn('order_items', 'bottle_type')) {
+                    $upsellItemData['bottle_type'] = $upsellBottleType;
+                }
+
+                $addedItem = $order->items()->create($upsellItemData);
 
                 $order->update([
                     'subtotal' => round((float) $order->subtotal + $price, 2),

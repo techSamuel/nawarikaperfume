@@ -10,6 +10,16 @@
 
     $pickerCatalog = $pickerProducts->map(function ($p) {
         $ml = $p->resolvedBottleMl();
+        $imgRel = $p->image;
+        if (!$imgRel && is_array($p->gallery) && !empty($p->gallery[0])) {
+            $imgRel = $p->gallery[0];
+        }
+        $imgUrl = '';
+        if (!empty($imgRel)) {
+            $imgUrl = preg_match('#^(?:https?:)?//#i', (string) $imgRel)
+                ? (string) $imgRel
+                : asset('uploads/' . ltrim((string) $imgRel, '/'));
+        }
         return [
             'id' => $p->id,
             'name' => $p->name,
@@ -23,7 +33,7 @@
             'price' => (float) $p->display_price,
             'stock' => (int) $p->stock,
             'notes' => (string) ($p->scent_notes ?? ''),
-            'image' => $p->image ? asset('uploads/' . $p->image) : '',
+            'image' => $imgUrl,
             'bottle_option' => $p->resolvedBottleTypeOption(),
             'default_bottle' => $p->resolvedDefaultBottleType(),
         ];
@@ -413,7 +423,9 @@
             </div>
         </div>
 
-        <div class="offer-picker-grid" id="offerPickerGrid"></div>
+        <div class="offer-picker-body">
+            <div class="offer-picker-grid" id="offerPickerGrid"></div>
+        </div>
     </div>
 </div>
 
@@ -538,26 +550,43 @@
             return;
         }
 
-        matches.forEach(p => {
+        matches.forEach((p, idx) => {
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'offer-picker-item';
             btn.onclick = () => selectOfferSlotProduct(modalOfferId, modalSlotIdx, p.id);
-            btn.innerHTML = `
-                <div class="offer-picker-thumb">
-                    ${p.image ? `<img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy">` : '<span style="font-size:2rem;">🧴</span>'}
+
+            const thumb = document.createElement('div');
+            thumb.className = 'offer-picker-thumb';
+            if (p.image) {
+                const img = document.createElement('img');
+                img.src = p.image;
+                img.alt = p.name || '';
+                img.decoding = 'async';
+                if (idx >= 9) img.loading = 'lazy';
+                img.onerror = function() {
+                    thumb.innerHTML = '<span style="font-size:2.2rem;">🧴</span>';
+                };
+                thumb.appendChild(img);
+            } else {
+                thumb.innerHTML = '<span style="font-size:2.2rem;">🧴</span>';
+            }
+
+            const info = document.createElement('div');
+            info.className = 'offer-picker-info';
+            info.innerHTML = `
+                <div class="offer-picker-name">${esc(p.name)}</div>
+                <div class="offer-picker-meta">
+                    ${p.ml_label ? `<span class="offer-slot-rule-chip">${esc(p.ml_label)}</span>` : ''}
+                    <span class="offer-picker-price">৳${Math.round(p.price)}</span>
                 </div>
-                <div style="padding:10px; display:flex; flex-direction:column; gap:5px; flex:1; width:100%;">
-                    <div style="font-size:0.8rem; font-weight:700; line-height:1.25; color:var(--text-primary); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${esc(p.name)}</div>
-                    <div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center; font-size:0.7rem; color:var(--text-muted);">
-                        ${p.ml_label ? `<span class="offer-slot-rule-chip">${esc(p.ml_label)}</span>` : ''}
-                        <span>৳${Math.round(p.price)}</span>
-                    </div>
-                    <div style="margin-top:auto; padding-top:4px;">
-                        <span class="btn btn-primary btn-sm btn-block" style="padding:5px 8px; font-size:0.74rem; font-weight:700;">${esc(UI.pickBtn)}</span>
-                    </div>
+                <div class="offer-picker-cta">
+                    <span class="btn btn-primary btn-sm btn-block" style="padding:6px 8px; font-size:0.75rem; font-weight:700;">${esc(UI.pickBtn)}</span>
                 </div>
             `;
+
+            btn.appendChild(thumb);
+            btn.appendChild(info);
             grid.appendChild(btn);
         });
     };

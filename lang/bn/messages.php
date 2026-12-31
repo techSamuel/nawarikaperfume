@@ -432,6 +432,7 @@ return [
     'bottle_type_roll_on_sub' => 'সহজ গ্লাস রোল-অন',
     'bottle_type_default_tag' => 'ডিফল্ট',
     'bottle_type_combo_hint' => 'এই ৬মিলি / ১৫মিলি কম্বোর সব বোতলের জন্য প্রযোজ্য',
+    'bottle_type_combo_spray_only_hint' => 'এই প্যাকে শুধুমাত্র স্প্রে বোতল',
     'bottle_type_spec_both' => 'স্প্রে / রোল-অন (পছন্দমতো)',
     'bottle_type_spec_roll_on_only' => 'শুধুমাত্র রোল-অন (Roll-on)',
     'bottle_type_spec_spray_only' => 'শুধুমাত্র স্প্রে (Spray)',

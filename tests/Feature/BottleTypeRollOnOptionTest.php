@@ -130,16 +130,17 @@ class BottleTypeRollOnOptionTest extends TestCase
         foreach ([$p['single6'], $p['single15'], $p['combo6'], $p['combo15'], $p['comboLinked6']] as $eligible) {
             $res = $this->get(route('product.show', $eligible->slug));
             $res->assertOk();
-            $res->assertSee('id="productBottleTypeSelector"', false);
+            $res->assertSee('id="productBottleTypeSelector" data-bottle-mode="both"', false);
             $res->assertSee('name="bottle_type" value="spray" checked', false);
             $res->assertSee('name="bottle_type" value="roll_on"', false);
         }
 
-        // Product pages: 5ml & 30ml (single + combo) MUST NOT render Roll-on selector
+        // Product pages: 5ml & 30ml (single + combo) MUST render the bottle selector card with ONLY Spray (no Roll-on)
         foreach ([$p['single5'], $p['single30'], $p['combo5'], $p['combo30']] as $ineligible) {
             $res = $this->get(route('product.show', $ineligible->slug));
             $res->assertOk();
-            $res->assertDontSee('id="productBottleTypeSelector"', false);
+            $res->assertSee('id="productBottleTypeSelector" data-bottle-mode="spray"', false);
+            $res->assertSee('name="bottle_type" value="spray" checked', false);
             $res->assertDontSee('value="roll_on"', false);
         }
     }
@@ -288,19 +289,22 @@ class BottleTypeRollOnOptionTest extends TestCase
         $this->assertFalse($pack30->supportsRollOn());
         $this->assertFalse($pack5->supportsRollOn());
 
-        // When the default/first pack is 5ml (seeded sort_order 0), roll-on selector is hidden
+        // When the default/first pack is 5ml (seeded sort_order 0), box stays visible showing ONLY Spray (Roll-on card hidden)
         $comboPage5First = $this->get(route('custom-combo.index'));
         $comboPage5First->assertOk();
-        $comboPage5First->assertSee('id="comboBottleTypeWrap" style="display: none;', false);
+        $comboPage5First->assertSee('id="comboBottleTypeWrap"', false);
+        $comboPage5First->assertSee('class="bottle-type-grid is-single-option" id="comboBottleTypeGrid"', false);
+        $comboPage5First->assertSee('id="comboBottleTypeRollOnOption" data-combo-bottle-option="roll_on" style="display: none;"', false);
         $comboPage5First->assertSee('name="bottle_type" id="comboBottleTypeInput" value=""', false);
         $comboPage5First->assertSee('data-supports-roll-on="1"', false);
         $comboPage5First->assertSee('data-supports-roll-on="0"', false);
 
-        // When a 6ml pack is first, roll-on selector is shown and defaults to Spray
+        // When a 6ml pack is first, both Spray (default) & Roll-on cards are visible
         $pack6->update(['sort_order' => -10]);
         $comboPage6First = $this->get(route('custom-combo.index'));
         $comboPage6First->assertOk();
-        $comboPage6First->assertSee('id="comboBottleTypeWrap" style="display: block;', false);
+        $comboPage6First->assertSee('id="comboBottleTypeWrap"', false);
+        $comboPage6First->assertSee('id="comboBottleTypeRollOnOption" data-combo-bottle-option="roll_on" style="display: flex;"', false);
         $comboPage6First->assertSee('name="bottle_type" id="comboBottleTypeInput" value="spray"', false);
         $comboPage6First->assertSee('name="combo_bottle_type_ui" value="spray" checked', false);
 
@@ -445,12 +449,12 @@ class BottleTypeRollOnOptionTest extends TestCase
         $this->assertSame('roll_on', $product->resolvedBottleTypeOption());
         $this->assertFalse($product->supportsRollOn());
 
-        // Product page shows fixed Roll-on badge (no spray radio), cart forces roll_on even if spray submitted
+        // Product page shows ONLY the Roll-on card (no Spray card), cart forces roll_on even if spray submitted
         $this->get(route('product.show', $product->slug))
             ->assertOk()
-            ->assertDontSee('id="productBottleTypeSelector"', false)
-            ->assertSee('id="productBottleTypeFixed"', false)
-            ->assertSee('<input type="hidden" name="bottle_type" value="roll_on">', false);
+            ->assertSee('id="productBottleTypeSelector" data-bottle-mode="roll_on"', false)
+            ->assertSee('name="bottle_type" value="roll_on" checked', false)
+            ->assertDontSee('name="bottle_type" value="spray"', false);
 
         $this->postJson(route('cart.add', $product->id), [
             'quantity' => 1,
@@ -458,7 +462,7 @@ class BottleTypeRollOnOptionTest extends TestCase
         ])->assertOk()->assertJsonPath('product.bottle_type', 'roll_on');
         session()->forget('cart');
 
-        // 4. Edit same 15ml product to Spray Only => overrides 15ml auto rule and disables Roll-on
+        // 4. Edit same 15ml product to Spray Only => shows ONLY the Spray card (no Roll-on card)
         $this->actingAs($admin)
             ->put(route('admin.products.update', $product), [
                 'name' => $product->name,
@@ -477,8 +481,9 @@ class BottleTypeRollOnOptionTest extends TestCase
 
         $this->get(route('product.show', $product->slug))
             ->assertOk()
-            ->assertDontSee('id="productBottleTypeSelector"', false)
-            ->assertDontSee('id="productBottleTypeFixed"', false);
+            ->assertSee('id="productBottleTypeSelector" data-bottle-mode="spray"', false)
+            ->assertSee('name="bottle_type" value="spray" checked', false)
+            ->assertDontSee('name="bottle_type" value="roll_on"', false);
 
         $this->postJson(route('cart.add', $product->id), [
             'quantity' => 1,

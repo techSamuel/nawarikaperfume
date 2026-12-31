@@ -5461,6 +5461,10 @@ tbody tr:hover {
     gap: 10px;
 }
 
+.bottle-type-grid.is-single-option {
+    grid-template-columns: minmax(0, 320px);
+}
+
 .bottle-type-option {
     position: relative;
     display: flex;
@@ -5637,6 +5641,10 @@ tbody tr:hover {
 }
 
 @media (max-width: 480px) {
+    .bottle-type-grid.is-single-option {
+        grid-template-columns: 1fr;
+    }
+
     .bottle-type-option {
         padding: 8px 9px;
         gap: 7px;

@@ -434,24 +434,28 @@
                     @php
                         $bottleTypeOption = $product->resolvedBottleTypeOption();
                         $defaultBottleType = $product->resolvedDefaultBottleType();
+                        $showSprayOption = in_array($bottleTypeOption, ['both', 'spray'], true);
+                        $showRollOnOption = in_array($bottleTypeOption, ['both', 'roll_on'], true);
+                        $isSingleBottleOption = $bottleTypeOption !== 'both';
                     @endphp
                     @if($product->isInStock())
                         <form action="{{ route('cart.add', $product->id) }}" method="POST" id="productAddToCartForm" class="cyber-actions-group">
                             @csrf
 
-                            @if($bottleTypeOption === 'both')
-                                <div class="bottle-type-selector" id="productBottleTypeSelector">
-                                    <div class="bottle-type-header">
-                                        <span class="bottle-type-label">🧴 {{ __('messages.bottle_type_label') }}</span>
-                                    </div>
-                                    <div class="bottle-type-grid" role="radiogroup" aria-label="{{ __('messages.bottle_type_label') }}">
-                                        <label class="bottle-type-option {{ $defaultBottleType === 'spray' ? 'is-selected' : '' }}" data-bottle-option="spray">
-                                            <input type="radio" name="bottle_type" value="spray" {{ $defaultBottleType === 'spray' ? 'checked' : '' }} onchange="syncProductBottleType(this)">
+                            <div class="bottle-type-selector" id="productBottleTypeSelector" data-bottle-mode="{{ $bottleTypeOption }}">
+                                <div class="bottle-type-header">
+                                    <span class="bottle-type-label">🧴 {{ __('messages.bottle_type_label') }}</span>
+                                </div>
+                                <div class="bottle-type-grid {{ $isSingleBottleOption ? 'is-single-option' : '' }}" role="radiogroup" aria-label="{{ __('messages.bottle_type_label') }}">
+                                    @if($showSprayOption)
+                                        @php $sprayChecked = $bottleTypeOption === 'spray' || $defaultBottleType === 'spray'; @endphp
+                                        <label class="bottle-type-option {{ $sprayChecked ? 'is-selected' : '' }}" data-bottle-option="spray">
+                                            <input type="radio" name="bottle_type" value="spray" {{ $sprayChecked ? 'checked' : '' }} onchange="syncProductBottleType(this)">
                                             <span class="bottle-type-icon" aria-hidden="true">💨</span>
                                             <span class="bottle-type-text">
                                                 <span class="bottle-type-title">
                                                     {{ __('messages.bottle_type_spray') }}
-                                                    @if($defaultBottleType === 'spray')
+                                                    @if($bottleTypeOption === 'both' && $defaultBottleType === 'spray')
                                                         <span class="bottle-type-default-pill">{{ __('messages.bottle_type_default_tag') }}</span>
                                                     @endif
                                                 </span>
@@ -459,13 +463,16 @@
                                             </span>
                                             <span class="bottle-type-check" aria-hidden="true">✓</span>
                                         </label>
-                                        <label class="bottle-type-option {{ $defaultBottleType === 'roll_on' ? 'is-selected' : '' }}" data-bottle-option="roll_on">
-                                            <input type="radio" name="bottle_type" value="roll_on" {{ $defaultBottleType === 'roll_on' ? 'checked' : '' }} onchange="syncProductBottleType(this)">
+                                    @endif
+                                    @if($showRollOnOption)
+                                        @php $rollOnChecked = $bottleTypeOption === 'roll_on' || ($bottleTypeOption === 'both' && $defaultBottleType === 'roll_on'); @endphp
+                                        <label class="bottle-type-option {{ $rollOnChecked ? 'is-selected' : '' }}" data-bottle-option="roll_on">
+                                            <input type="radio" name="bottle_type" value="roll_on" {{ $rollOnChecked ? 'checked' : '' }} onchange="syncProductBottleType(this)">
                                             <span class="bottle-type-icon" aria-hidden="true">🫧</span>
                                             <span class="bottle-type-text">
                                                 <span class="bottle-type-title">
                                                     {{ __('messages.bottle_type_roll_on') }}
-                                                    @if($defaultBottleType === 'roll_on')
+                                                    @if($bottleTypeOption === 'both' && $defaultBottleType === 'roll_on')
                                                         <span class="bottle-type-default-pill">{{ __('messages.bottle_type_default_tag') }}</span>
                                                     @endif
                                                 </span>
@@ -473,15 +480,9 @@
                                             </span>
                                             <span class="bottle-type-check" aria-hidden="true">✓</span>
                                         </label>
-                                    </div>
+                                    @endif
                                 </div>
-                            @elseif($bottleTypeOption === 'roll_on')
-                                <input type="hidden" name="bottle_type" value="roll_on">
-                                <div class="bottle-type-selector" id="productBottleTypeFixed" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
-                                    <span class="bottle-type-label">🧴 {{ __('messages.bottle_type_label') }}:</span>
-                                    <span class="bottle-type-badge is-roll-on" style="font-size:0.78rem; padding:4px 10px;">🫧 {{ __('messages.bottle_type_roll_on') }}</span>
-                                </div>
-                            @endif
+                            </div>
 
                             <div class="cyber-qty-row">
                                 <span class="cyber-qty-label">{{ __('messages.quantity') }}</span>
@@ -917,22 +918,18 @@
                             <span class="cyber-spec-label">{{ __('messages.spec_category') }}</span>
                             <span class="cyber-spec-val">{{ $product->category->translated_name ?? 'General' }}</span>
                         </div>
-                        @if($bottleTypeOption === 'both')
-                            <div class="cyber-spec-card">
-                                <span class="cyber-spec-label">{{ __('messages.bottle_type_label') }}</span>
-                                <span class="cyber-spec-val">{{ __('messages.bottle_type_spec_both') }}</span>
-                            </div>
-                        @elseif($bottleTypeOption === 'roll_on')
-                            <div class="cyber-spec-card">
-                                <span class="cyber-spec-label">{{ __('messages.bottle_type_label') }}</span>
-                                <span class="cyber-spec-val">{{ __('messages.bottle_type_spec_roll_on_only') }}</span>
-                            </div>
-                        @elseif(!empty($product->bottle_type_option) && $bottleTypeOption === 'spray')
-                            <div class="cyber-spec-card">
-                                <span class="cyber-spec-label">{{ __('messages.bottle_type_label') }}</span>
-                                <span class="cyber-spec-val">{{ __('messages.bottle_type_spec_spray_only') }}</span>
-                            </div>
-                        @endif
+                        <div class="cyber-spec-card">
+                            <span class="cyber-spec-label">{{ __('messages.bottle_type_label') }}</span>
+                            <span class="cyber-spec-val">
+                                @if($bottleTypeOption === 'both')
+                                    {{ __('messages.bottle_type_spec_both') }}
+                                @elseif($bottleTypeOption === 'roll_on')
+                                    {{ __('messages.bottle_type_spec_roll_on_only') }}
+                                @else
+                                    {{ __('messages.bottle_type_spec_spray_only') }}
+                                @endif
+                            </span>
+                        </div>
                         <div class="cyber-spec-card">
                             <span class="cyber-spec-label">{{ __('messages.spec_stock_status') }}</span>
                             <span class="cyber-spec-val"

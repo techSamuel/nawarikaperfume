@@ -12,6 +12,7 @@
                 'general' => ['icon' => '⚙️', 'label' => 'General'],
                 'smtp' => ['icon' => '✉️', 'label' => 'SMTP & Email'],
                 'home' => ['icon' => '🏠', 'label' => 'Home Page'],
+                'popup' => ['icon' => '🪟', 'label' => 'Popup Banner'],
                 'contact' => ['icon' => '📞', 'label' => 'Contact'],
                 'chat' => ['icon' => '💬', 'label' => 'Floating Chat'],
                 'checkout' => ['icon' => '🛒', 'label' => 'Checkout'],
@@ -1726,6 +1727,10 @@
 
             @if($tab == 'courier')
                 @include('admin.settings._courier_tab')
+            @endif
+
+            @if($tab == 'popup')
+                @include('admin.settings._popup_tab')
             @endif
 
         </div>

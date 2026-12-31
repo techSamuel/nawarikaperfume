@@ -145,6 +145,9 @@
                         <a href="{{ route('admin.settings.index', ['tab' => 'home']) }}" class="sidebar-link {{ request('tab') == 'home' && request()->routeIs('admin.settings.*') ? 'active' : '' }}" style="padding-left: 20px;">
                             <span class="icon">🏠</span> Home Page
                         </a>
+                        <a href="{{ route('admin.settings.index', ['tab' => 'popup']) }}" class="sidebar-link {{ request('tab') == 'popup' && request()->routeIs('admin.settings.*') ? 'active' : '' }}" style="padding-left: 20px;">
+                            <span class="icon">🪟</span> Popup Banner
+                        </a>
                         <a href="{{ route('admin.settings.index', ['tab' => 'contact']) }}" class="sidebar-link {{ request('tab') == 'contact' && request()->routeIs('admin.settings.*') ? 'active' : '' }}" style="padding-left: 20px;">
                             <span class="icon">📞</span> Contact Info
                         </a>

@@ -237,6 +237,15 @@
         const checkoutForm = document.querySelector('.checkout-page form[action*="/checkout"]');
         if (!checkoutForm) return;
 
+        // Auto-fill promo code copied from Popup Banner
+        try {
+            const savedPromo = sessionStorage.getItem('nawarika_saved_promo');
+            const ckCouponInput = document.getElementById('checkoutCouponCode');
+            if (savedPromo && ckCouponInput && !ckCouponInput.value) {
+                ckCouponInput.value = savedPromo;
+            }
+        } catch (e) {}
+
         // Returning-buyer autofill (populates only empty fields)
         try {
             const saved = JSON.parse(localStorage.getItem('nawarika_buyer_v1') || 'null');

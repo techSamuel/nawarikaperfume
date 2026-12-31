@@ -42,22 +42,41 @@ class SettingController extends Controller
             ];
         }
 
-        return view('admin.settings.index', compact('settings', 'metaDiagnostics'));
+        $popupCoupons = collect();
+        if (request('tab') === 'popup' && \Illuminate\Support\Facades\Schema::hasTable('coupons')) {
+            $popupCoupons = \App\Models\Coupon::orderByDesc('is_active')->latest()->get();
+        }
+
+        return view('admin.settings.index', compact('settings', 'metaDiagnostics', 'popupCoupons'));
     }
 
     public function store(Request $request)
     {
         $currentTab = $request->input('current_tab', 'general');
-        $data = $request->except(['_token', 'current_tab']);
+        $data = $request->except(['_token', 'current_tab', 'remove_popup_banner_image']);
+
+        // Handle explicit removal of popup banner image
+        if ($request->boolean('remove_popup_banner_image')) {
+            $existingPopupImg = Setting::where('key', 'popup_banner_image')->value('value');
+            if ($existingPopupImg && Storage::disk('public')->exists($existingPopupImg)) {
+                Storage::disk('public')->delete($existingPopupImg);
+            }
+            $data['popup_banner_image'] = '';
+        }
 
         // Handle all file uploads dynamically (auto-optimize hero sliders & banners to WebP)
         $optimizer = app(\App\Services\ImageOptimizationService::class);
         foreach ($request->allFiles() as $key => $file) {
-            $isSliderOrBanner = str_contains($key, 'slider') || str_contains($key, 'preview') || str_contains($key, 'default_perfume');
+            $isSliderOrBanner = str_contains($key, 'slider') || str_contains($key, 'preview') || str_contains($key, 'default_perfume') || str_contains($key, 'popup_banner');
+            $maxWidth = str_contains($key, 'popup_banner') ? 1200 : 1600;
             $path = $isSliderOrBanner
-                ? $optimizer->storeOptimized($file, 'settings', 1600, 82)
+                ? $optimizer->storeOptimized($file, 'settings', $maxWidth, 82)
                 : $file->store('settings', 'public');
             $data[$key] = $path;
+        }
+
+        if ($currentTab === 'popup') {
+            $data['popup_banner_version'] = (string) time();
         }
 
         foreach ($data as $key => $value) {

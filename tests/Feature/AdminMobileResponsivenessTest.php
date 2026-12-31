@@ -115,8 +115,8 @@ class AdminMobileResponsivenessTest extends TestCase
             $res->assertSee($expectedMarker, false);
         }
 
-        // Verify ALL 10 Admin Settings tabs render cleanly with mobile-scrollable tab strip & responsive grid
-        $tabs = ['general', 'smtp', 'home', 'contact', 'chat', 'checkout', 'courier', 'tracking', 'ai', 'policies'];
+        // Verify ALL 11 Admin Settings tabs render cleanly with mobile-scrollable tab strip & responsive grid
+        $tabs = ['general', 'smtp', 'home', 'popup', 'contact', 'chat', 'checkout', 'courier', 'tracking', 'ai', 'policies'];
         foreach ($tabs as $tab) {
             $res = $this->actingAs($admin)->get(route('admin.settings.index', ['tab' => $tab]));
             $res->assertStatus(200);

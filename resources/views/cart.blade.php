@@ -72,9 +72,16 @@
                     @else
                         <form action="{{ route('cart.coupon.apply') }}" method="POST" style="display:flex; gap:8px;">
                             @csrf
-                            <input type="text" name="code" class="form-control" placeholder="{{ __('messages.promo_placeholder') }}" style="flex:1; text-transform:uppercase; font-size:0.85rem; padding:8px 10px;" required>
+                            <input type="text" id="cartCouponCodeInput" name="code" class="form-control" placeholder="{{ __('messages.promo_placeholder') }}" style="flex:1; text-transform:uppercase; font-size:0.85rem; padding:8px 10px;" required>
                             <button type="submit" class="btn btn-outline btn-sm" style="white-space:nowrap; font-weight:700;">{{ __('messages.apply') }}</button>
                         </form>
+                        <script>
+                            try {
+                                const sp = sessionStorage.getItem('nawarika_saved_promo');
+                                const ci = document.getElementById('cartCouponCodeInput');
+                                if (sp && ci && !ci.value) ci.value = sp;
+                            } catch (e) {}
+                        </script>
                     @endif
                 </div>
 

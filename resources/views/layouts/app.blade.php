@@ -1052,6 +1052,15 @@
                 });
             }
 
+            // Auto-fill promo code copied from Popup Banner
+            try {
+                const savedPromo = sessionStorage.getItem('nawarika_saved_promo');
+                const sbCouponInput = sidebar.querySelector('#sidebarCouponCode');
+                if (savedPromo && sbCouponInput && !sbCouponInput.value) {
+                    sbCouponInput.value = savedPromo;
+                }
+            } catch (e) {}
+
             inputs.forEach(input => {
                 input.addEventListener('focus', () => {
                     if (window.innerWidth <= 768) {
@@ -1768,6 +1777,8 @@
             });
         }
     </script>
+
+    @include('partials.popup_banner')
 
     @stack('scripts')
 </body>

@@ -52,12 +52,14 @@ class CouponController extends Controller
     public function toggle(Coupon $coupon)
     {
         $coupon->update(['is_active' => !$coupon->is_active]);
+        \Illuminate\Support\Facades\Cache::forget('popup_banner_coupon_' . $coupon->id);
         return back()->with('success', "Promo code {$coupon->code} " . ($coupon->is_active ? 'activated.' : 'paused.'));
     }
 
     public function destroy(Coupon $coupon)
     {
         $code = $coupon->code;
+        \Illuminate\Support\Facades\Cache::forget('popup_banner_coupon_' . $coupon->id);
         $coupon->delete();
         return back()->with('success', "Promo code {$code} deleted.");
     }

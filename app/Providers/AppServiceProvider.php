@@ -61,8 +61,28 @@ class AppServiceProvider extends ServiceProvider
                 $quickFeaturedProducts = collect();
             }
 
+            $popupBannerCoupon = null;
+            try {
+                $viewSettings = $view->getData()['settings'] ?? Cache::remember('site_settings', 60 * 24, function () {
+                    return Setting::pluck('value', 'key')->toArray();
+                });
+                if (
+                    ($viewSettings['popup_banner_enabled'] ?? '0') === '1'
+                    && !empty($viewSettings['popup_banner_coupon_id'])
+                    && \Illuminate\Support\Facades\Schema::hasTable('coupons')
+                ) {
+                    $couponId = (int) $viewSettings['popup_banner_coupon_id'];
+                    $popupBannerCoupon = Cache::remember('popup_banner_coupon_' . $couponId, 300, function () use ($couponId) {
+                        return \App\Models\Coupon::find($couponId);
+                    });
+                }
+            } catch (\Throwable $e) {
+                $popupBannerCoupon = null;
+            }
+
             $view->with('navCategories', $navCategories)
-                 ->with('quickFeaturedProducts', $quickFeaturedProducts);
+                 ->with('quickFeaturedProducts', $quickFeaturedProducts)
+                 ->with('popupBannerCoupon', $popupBannerCoupon);
         });
     }
 }

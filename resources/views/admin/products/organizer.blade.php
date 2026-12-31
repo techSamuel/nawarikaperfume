@@ -36,12 +36,21 @@
                     <span>📂 Category Wise</span>
                 </a>
 
-                {{-- Scope 3: All Products --}}
+                {{-- Scope 3: All Products & Shop Offers --}}
                 <a href="{{ route('admin.products.organizer', ['scope' => 'all']) }}" 
                    style="padding: 8px 18px; border-radius: 8px; font-size: 0.9rem; font-weight: 600; text-decoration: none; display: flex; align-items: center; gap: 8px; transition: all 0.2s; {{ $scope === 'all' ? 'background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%); color: white; box-shadow: 0 4px 12px rgba(59, 130, 246, 0.25);' : 'background: var(--bg-tertiary); color: var(--text-secondary); border: 1px solid var(--border-color);' }}">
-                    <span>🌐 All Products Catalog</span>
+                    <span>🌐 All Catalog &amp; Shop Offers</span>
                     <span style="font-size: 0.75rem; padding: 2px 8px; border-radius: 12px; font-weight: 700; {{ $scope === 'all' ? 'background: rgba(255,255,255,0.2); color: white;' : 'background: rgba(255,255,255,0.06); color: var(--text-muted);' }}">
-                        {{ $totalProducts }}
+                        {{ $totalProducts + ($shopOffersCount ?? 0) }}
+                    </span>
+                </a>
+
+                {{-- Scope 4: Special Offers --}}
+                <a href="{{ route('admin.products.organizer', ['scope' => 'offers']) }}"
+                   style="padding: 8px 18px; border-radius: 8px; font-size: 0.9rem; font-weight: 600; text-decoration: none; display: flex; align-items: center; gap: 8px; transition: all 0.2s; {{ $scope === 'offers' ? 'background: linear-gradient(135deg, #f97316 0%, #ef4444 100%); color: white; box-shadow: 0 4px 12px rgba(249, 115, 22, 0.28);' : 'background: var(--bg-tertiary); color: var(--text-secondary); border: 1px solid var(--border-color);' }}">
+                    <span>🔥 Special Offers</span>
+                    <span style="font-size: 0.75rem; padding: 2px 8px; border-radius: 12px; font-weight: 700; {{ $scope === 'offers' ? 'background: rgba(255,255,255,0.22); color: white;' : 'background: rgba(249, 115, 22, 0.14); color: #fb923c;' }}">
+                        {{ $totalOffersCount ?? 0 }}
                     </span>
                 </a>
             </div>
@@ -69,20 +78,22 @@
     <div style="background: rgba(124, 58, 237, 0.08); border: 1px solid rgba(124, 58, 237, 0.25); border-radius: 10px; padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
         <div style="display: flex; align-items: center; gap: 12px;">
             <span style="font-size: 1.5rem;">
-                @if($scope === 'featured') ⭐ @elseif($scope === 'category') 📂 @else 🌐 @endif
+                @if($scope === 'featured') ⭐ @elseif($scope === 'category') 📂 @elseif($scope === 'offers') 🔥 @else 🌐 @endif
             </span>
             <div>
-                <h4 style="margin: 0; color: #fff; font-size: 0.98rem; font-weight: 700;">
+                <h4 style="margin: 0; color: var(--text-primary); font-size: 0.98rem; font-weight: 700;">
                     @if($scope === 'featured')
                         Organizing Featured Products Serial Order
                     @elseif($scope === 'category')
-                        Organizing Category Products Serial ({{ $categories->firstWhere('id', $selectedCategoryId)->name ?? 'Selected Category' }})
+                        Organizing Category Products &amp; Shop Offers ({{ $categories->firstWhere('id', $selectedCategoryId)->name ?? 'Selected Category' }})
+                    @elseif($scope === 'offers')
+                        Organizing Special Offers Serial Order (Offers Page, Shop &amp; Feeds)
                     @else
-                        Organizing General Store Products Serial
+                        Organizing All Shop Products &amp; Shop-Listed Offers Serial Order
                     @endif
                 </h4>
                 <p style="margin: 3px 0 0; color: var(--text-muted); font-size: 0.82rem;">
-                    Drag & drop rows using <strong>⠿</strong>, or change the <strong>Serial #</strong> directly. Products at the top appear first on the website!
+                    Drag &amp; drop rows using <strong>⠿</strong>, or change the <strong>Serial #</strong> directly. Items at the top appear first on the Shop page, Offers page, and Facebook/Google catalog feeds!
                 </p>
             </div>
         </div>
@@ -109,85 +120,97 @@
             <input type="text" id="filterInput" onkeyup="filterItems()" placeholder="Filter by product name in this list...">
         </div>
         <div style="font-size: 0.85rem; color: var(--text-muted);">
-            Showing <strong style="color: #fff;" id="itemCountDisplay">{{ $products->count() }}</strong> product(s)
+            Showing <strong style="color: var(--text-primary);" id="itemCountDisplay">{{ $organizerItems->count() }}</strong> item(s)
         </div>
     </div>
 
     {{-- ORGANIZER LIST TABLE / CONTAINER --}}
     <div class="admin-card" style="padding: 0; background: var(--bg-card); border-radius: 12px; border: 1px solid var(--border-color); overflow: hidden;">
-        @if($products->count() > 0)
+        @if($organizerItems->count() > 0)
             <div style="overflow-x: auto;">
                 <table style="width: 100%; border-collapse: collapse; text-align: left;" id="organizerTable">
                     <thead>
                         <tr style="background: rgba(255,255,255,0.02); border-bottom: 1px solid var(--border-color); color: var(--text-muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.8px;">
                             <th style="padding: 14px 16px; width: 50px; text-align: center;">Drag</th>
                             <th style="padding: 14px 12px; width: 90px; text-align: center;">Serial #</th>
-                            <th style="padding: 14px 10px; width: 95px; text-align: center;">Product ID</th>
+                            <th style="padding: 14px 10px; width: 115px; text-align: center;">Catalog ID</th>
                             <th style="padding: 14px 16px; width: 70px;">Image</th>
-                            <th style="padding: 14px 16px;">Product Title</th>
-                            <th style="padding: 14px 16px; width: 140px;">Category</th>
+                            <th style="padding: 14px 16px;">Product / Offer Title</th>
+                            <th style="padding: 14px 16px; width: 150px;">Category / Type</th>
                             <th style="padding: 14px 16px; width: 110px;">Price</th>
-                            <th style="padding: 14px 16px; width: 110px; text-align: center;">Featured</th>
+                            <th style="padding: 14px 16px; width: 120px; text-align: center;">Featured / Shop</th>
                             <th style="padding: 14px 16px; width: 140px; text-align: right;">Move Actions</th>
                         </tr>
                     </thead>
                     <tbody id="sortableList">
-                        @foreach($products as $index => $product)
+                        @foreach($organizerItems as $index => $row)
                             @php
-                                $currentSerial = ($scope === 'featured') ? ($product->featured_order ?: ($index + 1)) : ($product->sort_order ?: ($index + 1));
+                                $isOfferRow = $row['kind'] === 'offer';
+                                $currentSerial = $row['serial'] > 0 ? $row['serial'] : ($index + 1);
                             @endphp
-                            <tr class="organizer-row" 
-                                draggable="true" 
-                                data-id="{{ $product->id }}" 
-                                data-name="{{ strtolower($product->name . ' ' . ($product->name_bn ?? '')) }}"
-                                style="border-bottom: 1px solid var(--border-color); transition: background 0.15s ease; cursor: grab;">
-                                
+                            <tr class="organizer-row"
+                                draggable="true"
+                                data-kind="{{ $row['kind'] }}"
+                                data-id="{{ $row['id'] }}"
+                                data-name="{{ strtolower($row['name'] . ' ' . ($row['name_bn'] ?? '') . ' ' . $row['category_name'] . ($isOfferRow ? ' offer' : '')) }}"
+                                style="border-bottom: 1px solid var(--border-color); transition: background 0.15s ease; cursor: grab; {{ $isOfferRow ? 'background: rgba(249, 115, 22, 0.04);' : '' }}">
+
                                 {{-- Drag Handle --}}
                                 <td style="padding: 12px 16px; text-align: center; color: var(--text-muted); cursor: grab;">
                                     <span class="drag-handle" style="font-size: 1.3rem; line-height: 1; user-select: none; display: inline-block; padding: 4px;">⠿</span>
                                 </td>
 
-                                {{-- Serial Number Input & Badge --}}
+                                {{-- Serial Number Input --}}
                                 <td style="padding: 12px 12px; text-align: center;">
                                     <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
-                                        <input type="number" 
-                                               min="1" 
-                                               class="serial-input form-control" 
-                                               value="{{ $currentSerial }}" 
+                                        <input type="number"
+                                               min="1"
+                                               class="serial-input form-control"
+                                               value="{{ $currentSerial }}"
                                                onchange="onSerialInputChange(this)"
-                                               style="width: 58px; text-align: center; background: var(--bg-tertiary); color: #fff; border: 1px solid var(--border-color); border-radius: 6px; padding: 4px; font-weight: 700; font-size: 0.9rem;">
+                                               style="width: 58px; text-align: center; background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 6px; padding: 4px; font-weight: 700; font-size: 0.9rem;">
                                     </div>
                                 </td>
 
-                                {{-- Product ID --}}
+                                {{-- Catalog ID --}}
                                 <td style="padding: 12px 10px; text-align: center;">
-                                    <span style="font-family: monospace; font-weight: 700; color: #10b981; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.25); padding: 3px 8px; border-radius: 6px; font-size: 0.85rem;">
-                                        #{{ $product->id }}
-                                    </span>
+                                    @if($isOfferRow)
+                                        <span style="font-family: monospace; font-weight: 800; color: #fb923c; background: rgba(249, 115, 22, 0.14); border: 1px solid rgba(249, 115, 22, 0.38); padding: 3px 8px; border-radius: 6px; font-size: 0.78rem; white-space: nowrap;">
+                                            offer_{{ $row['id'] }}
+                                        </span>
+                                    @else
+                                        <span style="font-family: monospace; font-weight: 700; color: #10b981; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.25); padding: 3px 8px; border-radius: 6px; font-size: 0.85rem;">
+                                            #{{ $row['id'] }}
+                                        </span>
+                                    @endif
                                 </td>
 
                                 {{-- Image --}}
                                 <td style="padding: 12px 16px;">
-                                    @if($product->image)
-                                        <img src="{{ asset('uploads/' . $product->image) }}" alt="{{ $product->name }}" 
+                                    @if($row['image_url'])
+                                        <img src="{{ $row['image_url'] }}" alt="{{ $row['name'] }}"
                                              style="width: 44px; height: 44px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border-color); display: block;">
                                     @else
                                         <div style="width: 44px; height: 44px; border-radius: 6px; background: var(--bg-tertiary); display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 1.2rem;">
-                                            📦
+                                            {{ $isOfferRow ? '🔥' : '📦' }}
                                         </div>
                                     @endif
                                 </td>
 
-                                {{-- Name & Slug --}}
+                                {{-- Name & Badges --}}
                                 <td style="padding: 12px 16px;">
-                                    <div style="font-weight: 600; color: #fff; font-size: 0.92rem; margin-bottom: 2px;">
-                                        <a href="{{ route('admin.products.edit', $product) }}" target="_blank" style="color: #fff; text-decoration: none;" title="Edit Product">
-                                            {{ $product->name }} ↗
+                                    <div style="font-weight: 600; color: var(--text-primary); font-size: 0.92rem; margin-bottom: 2px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                        @if($isOfferRow)
+                                            <span style="font-size:0.66rem; font-weight:800; padding:1px 7px; border-radius:999px; background:linear-gradient(135deg,#f97316,#ef4444); color:#fff;">🔥 OFFER</span>
+                                            <span style="font-size:0.66rem; font-weight:700; padding:1px 7px; border-radius:999px; background:rgba(139,92,246,0.16); color:#a78bfa; border:1px solid rgba(139,92,246,0.35);">{{ $row['is_custom_offer'] ? '🧩 Custom' : '📦 Fixed' }}</span>
+                                        @endif
+                                        <a href="{{ $row['edit_url'] }}" target="_blank" style="color: var(--text-primary); text-decoration: none;" title="Edit">
+                                            {{ $row['name'] }} ↗
                                         </a>
                                     </div>
-                                    @if($product->name_bn)
+                                    @if($row['name_bn'])
                                         <div style="font-size: 0.8rem; color: var(--text-muted);">
-                                            {{ $product->name_bn }}
+                                            {{ $row['name_bn'] }}
                                         </div>
                                     @endif
                                 </td>
@@ -195,29 +218,37 @@
                                 {{-- Category --}}
                                 <td style="padding: 12px 16px;">
                                     <span style="font-size: 0.8rem; padding: 3px 8px; background: rgba(255,255,255,0.06); border: 1px solid var(--border-color); border-radius: 12px; color: var(--text-secondary); white-space: nowrap;">
-                                        {{ $product->category ? $product->category->name : 'Uncategorized' }}
+                                        {{ $row['category_name'] }}
                                     </span>
                                 </td>
 
                                 {{-- Price --}}
-                                <td style="padding: 12px 16px; font-weight: 600; color: #cbd5e1; white-space: nowrap;">
-                                    ৳{{ number_format($product->sale_price ?? $product->price, 2) }}
+                                <td style="padding: 12px 16px; font-weight: 600; color: var(--text-secondary); white-space: nowrap;">
+                                    ৳{{ number_format($row['price'], 2) }}
                                 </td>
 
-                                {{-- Featured Toggle --}}
+                                {{-- Featured / Shop Badge --}}
                                 <td style="padding: 12px 16px; text-align: center;">
-                                    <button type="button" 
-                                            onclick="toggleFeaturedAjax({{ $product->id }}, this)" 
-                                            title="Toggle Featured"
-                                            style="background: none; border: none; font-size: 1.25rem; cursor: pointer; transition: transform 0.15s; padding: 4px;"
-                                            onmouseover="this.style.transform='scale(1.2)'"
-                                            onmouseout="this.style.transform='scale(1)'">
-                                        @if($product->is_featured)
-                                            <span style="color: #f59e0b;">⭐</span>
+                                    @if($isOfferRow)
+                                        @if($row['is_shop_offer'])
+                                            <span style="font-size:0.72rem; font-weight:700; padding:3px 8px; border-radius:999px; background:rgba(16,185,129,0.16); color:#10b981; border:1px solid rgba(16,185,129,0.35); white-space:nowrap;">🛍️ In Shop</span>
                                         @else
-                                            <span style="color: rgba(255,255,255,0.2);">☆</span>
+                                            <span style="font-size:0.72rem; font-weight:600; padding:3px 8px; border-radius:999px; background:rgba(255,255,255,0.06); color:var(--text-muted); border:1px solid var(--border-color); white-space:nowrap;">Offers Only</span>
                                         @endif
-                                    </button>
+                                    @else
+                                        <button type="button"
+                                                onclick="toggleFeaturedAjax({{ $row['id'] }}, this)"
+                                                title="Toggle Featured"
+                                                style="background: none; border: none; font-size: 1.25rem; cursor: pointer; transition: transform 0.15s; padding: 4px;"
+                                                onmouseover="this.style.transform='scale(1.2)'"
+                                                onmouseout="this.style.transform='scale(1)'">
+                                            @if($row['is_featured'])
+                                                <span style="color: #f59e0b;">⭐</span>
+                                            @else
+                                                <span style="color: rgba(148,163,184,0.45);">☆</span>
+                                            @endif
+                                        </button>
+                                    @endif
                                 </td>
 
                                 {{-- Move Action Buttons --}}
@@ -242,20 +273,26 @@
         @else
             <div style="text-align: center; padding: 60px 20px; color: var(--text-muted);">
                 <div style="font-size: 3rem; margin-bottom: 12px;">
-                    @if($scope === 'featured') ⭐ @else 📦 @endif
+                    @if($scope === 'featured') ⭐ @elseif($scope === 'offers') 🔥 @else 📦 @endif
                 </div>
-                <h3 style="color: #fff; margin-bottom: 8px;">No Products Found</h3>
+                <h3 style="color: var(--text-primary); margin-bottom: 8px;">No Items Found</h3>
                 <p style="margin: 0 0 20px; font-size: 0.9rem;">
                     @if($scope === 'featured')
                         There are currently no products marked as "Featured".<br>
-                        Switch to <strong>All Products</strong> or click the ⭐ icon to feature products.
+                        Switch to <strong>All Catalog</strong> or click the ⭐ icon to feature products.
+                    @elseif($scope === 'offers')
+                        No special offers created yet. Create an offer first to organize its display order!
                     @else
-                        No products exist in this category.
+                        No products or shop offers exist in this category.
                     @endif
                 </p>
                 @if($scope === 'featured')
                     <a href="{{ route('admin.products.organizer', ['scope' => 'all']) }}" class="btn btn-primary btn-sm">
                         View All Products to Select Featured →
+                    </a>
+                @elseif($scope === 'offers')
+                    <a href="{{ route('admin.offers.create') }}" class="btn btn-primary btn-sm">
+                        ➕ Create Special Offer
                     </a>
                 @endif
             </div>
@@ -263,7 +300,7 @@
     </div>
 
     {{-- BOTTOM SAVE BAR --}}
-    @if($products->count() > 0)
+    @if($organizerItems->count() > 0)
     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 14px 20px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 10px;">
         <div style="display: flex; align-items: center; gap: 10px;">
             <span id="changeIndicator" style="display: none; font-size: 0.85rem; color: #f59e0b; font-weight: 600;">
@@ -480,11 +517,13 @@
 
         rows.forEach((row, index) => {
             const id = parseInt(row.dataset.id);
+            const kind = row.dataset.kind || 'product';
             const serialInput = row.querySelector('.serial-input');
             const serial = serialInput ? parseInt(serialInput.value) : (index + 1);
 
             orderData.push({
                 id: id,
+                kind: kind,
                 order: serial
             });
         });

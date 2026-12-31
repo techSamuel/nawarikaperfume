@@ -48,6 +48,14 @@
                             </div>
                         @endif
                         <div style="font-size:0.8rem; color:var(--text-muted);">{{ __('messages.qty_short') }} {{ $item->quantity }} × ৳{{ number_format($item->price, 2) }}</div>
+                        @if($item->resolved_share_url)
+                            <div style="margin-top:5px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                <a href="{{ $item->resolved_share_url }}" target="_blank" rel="noopener" style="font-size:0.74rem; font-weight:700; color:var(--accent-primary); text-decoration:none;">
+                                    🔗 {{ __('messages.offers_view_details') }} ↗
+                                </a>
+                                <button type="button" onclick="navigator.clipboard?.writeText(@js($item->resolved_share_url)); this.textContent='✓ {{ __('messages.offers_copied') }}'; setTimeout(() => this.textContent='📋 {{ __('messages.offers_copy_share_link') }}', 1500);" style="background:none; border:1px solid var(--border-color); color:var(--text-secondary); border-radius:999px; padding:1px 8px; font-size:0.7rem; font-weight:700; cursor:pointer;">📋 {{ __('messages.offers_copy_share_link') }}</button>
+                            </div>
+                        @endif
                     </div>
                     <div style="font-weight:600;">৳{{ number_format($item->price * $item->quantity, 2) }}</div>
                 </div>

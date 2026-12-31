@@ -63,6 +63,13 @@
                                                 </span>
                                             </div>
                                         @endif
+                                        @if($item->resolved_share_url)
+                                            <div style="margin-top:4px;">
+                                                <a href="{{ $item->resolved_share_url }}" target="_blank" rel="noopener" style="font-size:0.74rem; font-weight:700; color:var(--accent-primary); text-decoration:none;">
+                                                    🔗 {{ __('messages.offers_share_link') }} ↗
+                                                </a>
+                                            </div>
+                                        @endif
                                     </div>
                                 </div>
                             </td>

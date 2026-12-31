@@ -596,158 +596,165 @@
                 </div>
             @endif
 
-            @if($products->count() > 0 || $shopOffersList->count() > 0)
+            @php
+                $shopCardsList = $shopCards ?? $shopOffersList->map(fn($o) => ['type' => 'offer', 'model' => $o])
+                    ->concat($products->map(fn($p) => ['type' => 'product', 'model' => $p]))->values();
+            @endphp
+
+            @if($shopCardsList->count() > 0)
                 <div class="product-grid" id="shopProductGrid">
-                    {{-- SHOP-LISTED SPECIAL OFFERS (FIXED OR CUSTOM BLANK-SLOT) --}}
-                    @foreach($shopOffersList as $shopOffer)
-                        @php
-                            $soSlots = $shopOffer->normalized_blank_slots;
-                            $soSlotCount = count($soSlots);
-                            $soFixedCount = $shopOffer->products->sum(fn($p) => max(1, (int) ($p->pivot->quantity ?? 1)));
-                            $soOrigPrice = $shopOffer->effective_original_price;
-                            $soDiscPct = $shopOffer->discount_percent;
-                            $soOfferUrl = route('offers.show', $shopOffer->slug);
-                            $soIsFreeDelivery = $shopOffer->delivery_charge !== null && (float) $shopOffer->delivery_charge <= 0;
-                        @endphp
-                        <div class="product-card is-offer-card animate-fade-in-up">
-                            <a href="{{ $soOfferUrl }}" class="product-card-image">
-                                @if($shopOffer->image)
-                                    <img src="{{ asset('uploads/' . $shopOffer->image) }}" alt="{{ $shopOffer->title }}" width="400" height="400" decoding="async" style="object-fit: cover;">
-                                @elseif($shopOffer->primary_image_url)
-                                    <img src="{{ $shopOffer->primary_image_url }}" alt="{{ $shopOffer->title }}" width="400" height="400" decoding="async">
-                                @else
-                                    <div class="shop-offer-mini-collage">
-                                        @for($si = 0; $si < min(3, max(1, $soSlotCount)); $si++)
-                                            <span class="shop-offer-mini-slot">＋</span>
-                                        @endfor
-                                    </div>
-                                @endif
-                                @if($soDiscPct > 0)
-                                    <span class="product-card-badge badge-sale">-{{ $soDiscPct }}%</span>
-                                @else
-                                    <span class="product-card-badge badge-new">🔥 {{ __('messages.offers_nav') }}</span>
-                                @endif
-                                <span class="shop-offer-corner-tag">
-                                    🔥 {{ $shopOffer->badge_text ?: __('messages.offers_special_offer_badge') }}
-                                </span>
-                            </a>
-                            <div class="product-card-body product-card-body-pad">
-                                <div class="shop-card-meta-row">
-                                    @if($soSlotCount > 0)
-                                        <span class="pill-badge" style="font-size:0.66rem; padding:2px 7px; background:rgba(139,92,246,0.16); color:#a78bfa; border:1px solid rgba(139,92,246,0.35);">
-                                            🧩 {{ __('messages.offers_custom_slots_badge', ['count' => $soSlotCount]) }}
-                                        </span>
-                                    @endif
-                                    @if($soFixedCount > 0)
-                                        <span class="pill-badge pill-size" style="font-size:0.66rem; padding:2px 7px;">
-                                            📦 {{ __('messages.offers_fixed_bundle_badge', ['count' => $soFixedCount]) }}
-                                        </span>
-                                    @endif
-                                    @if($soIsFreeDelivery)
-                                        <span class="pill-badge" style="font-size:0.66rem; padding:2px 7px; background:rgba(16,185,129,0.16); color:#10b981; border:1px solid rgba(16,185,129,0.35);">
-                                            🚚 {{ __('messages.free_delivery') }}
-                                        </span>
-                                    @endif
-                                </div>
-
-                                <h3 class="product-card-title" style="margin-bottom: 6px; font-size: 1.02rem; font-weight: 700; letter-spacing: -0.2px;">
-                                    <a href="{{ $soOfferUrl }}">{{ $shopOffer->title }}</a>
-                                </h3>
-
-                                @if($shopOffer->description)
-                                    <p class="shop-card-notes" title="{{ strip_tags((string) $shopOffer->description) }}">✨ {{ \Illuminate\Support\Str::limit(preg_replace('/\s+/u', ' ', trim(strip_tags((string) $shopOffer->description))), 90) }}</p>
-                                @endif
-
-                                <div class="product-card-price" style="margin-bottom: 14px; display: flex; gap: 6px; align-items: center;">
-                                    <span class="price-current" style="font-weight: 800; font-size: 1.1rem; color: var(--accent-primary);">৳{{ number_format((float) $shopOffer->offer_price, 2) }}</span>
-                                    @if($soOrigPrice)
-                                        <span class="price-original" style="text-decoration: line-through; color: var(--text-muted); font-size: 0.84rem;">৳{{ number_format($soOrigPrice, 2) }}</span>
-                                    @endif
-                                </div>
-
-                                <div class="product-card-actions" style="margin-top: auto; display: flex; gap: 6px;">
-                                    @if($soSlotCount > 0)
-                                        <a href="{{ $soOfferUrl }}" class="btn btn-primary btn-block product-card-cta-btn" style="flex: 1; min-width: 0; text-align:center;">
-                                            🧩 {{ __('messages.offers_customize_and_buy') }}
-                                        </a>
+                    {{-- UNIFIED SHOP GRID: OFFERS & PRODUCTS INTERLEAVED BY PRODUCT ORGANIZER ORDER --}}
+                    @foreach($shopCardsList as $shopCard)
+                        @if($shopCard['type'] === 'offer')
+                            @php
+                                $shopOffer = $shopCard['model'];
+                                $soSlots = $shopOffer->normalized_blank_slots;
+                                $soSlotCount = count($soSlots);
+                                $soFixedCount = $shopOffer->products->sum(fn($p) => max(1, (int) ($p->pivot->quantity ?? 1)));
+                                $soOrigPrice = $shopOffer->effective_original_price;
+                                $soDiscPct = $shopOffer->discount_percent;
+                                $soOfferUrl = route('offers.show', $shopOffer->slug);
+                                $soIsFreeDelivery = $shopOffer->delivery_charge !== null && (float) $shopOffer->delivery_charge <= 0;
+                            @endphp
+                            <div class="product-card is-offer-card animate-fade-in-up">
+                                <a href="{{ $soOfferUrl }}" class="product-card-image">
+                                    @if($shopOffer->image)
+                                        <img src="{{ asset('uploads/' . $shopOffer->image) }}" alt="{{ $shopOffer->title }}" width="400" height="400" decoding="async" style="object-fit: cover;">
+                                    @elseif($shopOffer->primary_image_url)
+                                        <img src="{{ $shopOffer->primary_image_url }}" alt="{{ $shopOffer->title }}" width="400" height="400" decoding="async">
                                     @else
-                                        <form action="{{ route('cart.add-offer') }}" method="POST" class="shop-offer-add-form" style="flex: 1; min-width: 0;">
+                                        <div class="shop-offer-mini-collage">
+                                            @for($si = 0; $si < min(3, max(1, $soSlotCount)); $si++)
+                                                <span class="shop-offer-mini-slot">＋</span>
+                                            @endfor
+                                        </div>
+                                    @endif
+                                    @if($soDiscPct > 0)
+                                        <span class="product-card-badge badge-sale">-{{ $soDiscPct }}%</span>
+                                    @else
+                                        <span class="product-card-badge badge-new">🔥 {{ __('messages.offers_nav') }}</span>
+                                    @endif
+                                    <span class="shop-offer-corner-tag">
+                                        🔥 {{ $shopOffer->badge_text ?: __('messages.offers_special_offer_badge') }}
+                                    </span>
+                                </a>
+                                <div class="product-card-body product-card-body-pad">
+                                    <div class="shop-card-meta-row">
+                                        @if($soSlotCount > 0)
+                                            <span class="pill-badge" style="font-size:0.66rem; padding:2px 7px; background:rgba(139,92,246,0.16); color:#a78bfa; border:1px solid rgba(139,92,246,0.35);">
+                                                🧩 {{ __('messages.offers_custom_slots_badge', ['count' => $soSlotCount]) }}
+                                            </span>
+                                        @endif
+                                        @if($soFixedCount > 0)
+                                            <span class="pill-badge pill-size" style="font-size:0.66rem; padding:2px 7px;">
+                                                📦 {{ __('messages.offers_fixed_bundle_badge', ['count' => $soFixedCount]) }}
+                                            </span>
+                                        @endif
+                                        @if($soIsFreeDelivery)
+                                            <span class="pill-badge" style="font-size:0.66rem; padding:2px 7px; background:rgba(16,185,129,0.16); color:#10b981; border:1px solid rgba(16,185,129,0.35);">
+                                                🚚 {{ __('messages.free_delivery') }}
+                                            </span>
+                                        @endif
+                                    </div>
+
+                                    <h3 class="product-card-title" style="margin-bottom: 6px; font-size: 1.02rem; font-weight: 700; letter-spacing: -0.2px;">
+                                        <a href="{{ $soOfferUrl }}">{{ $shopOffer->title }}</a>
+                                    </h3>
+
+                                    @if($shopOffer->description)
+                                        <p class="shop-card-notes" title="{{ strip_tags((string) $shopOffer->description) }}">✨ {{ \Illuminate\Support\Str::limit(preg_replace('/\s+/u', ' ', trim(strip_tags((string) $shopOffer->description))), 90) }}</p>
+                                    @endif
+
+                                    <div class="product-card-price" style="margin-bottom: 14px; display: flex; gap: 6px; align-items: center;">
+                                        <span class="price-current" style="font-weight: 800; font-size: 1.1rem; color: var(--accent-primary);">৳{{ number_format((float) $shopOffer->offer_price, 2) }}</span>
+                                        @if($soOrigPrice)
+                                            <span class="price-original" style="text-decoration: line-through; color: var(--text-muted); font-size: 0.84rem;">৳{{ number_format($soOrigPrice, 2) }}</span>
+                                        @endif
+                                    </div>
+
+                                    <div class="product-card-actions" style="margin-top: auto; display: flex; gap: 6px;">
+                                        @if($soSlotCount > 0)
+                                            <a href="{{ $soOfferUrl }}" class="btn btn-primary btn-block product-card-cta-btn" style="flex: 1; min-width: 0; text-align:center;">
+                                                🧩 {{ __('messages.offers_customize_and_buy') }}
+                                            </a>
+                                        @else
+                                            <form action="{{ route('cart.add-offer') }}" method="POST" class="shop-offer-add-form" style="flex: 1; min-width: 0;">
+                                                @csrf
+                                                <input type="hidden" name="offer_id" value="{{ $shopOffer->id }}">
+                                                <input type="hidden" name="quantity" value="1">
+                                                <button type="submit" class="btn btn-primary btn-block product-card-cta-btn">
+                                                    {{ __('messages.buy') }}
+                                                </button>
+                                            </form>
+                                        @endif
+                                        <button type="button" onclick="copyShopOfferLink('{{ $soOfferUrl }}', this)" class="btn btn-outline product-card-wish-btn" title="{{ __('messages.offers_share_link') }}" aria-label="{{ __('messages.offers_share_link') }}">
+                                            🔗
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        @else
+                            @php $product = $shopCard['model']; @endphp
+                            <div class="product-card animate-fade-in-up">
+                                <a href="{{ route('product.show', $product->slug) }}" class="product-card-image" onmouseenter="let v=this.querySelector('video'); if(v) v.play()" onmouseleave="let v=this.querySelector('video'); if(v) { v.pause(); v.currentTime = 0; }">
+                                    @if(is_array($product->videos) && count($product->videos) > 0)
+                                        <video src="{{ asset('uploads/' . $product->videos[0]) }}" muted loop playsinline preload="none" class="hover-video"></video>
+                                    @endif
+                                    @if($product->image)
+                                        <img src="{{ asset('uploads/' . $product->image) }}" alt="{{ $product->translated_name }}" width="400" height="400" @if($loop->index >= 4) loading="lazy" @endif decoding="async">
+                                    @else
+                                        <div class="img-placeholder">🛍️</div>
+                                    @endif
+                                    @if($product->isOnSale())
+                                        <span class="product-card-badge badge-sale">-{{ $product->discount_percent }}%</span>
+                                    @elseif($product->created_at->diffInDays(now()) < 7)
+                                        <span class="product-card-badge badge-new">{{ __('messages.new_badge') }}</span>
+                                    @endif
+                                    @if(!$product->isInStock())
+                                        <span class="product-card-badge badge-out">{{ __('messages.sold_out') }}</span>
+                                    @endif
+                                </a>
+                                <div class="product-card-body product-card-body-pad">
+                                    @if($product->gender_label || $product->ml_label || ($product->approved_reviews_count ?? 0) > 0)
+                                        <div class="shop-card-meta-row">
+                                            @if($product->gender_label)
+                                                <span class="pill-badge {{ $product->gender === 'male' ? 'pill-male' : ($product->gender === 'female' ? 'pill-female' : 'pill-unisex') }}" style="font-size:0.66rem; padding:2px 7px;">{{ $product->gender === 'male' ? '♂' : ($product->gender === 'female' ? '♀' : '⚧') }} {{ __('messages.' . strtolower($product->gender)) }}</span>
+                                            @endif
+                                            @if($product->ml_label)
+                                                <span class="pill-badge pill-size" style="font-size:0.66rem; padding:2px 7px;">🧴 {{ $product->ml_label }}</span>
+                                            @endif
+                                            @if(($product->approved_reviews_count ?? 0) > 0)
+                                                <span class="pill-badge" style="font-size:0.66rem; padding:2px 7px; background:rgba(245,158,11,0.14); color:#fbbf24; border:1px solid rgba(245,158,11,0.32);">★ {{ number_format((float) $product->approved_reviews_avg_rating, 1) }} ({{ (int) $product->approved_reviews_count }})</span>
+                                            @endif
+                                        </div>
+                                    @endif
+                                    <h3 class="product-card-title" style="margin-bottom: 6px; font-size: 1.02rem; font-weight: 600; letter-spacing: -0.2px;">
+                                        <a href="{{ route('product.show', $product->slug) }}">{{ $product->translated_name }}</a>
+                                    </h3>
+                                    @if($product->scent_notes)
+                                        <p class="shop-card-notes" title="{{ $product->scent_notes }}">🌿 {{ $product->scent_notes }}</p>
+                                    @endif
+                                    <div class="product-card-price" style="margin-bottom: 14px; display: flex; gap: 6px; align-items: center;">
+                                        <span class="price-current" style="font-weight: 800; font-size: 1.1rem; color: var(--accent-primary);">৳{{ number_format($product->display_price, 2) }}</span>
+                                        @if($product->isOnSale())
+                                            <span class="price-original" style="text-decoration: line-through; color: var(--text-muted); font-size: 0.84rem;">৳{{ number_format($product->price, 2) }}</span>
+                                        @endif
+                                    </div>
+                                    <div class="product-card-actions" style="margin-top: auto; display: flex; gap: 6px;">
+                                        <form action="{{ route('cart.add', $product->id) }}" method="POST" style="flex: 1; min-width: 0;">
                                             @csrf
-                                            <input type="hidden" name="offer_id" value="{{ $shopOffer->id }}">
                                             <input type="hidden" name="quantity" value="1">
-                                            <button type="submit" class="btn btn-primary btn-block product-card-cta-btn">
-                                                {{ __('messages.buy') }}
+                                            <button type="submit" class="btn btn-primary btn-block product-card-cta-btn" {{ !$product->isInStock() ? 'disabled' : '' }}>
+                                                {{ $product->isInStock() ? __('messages.buy') : __('messages.out_of_stock') }}
                                             </button>
                                         </form>
-                                    @endif
-                                    <button type="button" onclick="copyShopOfferLink('{{ $soOfferUrl }}', this)" class="btn btn-outline product-card-wish-btn" title="{{ __('messages.offers_share_link') }}" aria-label="{{ __('messages.offers_share_link') }}">
-                                        🔗
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    @endforeach
-
-                    @foreach($products as $product)
-                        <div class="product-card animate-fade-in-up">
-                            <a href="{{ route('product.show', $product->slug) }}" class="product-card-image" onmouseenter="let v=this.querySelector('video'); if(v) v.play()" onmouseleave="let v=this.querySelector('video'); if(v) { v.pause(); v.currentTime = 0; }">
-                                @if(is_array($product->videos) && count($product->videos) > 0)
-                                    <video src="{{ asset('uploads/' . $product->videos[0]) }}" muted loop playsinline preload="none" class="hover-video"></video>
-                                @endif
-                                @if($product->image)
-                                    <img src="{{ asset('uploads/' . $product->image) }}" alt="{{ $product->translated_name }}" width="400" height="400" @if($loop->index >= 4) loading="lazy" @endif decoding="async">
-                                @else
-                                    <div class="img-placeholder">🛍️</div>
-                                @endif
-                                @if($product->isOnSale())
-                                    <span class="product-card-badge badge-sale">-{{ $product->discount_percent }}%</span>
-                                @elseif($product->created_at->diffInDays(now()) < 7)
-                                    <span class="product-card-badge badge-new">{{ __('messages.new_badge') }}</span>
-                                @endif
-                                @if(!$product->isInStock())
-                                    <span class="product-card-badge badge-out">{{ __('messages.sold_out') }}</span>
-                                @endif
-                            </a>
-                            <div class="product-card-body product-card-body-pad">
-                                @if($product->gender_label || $product->ml_label || ($product->approved_reviews_count ?? 0) > 0)
-                                    <div class="shop-card-meta-row">
-                                        @if($product->gender_label)
-                                            <span class="pill-badge {{ $product->gender === 'male' ? 'pill-male' : ($product->gender === 'female' ? 'pill-female' : 'pill-unisex') }}" style="font-size:0.66rem; padding:2px 7px;">{{ $product->gender === 'male' ? '♂' : ($product->gender === 'female' ? '♀' : '⚧') }} {{ __('messages.' . strtolower($product->gender)) }}</span>
-                                        @endif
-                                        @if($product->ml_label)
-                                            <span class="pill-badge pill-size" style="font-size:0.66rem; padding:2px 7px;">🧴 {{ $product->ml_label }}</span>
-                                        @endif
-                                        @if(($product->approved_reviews_count ?? 0) > 0)
-                                            <span class="pill-badge" style="font-size:0.66rem; padding:2px 7px; background:rgba(245,158,11,0.14); color:#fbbf24; border:1px solid rgba(245,158,11,0.32);">★ {{ number_format((float) $product->approved_reviews_avg_rating, 1) }} ({{ (int) $product->approved_reviews_count }})</span>
-                                        @endif
-                                    </div>
-                                @endif
-                                <h3 class="product-card-title" style="margin-bottom: 6px; font-size: 1.02rem; font-weight: 600; letter-spacing: -0.2px;">
-                                    <a href="{{ route('product.show', $product->slug) }}">{{ $product->translated_name }}</a>
-                                </h3>
-                                @if($product->scent_notes)
-                                    <p class="shop-card-notes" title="{{ $product->scent_notes }}">🌿 {{ $product->scent_notes }}</p>
-                                @endif
-                                <div class="product-card-price" style="margin-bottom: 14px; display: flex; gap: 6px; align-items: center;">
-                                    <span class="price-current" style="font-weight: 800; font-size: 1.1rem; color: var(--accent-primary);">৳{{ number_format($product->display_price, 2) }}</span>
-                                    @if($product->isOnSale())
-                                        <span class="price-original" style="text-decoration: line-through; color: var(--text-muted); font-size: 0.84rem;">৳{{ number_format($product->price, 2) }}</span>
-                                    @endif
-                                </div>
-                                <div class="product-card-actions" style="margin-top: auto; display: flex; gap: 6px;">
-                                    <form action="{{ route('cart.add', $product->id) }}" method="POST" style="flex: 1; min-width: 0;">
-                                        @csrf
-                                        <input type="hidden" name="quantity" value="1">
-                                        <button type="submit" class="btn btn-primary btn-block product-card-cta-btn" {{ !$product->isInStock() ? 'disabled' : '' }}>
-                                            {{ $product->isInStock() ? __('messages.buy') : __('messages.out_of_stock') }}
+                                        <button type="button" onclick="toggleWishlist({{ $product->id }}, this)" class="btn btn-outline product-card-wish-btn" title="{{ __('messages.wishlist') }}" aria-label="{{ __('messages.add_to_wishlist') }}">
+                                            <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
                                         </button>
-                                    </form>
-                                    <button type="button" onclick="toggleWishlist({{ $product->id }}, this)" class="btn btn-outline product-card-wish-btn" title="{{ __('messages.wishlist') }}" aria-label="{{ __('messages.add_to_wishlist') }}">
-                                        <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
-                                    </button>
+                                    </div>
                                 </div>
                             </div>
-                        </div>
+                        @endif
                     @endforeach
                 </div>
 

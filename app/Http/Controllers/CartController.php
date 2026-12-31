@@ -198,9 +198,12 @@ class CartController extends Controller
         $cart = session()->get('cart', []);
         $qty = max(1, (int) $request->input('quantity', 1));
 
+        $comboShareUrl = CartService::buildCustomComboShareUrl($pack->id, $selectedPerfumes, $bottleType);
+
         if (isset($cart[$cartKey])) {
             $cart[$cartKey]['quantity'] += $qty;
             $cart[$cartKey]['bottle_type'] = $bottleType;
+            $cart[$cartKey]['share_url'] = $comboShareUrl;
         } else {
             $cart[$cartKey] = [
                 'type' => 'combo',
@@ -212,6 +215,7 @@ class CartController extends Controller
                 'delivery_charge' => $pack->delivery_charge !== null ? (float) $pack->delivery_charge : null,
                 'image' => $pack->image,
                 'selected_perfumes' => $selectedPerfumes,
+                'share_url' => $comboShareUrl,
                 'quantity' => $qty,
             ];
         }
@@ -302,6 +306,8 @@ class CartController extends Controller
         $includedItems = [];
         $neededStockByProduct = [];
         $productsById = [];
+        $fixedBottleOverridesForUrl = [];
+        $slotSelectionsForUrl = [];
 
         // 1. Validate fixed products included in this offer
         foreach ($offer->products as $fixedProd) {
@@ -317,6 +323,10 @@ class CartController extends Controller
                 $rawFixedBottles[$fixedProd->id] ?? null,
                 $fixedProd
             );
+
+            if ($fixedProd->resolvedBottleTypeOption() === 'both' && $bottleType && $bottleType !== $fixedProd->resolvedDefaultBottleType()) {
+                $fixedBottleOverridesForUrl[$fixedProd->id] = $bottleType;
+            }
 
             $includedItems[] = [
                 'product_id' => $fixedProd->id,
@@ -361,6 +371,11 @@ class CartController extends Controller
                     $chosenProduct
                 );
 
+                $slotSelectionsForUrl[$idx] = [
+                    'product_id' => $chosenProduct->id,
+                    'bottle_type' => $bottleType,
+                ];
+
                 $includedItems[] = [
                     'product_id' => $chosenProduct->id,
                     'name' => $chosenProduct->name,
@@ -385,6 +400,8 @@ class CartController extends Controller
             }
         }
 
+        $offerShareUrl = $offer->buildShareUrl($slotSelectionsForUrl, $fixedBottleOverridesForUrl);
+
         $signature = array_map(fn ($r) => [
             'id' => $r['product_id'],
             'q' => $r['qty'],
@@ -396,6 +413,7 @@ class CartController extends Controller
         $cart = session()->get('cart', []);
         if (isset($cart[$cartKey])) {
             $cart[$cartKey]['quantity'] = min(99, (int) $cart[$cartKey]['quantity'] + $qty);
+            $cart[$cartKey]['share_url'] = $offerShareUrl;
         } else {
             $cart[$cartKey] = [
                 'type' => 'offer',
@@ -405,6 +423,7 @@ class CartController extends Controller
                 'delivery_charge' => $offer->delivery_charge !== null ? (float) $offer->delivery_charge : null,
                 'image' => $offer->image,
                 'included_items' => $includedItems,
+                'share_url' => $offerShareUrl,
                 'quantity' => $qty,
             ];
         }

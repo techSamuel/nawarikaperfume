@@ -46,6 +46,7 @@
             $fixedDefs[$fpItem->id] = [
                 'option' => $fpItem->resolvedBottleTypeOption(),
                 'default' => $fpItem->resolvedDefaultBottleType(),
+                'name' => $fpItem->name,
             ];
         }
         $offersClientConfig[$of->id] = [
@@ -58,6 +59,21 @@
             'fixedDefaults' => $fixedDefs,
         ];
     }
+
+    $offerListBuyWaEnabled = ($settings['buy_via_whatsapp_enabled'] ?? '1') === '1';
+    $offerListRawWa = trim((string) ($settings['whatsapp_number'] ?? ($settings['contact_phone'] ?? '')));
+    $offerListWaDigits = preg_replace('/[^0-9]/', '', $offerListRawWa);
+    if (strlen($offerListWaDigits) === 11 && str_starts_with($offerListWaDigits, '01')) {
+        $offerListWaDigits = '88' . $offerListWaDigits;
+    }
+    $showOfferListWa = $offerListBuyWaEnabled && $offerListWaDigits !== '';
+
+    $offerListBuyMsgEnabled = ($settings['buy_via_messenger_enabled'] ?? '1') === '1';
+    $offerListRawMsg = trim((string) ($settings['messenger_username'] ?? ''));
+    $showOfferListMsg = $offerListBuyMsgEnabled && $offerListRawMsg !== '';
+    $offerListMsgBase = $showOfferListMsg
+        ? (preg_match('/^https?:\/\//i', $offerListRawMsg) ? rtrim($offerListRawMsg, '/') : ('https://m.me/' . ltrim($offerListRawMsg, '@/')))
+        : '';
 
     $offerUiStrings = [
         'orderNow' => __('messages.offers_order_now'),
@@ -358,6 +374,21 @@
                                     @endif
                                 </button>
 
+                                @if($showOfferListWa || $showOfferListMsg)
+                                    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+                                        @if($showOfferListWa)
+                                            <button type="button" onclick="orderOfferCardViaChat({{ $offer->id }}, 'whatsapp')" class="btn btn-sm btn-chat-wa" style="flex:1; min-width:130px; padding:8px 10px; font-size:0.78rem; justify-content:center;">
+                                                🟢 {{ app()->getLocale() === 'bn' ? __('messages.buy_via_whatsapp') : ($settings['buy_via_whatsapp_label'] ?? __('messages.buy_via_whatsapp')) }}
+                                            </button>
+                                        @endif
+                                        @if($showOfferListMsg)
+                                            <button type="button" onclick="orderOfferCardViaChat({{ $offer->id }}, 'messenger')" class="btn btn-sm btn-chat-msg" style="flex:1; min-width:130px; padding:8px 10px; font-size:0.78rem; justify-content:center;">
+                                                🔵 {{ app()->getLocale() === 'bn' ? __('messages.buy_via_messenger') : ($settings['buy_via_messenger_label'] ?? __('messages.buy_via_messenger')) }}
+                                            </button>
+                                        @endif
+                                    </div>
+                                @endif
+
                                 <div class="offer-card-share-row">
                                     <a href="{{ route('offers.show', $offer->slug) }}"
                                        id="offerViewLink_{{ $offer->id }}"
@@ -577,6 +608,85 @@
         const qs = params.toString();
         return qs ? `${cfg.baseUrl}?${qs}` : cfg.baseUrl;
     }
+
+    window.orderOfferCardViaChat = function(offerId, channel) {
+        const cfg = OFFERS_CFG[offerId];
+        if (!cfg) return;
+        const shareUrl = buildOfferCardShareUrl(offerId);
+        const lines = [
+            'Assalamu Alaikum! I want to order this Special Offer:',
+            `Offer: ${cfg.title}`,
+            `Price: ৳${Math.round(cfg.price)}`,
+        ];
+
+        const fixedEntries = Object.entries(cfg.fixedDefaults || {});
+        if (fixedEntries.length > 0) {
+            const fixedText = fixedEntries.map(([pid, meta]) => {
+                const inp = document.getElementById(`fixedBottleInput_${offerId}_${pid}`);
+                const cur = inp ? inp.value : meta.default;
+                const bt = cur === 'roll_on' ? 'Roll-on' : 'Spray';
+                return `${meta.name} (${bt})`;
+            }).join(', ');
+            lines.push(`Included: ${fixedText}`);
+        }
+
+        const slotEntries = (cfg.slots || []).map(slot => {
+            const pick = selectedSlots[offerId]?.[slot.index];
+            if (!pick || !pick.product) return `${slot.label}: (Not selected yet)`;
+            const bt = pick.bottleType === 'roll_on' ? 'Roll-on' : 'Spray';
+            return `${slot.label}: ${pick.product.name} (${bt})`;
+        });
+        if (slotEntries.length > 0) {
+            lines.push(`Custom Picks:\n${slotEntries.map(s => '• ' + s).join('\n')}`);
+        }
+        lines.push(`Link: ${shareUrl}`);
+        const message = lines.join('\n');
+
+        try {
+            const chatEventId = 'chat_' + channel + '_offer_' + offerId + '_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+            const offerCapiId = 'offer_' + offerId;
+            if (typeof fbq === 'function') {
+                fbq('track', 'Contact', {
+                    content_name: cfg.title,
+                    content_ids: [offerCapiId],
+                    contents: [{ id: offerCapiId, quantity: 1, item_price: Number(cfg.price) }],
+                    content_type: 'product',
+                    value: Number(cfg.price),
+                    currency: 'BDT',
+                    contact_channel: channel
+                }, { eventID: chatEventId });
+            }
+            fetch('{{ route("api.meta.chat-order") }}', {
+                method: 'POST',
+                keepalive: true,
+                headers: Object.assign({
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    'Accept': 'application/json'
+                }, window.sendMetaHeaders ? window.sendMetaHeaders() : {}),
+                body: JSON.stringify({
+                    channel: channel,
+                    event_id: chatEventId,
+                    product_id: offerCapiId,
+                    product_name: cfg.title,
+                    value: Number(cfg.price),
+                    quantity: 1
+                })
+            }).catch(() => {});
+        } catch (e) {}
+
+        const waDigits = @json($offerListWaDigits ?? '');
+        const msgBase = @json($offerListMsgBase ?? '');
+        if (channel === 'whatsapp' && waDigits) {
+            window.open('https://wa.me/' + waDigits + '?text=' + encodeURIComponent(message), '_blank', 'noopener');
+        } else if (channel === 'messenger' && msgBase) {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(message).catch(() => {});
+            }
+            if (typeof showToast === 'function') showToast(@json(__('messages.combo_details_copied')), 'info');
+            window.open(msgBase + (msgBase.includes('?') ? '&' : '?') + 'text=' + encodeURIComponent(message), '_blank', 'noopener');
+        }
+    };
 
     window.copyOfferCardShareLink = function(offerId, btn) {
         const url = buildOfferCardShareUrl(offerId);

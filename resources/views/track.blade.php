@@ -133,9 +133,12 @@ function handlePublicTrack(e) {
                     <div style="background: var(--bg-glass); border-radius: var(--radius-md); padding: 16px; margin-top: 16px;">
                         <div style="font-size: 0.85rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 10px;">${TRACK_I18N.orderedItems}</div>
                         ${order.items.map(item => `
-                            <div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 0; font-size: 0.9rem;">
-                                <span>${item.name} <strong style="color: var(--accent-primary);">× ${item.qty}</strong></span>
-                                <span style="font-weight: 600;">${item.total}</span>
+                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; font-size: 0.9rem;">
+                                <span>
+                                    ${item.name} <strong style="color: var(--accent-primary);">× ${item.qty}</strong>
+                                    ${item.share_url ? `<a href="${item.share_url}" target="_blank" rel="noopener" style="margin-left: 6px; font-size: 0.76rem; font-weight: 700; color: var(--accent-primary); text-decoration: underline;">🔗 View ↗</a>` : ''}
+                                </span>
+                                <span style="font-weight: 600; white-space: nowrap;">${item.total}</span>
                             </div>
                         `).join('')}
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-color); font-weight: 800; font-size: 1rem;">

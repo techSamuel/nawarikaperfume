@@ -362,6 +362,37 @@
                         @endif
                     </button>
 
+                    @php
+                        $offerBuyWaEnabled = ($settings['buy_via_whatsapp_enabled'] ?? '1') === '1';
+                        $offerRawWa = trim((string) ($settings['whatsapp_number'] ?? ($settings['contact_phone'] ?? '')));
+                        $offerWaDigits = preg_replace('/[^0-9]/', '', $offerRawWa);
+                        if (strlen($offerWaDigits) === 11 && str_starts_with($offerWaDigits, '01')) {
+                            $offerWaDigits = '88' . $offerWaDigits;
+                        }
+                        $showOfferWa = $offerBuyWaEnabled && $offerWaDigits !== '';
+
+                        $offerBuyMsgEnabled = ($settings['buy_via_messenger_enabled'] ?? '1') === '1';
+                        $offerRawMsg = trim((string) ($settings['messenger_username'] ?? ''));
+                        $showOfferMsg = $offerBuyMsgEnabled && $offerRawMsg !== '';
+                        $offerMsgBase = $showOfferMsg
+                            ? (preg_match('/^https?:\/\//i', $offerRawMsg) ? rtrim($offerRawMsg, '/') : ('https://m.me/' . ltrim($offerRawMsg, '@/')))
+                            : '';
+                    @endphp
+                    @if($showOfferWa || $showOfferMsg)
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            @if($showOfferWa)
+                                <button type="button" onclick="orderOfferViaChat('whatsapp')" class="btn btn-sm btn-chat-wa" style="flex:1; min-width:150px; padding:10px 14px; font-size:0.84rem; justify-content:center;">
+                                    🟢 {{ app()->getLocale() === 'bn' ? __('messages.buy_via_whatsapp') : ($settings['buy_via_whatsapp_label'] ?? __('messages.buy_via_whatsapp')) }}
+                                </button>
+                            @endif
+                            @if($showOfferMsg)
+                                <button type="button" onclick="orderOfferViaChat('messenger')" class="btn btn-sm btn-chat-msg" style="flex:1; min-width:150px; padding:10px 14px; font-size:0.84rem; justify-content:center;">
+                                    🔵 {{ app()->getLocale() === 'bn' ? __('messages.buy_via_messenger') : ($settings['buy_via_messenger_label'] ?? __('messages.buy_via_messenger')) }}
+                                </button>
+                            @endif
+                        </div>
+                    @endif
+
                     {{-- SHAREABLE / CUSTOMIZABLE LINK CARD --}}
                     <div class="offer-share-box">
                         <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
@@ -860,6 +891,81 @@
             const inp = document.getElementById('offerLiveShareUrl');
             if (inp) { inp.select(); document.execCommand('copy'); }
             finish();
+        }
+    };
+
+    window.orderOfferViaChat = function(channel) {
+        const shareUrl = buildLiveShareUrl();
+        const lines = [];
+        lines.push(`Assalamu Alaikum! I want to order this Special Offer:`);
+        lines.push(`Offer: ${CFG.title}`);
+        lines.push(`Price: ৳${Math.round(CFG.price)}`);
+
+        const fixedEntries = Object.entries(CFG.fixedDefaults || {});
+        if (fixedEntries.length > 0) {
+            const fixedText = fixedEntries.map(([pid, meta]) => {
+                const bt = (fixedBottles[pid] || meta.default) === 'roll_on' ? 'Roll-on' : 'Spray';
+                return `${meta.name} (${bt})`;
+            }).join(', ');
+            lines.push(`Included: ${fixedText}`);
+        }
+
+        const slotEntries = (CFG.slots || []).map(slot => {
+            const pick = selectedSlots[slot.index];
+            if (!pick || !pick.product) return `${slot.label}: (Not selected yet)`;
+            const bt = pick.bottleType === 'roll_on' ? 'Roll-on' : 'Spray';
+            return `${slot.label}: ${pick.product.name} (${bt})`;
+        });
+        if (slotEntries.length > 0) {
+            lines.push(`Custom Picks:\n${slotEntries.map(s => '• ' + s).join('\n')}`);
+        }
+
+        lines.push(`Link: ${shareUrl}`);
+        const message = lines.join('\n');
+
+        try {
+            const chatEventId = 'chat_' + channel + '_offer_' + CFG.id + '_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+            const offerCapiId = 'offer_' + CFG.id;
+            if (typeof fbq === 'function') {
+                fbq('track', 'Contact', {
+                    content_name: CFG.title,
+                    content_ids: [offerCapiId],
+                    contents: [{ id: offerCapiId, quantity: 1, item_price: Number(CFG.price) }],
+                    content_type: 'product',
+                    value: Number(CFG.price),
+                    currency: 'BDT',
+                    contact_channel: channel
+                }, { eventID: chatEventId });
+            }
+            fetch('{{ route("api.meta.chat-order") }}', {
+                method: 'POST',
+                keepalive: true,
+                headers: Object.assign({
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    'Accept': 'application/json'
+                }, window.sendMetaHeaders ? window.sendMetaHeaders() : {}),
+                body: JSON.stringify({
+                    channel: channel,
+                    event_id: chatEventId,
+                    product_id: offerCapiId,
+                    product_name: CFG.title,
+                    value: Number(CFG.price),
+                    quantity: 1
+                })
+            }).catch(() => {});
+        } catch (e) {}
+
+        const waDigits = @json($offerWaDigits ?? '');
+        const msgBase = @json($offerMsgBase ?? '');
+        if (channel === 'whatsapp' && waDigits) {
+            window.open('https://wa.me/' + waDigits + '?text=' + encodeURIComponent(message), '_blank', 'noopener');
+        } else if (channel === 'messenger' && msgBase) {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(message).catch(() => {});
+            }
+            if (typeof showToast === 'function') showToast(@json(__('messages.combo_details_copied')), 'info');
+            window.open(msgBase + (msgBase.includes('?') ? '&' : '?') + 'text=' + encodeURIComponent(message), '_blank', 'noopener');
         }
     };
 

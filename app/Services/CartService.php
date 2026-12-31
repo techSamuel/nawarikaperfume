@@ -75,6 +75,39 @@ class CartService
         return 'combo_' . $packId . '_' . substr(md5(json_encode($selectedQuantities)), 0, 10) . $suffix;
     }
 
+    /**
+     * Build a canonical shareable /custom-combo URL encoding pack, bottle type, and selected perfume quantities.
+     */
+    public static function buildCustomComboShareUrl(int $packId, array $selectedPerfumes, ?string $bottleType = null): string
+    {
+        $base = route('custom-combo.index');
+        $query = [];
+        if ($packId > 0) {
+            $query['pack'] = $packId;
+        }
+        if ($bottleType === self::BOTTLE_ROLL_ON) {
+            $query['b'] = 'r';
+        }
+        $tokens = [];
+        foreach ($selectedPerfumes as $key => $entry) {
+            if (is_array($entry)) {
+                $pid = (int) ($entry['id'] ?? $key);
+                $qty = max(1, (int) ($entry['qty'] ?? 1));
+            } else {
+                $pid = (int) $key;
+                $qty = max(1, (int) $entry);
+            }
+            if ($pid > 0) {
+                $tokens[] = $pid . ':' . $qty;
+            }
+        }
+        if (!empty($tokens)) {
+            $query['p'] = implode(',', $tokens);
+        }
+
+        return empty($query) ? $base : ($base . '?' . http_build_query($query));
+    }
+
     public static function formatOrderItemName(string $baseName, ?string $bottleType, ?string $subtitle = null): string
     {
         $displayName = $baseName;
@@ -182,6 +215,10 @@ class CartService
                 $subtotal += $lineTotal;
                 $count += $qty;
 
+                $offerShareUrl = !empty($item['share_url'])
+                    ? (string) $item['share_url']
+                    : ($offer ? route('offers.show', $offer->slug) : route('offers.index'));
+
                 $items[] = [
                     'key' => (string) $key,
                     'type' => 'offer',
@@ -197,7 +234,8 @@ class CartService
                     'bottle_type_label' => null,
                     'selected_perfumes' => [],
                     'image_url' => $imageUrl,
-                    'url' => route('offers.index'),
+                    'url' => $offerShareUrl,
+                    'share_url' => $offerShareUrl,
                     'price' => $price,
                     'quantity' => $qty,
                     'max_qty' => 99,
@@ -250,6 +288,8 @@ class CartService
                     : in_array(strtolower(preg_replace('/\s+/', '', (string) ($item['bottle_size'] ?? ''))), ['6ml', '15ml'], true);
                 $bottleType = self::normalizeBottleType($item['bottle_type'] ?? null, $supportsRollOn);
 
+                $comboShareUrl = self::buildCustomComboShareUrl($packId, $selectedPerfumes, $bottleType);
+
                 $items[] = [
                     'key' => (string) $key,
                     'type' => 'combo',
@@ -263,7 +303,8 @@ class CartService
                     'bottle_type_label' => self::bottleTypeLabel($bottleType),
                     'selected_perfumes' => $selectedPerfumes,
                     'image_url' => $imageUrl,
-                    'url' => route('home') . '#custom-combo-builder',
+                    'url' => $comboShareUrl,
+                    'share_url' => $comboShareUrl,
                     'price' => $price,
                     'quantity' => $qty,
                     'max_qty' => 99,
@@ -301,6 +342,7 @@ class CartService
                     'selected_perfumes' => [],
                     'image_url' => $product->image ? asset('uploads/' . $product->image) : null,
                     'url' => route('product.show', $product->slug),
+                    'share_url' => route('product.show', $product->slug),
                     'price' => $price,
                     'quantity' => $qty,
                     'max_qty' => max(1, (int) $product->stock),

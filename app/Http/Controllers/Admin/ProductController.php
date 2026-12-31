@@ -437,7 +437,7 @@ class ProductController extends Controller
     }
 
     /**
-     * Display the Product Organizer page to organize product serials.
+     * Display the Product Organizer page to organize product & shop-offer serials.
      */
     public function organizer(Request $request)
     {
@@ -448,47 +448,136 @@ class ProductController extends Controller
         $featuredCount = Product::featured()->count();
         $totalProducts = Product::count();
 
-        $query = Product::with('category');
+        $hasOffersTable = \Illuminate\Support\Facades\Schema::hasTable('offers');
+        $hasShowInShopCol = $hasOffersTable && \Illuminate\Support\Facades\Schema::hasColumn('offers', 'show_in_shop');
+        $totalOffersCount = $hasOffersTable ? \App\Models\Offer::count() : 0;
+        $shopOffersCount = $hasShowInShopCol ? \App\Models\Offer::forShop()->count() : 0;
+
+        $products = collect();
+        $offers = collect();
 
         if ($scope === 'featured') {
-            $products = $query->featured()
+            $products = Product::with('category')
+                ->featured()
                 ->orderBy('featured_order', 'asc')
                 ->orderBy('id', 'asc')
                 ->get();
+        } elseif ($scope === 'offers') {
+            if ($hasOffersTable) {
+                $offers = \App\Models\Offer::with(['products', 'shopCategory'])
+                    ->orderBy('sort_order', 'asc')
+                    ->orderBy('id', 'asc')
+                    ->get();
+            }
         } elseif ($scope === 'category') {
+            $query = Product::with('category');
             if ($selectedCategoryId) {
                 $query->where('category_id', $selectedCategoryId);
             } elseif ($categories->isNotEmpty()) {
-                // Default to first category if none selected
                 $selectedCategoryId = $categories->first()->id;
                 $query->where('category_id', $selectedCategoryId);
             }
             $products = $query->orderBy('sort_order', 'asc')
                 ->orderBy('id', 'asc')
                 ->get();
+
+            if ($hasShowInShopCol && $selectedCategoryId) {
+                $offers = \App\Models\Offer::with(['products', 'shopCategory'])
+                    ->forShop()
+                    ->where('shop_category_id', (int) $selectedCategoryId)
+                    ->orderBy('sort_order', 'asc')
+                    ->orderBy('id', 'asc')
+                    ->get();
+            }
         } else {
-            // All products
+            // All products + shop-listed offers together in unified serial order
             $scope = 'all';
+            $query = Product::with('category');
             if ($selectedCategoryId) {
                 $query->where('category_id', $selectedCategoryId);
             }
             $products = $query->orderBy('sort_order', 'asc')
                 ->orderBy('id', 'asc')
                 ->get();
+
+            if ($hasShowInShopCol) {
+                $offerQuery = \App\Models\Offer::with(['products', 'shopCategory'])->forShop();
+                if ($selectedCategoryId) {
+                    $offerQuery->where('shop_category_id', (int) $selectedCategoryId);
+                }
+                $offers = $offerQuery->orderBy('sort_order', 'asc')
+                    ->orderBy('id', 'asc')
+                    ->get();
+            }
         }
+
+        // Build unified organizer rows sorted by effective serial order
+        $organizerItems = collect();
+        foreach ($products as $p) {
+            $organizerItems->push([
+                'kind' => 'product',
+                'id' => $p->id,
+                'name' => $p->name,
+                'name_bn' => $p->name_bn,
+                'category_name' => $p->category ? $p->category->name : 'Uncategorized',
+                'price' => (float) ($p->sale_price ?? $p->price),
+                'image_url' => $p->image ? asset('uploads/' . $p->image) : null,
+                'serial' => $scope === 'featured' ? (int) ($p->featured_order ?? 0) : (int) ($p->sort_order ?? 0),
+                'is_featured' => (bool) $p->is_featured,
+                'is_shop_offer' => false,
+                'is_custom_offer' => false,
+                'badge_text' => null,
+                'status_label' => $p->is_active ? 'Active' : 'Inactive',
+                'edit_url' => route('admin.products.edit', $p),
+                'view_url' => route('product.show', $p->slug),
+            ]);
+        }
+
+        foreach ($offers as $of) {
+            $organizerItems->push([
+                'kind' => 'offer',
+                'id' => $of->id,
+                'name' => $of->title,
+                'name_bn' => $of->badge_text,
+                'category_name' => $of->shopCategory ? ('Offer · ' . $of->shopCategory->name) : 'Special Offer',
+                'price' => (float) $of->offer_price,
+                'image_url' => $of->primary_image_url,
+                'serial' => (int) ($of->sort_order ?? 0),
+                'is_featured' => false,
+                'is_shop_offer' => (bool) ($of->show_in_shop ?? false),
+                'is_custom_offer' => $of->hasBlankSlots(),
+                'badge_text' => $of->badge_text,
+                'status_label' => $of->status_label,
+                'edit_url' => route('admin.offers.edit', $of),
+                'view_url' => route('offers.show', $of->slug),
+            ]);
+        }
+
+        $organizerItems = $organizerItems->sort(function ($a, $b) {
+            if ($a['serial'] !== $b['serial']) {
+                return $a['serial'] <=> $b['serial'];
+            }
+            if ($a['kind'] !== $b['kind']) {
+                return $a['kind'] === 'offer' ? -1 : 1;
+            }
+            return $a['id'] <=> $b['id'];
+        })->values();
 
         return view('admin.products.organizer', compact(
             'products',
+            'organizerItems',
             'categories',
             'scope',
             'selectedCategoryId',
             'featuredCount',
-            'totalProducts'
+            'totalProducts',
+            'totalOffersCount',
+            'shopOffersCount'
         ));
     }
 
     /**
-     * Update the serial / sort orders for products via AJAX.
+     * Update the serial / sort orders for products and offers via AJAX.
      */
     public function updateOrder(Request $request)
     {
@@ -499,33 +588,48 @@ class ProductController extends Controller
             return response()->json(['success' => false, 'message' => 'No order data received.'], 400);
         }
 
-        \Illuminate\Support\Facades\DB::transaction(function () use ($scope, $orders) {
+        $hasOffersTable = \Illuminate\Support\Facades\Schema::hasTable('offers');
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($scope, $orders, $hasOffersTable) {
             foreach ($orders as $key => $item) {
                 $id = is_array($item) ? ($item['id'] ?? null) : $key;
                 $order = is_array($item) ? ($item['order'] ?? 0) : $item;
+                $kind = is_array($item) ? strtolower((string) ($item['kind'] ?? ($scope === 'offers' ? 'offer' : 'product'))) : 'product';
                 $fbProductId = is_array($item) ? ($item['fb_product_id'] ?? null) : null;
 
-                if ($id) {
-                    $update = [];
-                    if ($scope === 'featured') {
-                        $update['featured_order'] = (int) $order;
-                    } else {
-                        $update['sort_order'] = (int) $order;
-                    }
-
-                    if ($fbProductId !== null) {
-                        $trimmed = trim((string)$fbProductId);
-                        $update['fb_product_id'] = ($trimmed !== '') ? $trimmed : null;
-                    }
-
-                    Product::where('id', $id)->update($update);
+                if (!$id) {
+                    continue;
                 }
+
+                if ($kind === 'offer') {
+                    if ($hasOffersTable) {
+                        \App\Models\Offer::where('id', (int) $id)->update(['sort_order' => (int) $order]);
+                    }
+                    continue;
+                }
+
+                $update = [];
+                if ($scope === 'featured') {
+                    $update['featured_order'] = (int) $order;
+                } else {
+                    $update['sort_order'] = (int) $order;
+                }
+
+                if ($fbProductId !== null) {
+                    $trimmed = trim((string) $fbProductId);
+                    $update['fb_product_id'] = ($trimmed !== '') ? $trimmed : null;
+                }
+
+                Product::where('id', (int) $id)->update($update);
             }
         });
 
+        \Illuminate\Support\Facades\Cache::forget('sitemap_xml_v1');
+        \Illuminate\Support\Facades\Cache::forget('home_page_data_v1');
+
         return response()->json([
             'success' => true,
-            'message' => 'Product serial orders updated successfully!'
+            'message' => 'Product & offer serial orders updated successfully!'
         ]);
     }
 

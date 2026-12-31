@@ -168,6 +168,48 @@ class ShopController extends Controller
             }
         }
 
+        // Build unified shop cards list interleaving offers & products in exact Product Organizer / chosen sort order
+        $shopCards = collect();
+        foreach ($shopOffers as $so) {
+            $shopCards->push([
+                'type' => 'offer',
+                'model' => $so,
+                'sort_order' => (int) ($so->sort_order ?? 0),
+                'price' => (float) $so->offer_price,
+                'discount' => (float) $so->discount_percent,
+                'created_ts' => $so->created_at ? $so->created_at->timestamp : 0,
+                'name' => mb_strtolower((string) $so->title),
+                'id' => (int) $so->id,
+            ]);
+        }
+        foreach ($products as $pr) {
+            $shopCards->push([
+                'type' => 'product',
+                'model' => $pr,
+                'sort_order' => (int) ($pr->sort_order ?? 0),
+                'price' => (float) $pr->display_price,
+                'discount' => (float) $pr->discount_percent,
+                'created_ts' => $pr->created_at ? $pr->created_at->timestamp : 0,
+                'name' => mb_strtolower((string) $pr->name),
+                'id' => (int) $pr->id,
+            ]);
+        }
+
+        if ($shopOffers->isNotEmpty()) {
+            $shopCards = $shopCards->sort(function ($a, $b) use ($sort) {
+                return match ($sort) {
+                    'price_low' => $a['price'] <=> $b['price'],
+                    'price_high' => $b['price'] <=> $a['price'],
+                    'discount' => $b['discount'] <=> $a['discount'],
+                    'newest' => $b['created_ts'] <=> $a['created_ts'],
+                    'name' => strcmp($a['name'], $b['name']),
+                    default => ($a['sort_order'] !== $b['sort_order'])
+                        ? ($a['sort_order'] <=> $b['sort_order'])
+                        : (($a['type'] !== $b['type']) ? ($a['type'] === 'offer' ? -1 : 1) : ($a['id'] <=> $b['id'])),
+                };
+            })->values();
+        }
+
         $filterOptions = [
             'genders' => ProductFilterMetadataService::GENDERS,
             'families' => ProductFilterMetadataService::FRAGRANCE_FAMILIES,
@@ -176,7 +218,7 @@ class ShopController extends Controller
             'sizes' => ProductFilterMetadataService::BOTTLE_SIZES,
         ];
 
-        return view('shop', compact('products', 'categories', 'searchEventId', 'filterOptions', 'shopOffers', 'shopOffersTotal'));
+        return view('shop', compact('products', 'categories', 'searchEventId', 'filterOptions', 'shopOffers', 'shopOffersTotal', 'shopCards'));
     }
 
     public function show($slug, ProductSimilarityService $similarityService)
@@ -421,6 +463,29 @@ class ShopController extends Controller
             ->orderBy('sort_order', 'asc')
             ->orderBy('id', 'asc')
             ->get();
+
+        $liveOffers = Schema::hasTable('offers')
+            ? Offer::live()->with(['products', 'shopCategory'])->ordered()->get()
+            : collect();
+
+        // Merge products & live offers in unified Product Organizer sort_order
+        $feedEntries = collect();
+        foreach ($products as $p) {
+            $feedEntries->push(['kind' => 'product', 'sort_order' => (int) ($p->sort_order ?? 0), 'id' => (int) $p->id, 'model' => $p]);
+        }
+        foreach ($liveOffers as $of) {
+            $feedEntries->push(['kind' => 'offer', 'sort_order' => (int) ($of->sort_order ?? 0), 'id' => (int) $of->id, 'model' => $of]);
+        }
+        $feedEntries = $feedEntries->sort(function ($a, $b) {
+            if ($a['sort_order'] !== $b['sort_order']) {
+                return $a['sort_order'] <=> $b['sort_order'];
+            }
+            if ($a['kind'] !== $b['kind']) {
+                return $a['kind'] === 'offer' ? -1 : 1;
+            }
+            return $a['id'] <=> $b['id'];
+        })->values();
+
         $settings = \Illuminate\Support\Facades\Cache::remember('site_settings', 60 * 24, function () {
             return \App\Models\Setting::pluck('value', 'key')->toArray();
         });
@@ -433,8 +498,44 @@ class ShopController extends Controller
         $channel->addChild('link', htmlspecialchars($siteUrl));
         $channel->addChild('description', htmlspecialchars($siteName . ' Product Catalog Feed for Meta Commerce Manager'));
 
-        foreach ($products as $product) {
+        foreach ($feedEntries as $entry) {
             $item = $channel->addChild('item');
+
+            if ($entry['kind'] === 'offer') {
+                /** @var Offer $offer */
+                $offer = $entry['model'];
+                $offerPrice = (float) $offer->offer_price;
+                $origPrice = $offer->effective_original_price;
+                $basePrice = ($origPrice !== null && $origPrice > $offerPrice) ? $origPrice : $offerPrice;
+
+                $rawDesc = strip_tags((string) ($offer->description ?: $offer->title));
+                if (trim($rawDesc) === '') {
+                    $rawDesc = $offer->title;
+                }
+                $imgUrl = $offer->primary_image_url ?: asset('images/placeholder.jpg');
+
+                // Matches Meta Pixel & CAPI content_ids ('offer_' . $offer->id)
+                $item->addChild('g:id', 'offer_' . $offer->id, 'http://base.google.com/ns/1.0');
+                $item->addChild('g:title', htmlspecialchars((string) $offer->title, ENT_XML1 | ENT_QUOTES, 'UTF-8'), 'http://base.google.com/ns/1.0');
+                $item->addChild('g:description', htmlspecialchars(mb_substr($rawDesc, 0, 5000, 'UTF-8'), ENT_XML1 | ENT_QUOTES, 'UTF-8'), 'http://base.google.com/ns/1.0');
+                $item->addChild('g:link', htmlspecialchars(route('offers.show', $offer->slug), ENT_XML1 | ENT_QUOTES, 'UTF-8'), 'http://base.google.com/ns/1.0');
+                $item->addChild('g:image_link', htmlspecialchars($imgUrl, ENT_XML1 | ENT_QUOTES, 'UTF-8'), 'http://base.google.com/ns/1.0');
+                $item->addChild('g:brand', htmlspecialchars($siteName, ENT_XML1 | ENT_QUOTES, 'UTF-8'), 'http://base.google.com/ns/1.0');
+                $item->addChild('g:condition', 'new', 'http://base.google.com/ns/1.0');
+                $item->addChild('g:availability', 'in stock', 'http://base.google.com/ns/1.0');
+                $item->addChild('g:price', number_format($basePrice, 2, '.', '') . ' BDT', 'http://base.google.com/ns/1.0');
+
+                if ($origPrice !== null && $origPrice > $offerPrice) {
+                    $item->addChild('g:sale_price', number_format($offerPrice, 2, '.', '') . ' BDT', 'http://base.google.com/ns/1.0');
+                }
+
+                $prodType = $offer->shopCategory ? $offer->shopCategory->name : 'Special Offers';
+                $item->addChild('g:product_type', htmlspecialchars((string) $prodType, ENT_XML1 | ENT_QUOTES, 'UTF-8'), 'http://base.google.com/ns/1.0');
+                continue;
+            }
+
+            /** @var Product $product */
+            $product = $entry['model'];
 
             // Standard Product ID (matches Content ID in Facebook Commerce & Pixel content_ids)
             $item->addChild('g:id', (string) $product->id, 'http://base.google.com/ns/1.0');
@@ -475,6 +576,27 @@ class ShopController extends Controller
             ->orderBy('sort_order', 'asc')
             ->orderBy('id', 'asc')
             ->get();
+
+        $liveOffers = Schema::hasTable('offers')
+            ? Offer::live()->with(['products.category', 'shopCategory'])->ordered()->get()
+            : collect();
+
+        $gFeedEntries = collect();
+        foreach ($products as $p) {
+            $gFeedEntries->push(['kind' => 'product', 'sort_order' => (int) ($p->sort_order ?? 0), 'id' => (int) $p->id, 'model' => $p]);
+        }
+        foreach ($liveOffers as $of) {
+            $gFeedEntries->push(['kind' => 'offer', 'sort_order' => (int) ($of->sort_order ?? 0), 'id' => (int) $of->id, 'model' => $of]);
+        }
+        $gFeedEntries = $gFeedEntries->sort(function ($a, $b) {
+            if ($a['sort_order'] !== $b['sort_order']) {
+                return $a['sort_order'] <=> $b['sort_order'];
+            }
+            if ($a['kind'] !== $b['kind']) {
+                return $a['kind'] === 'offer' ? -1 : 1;
+            }
+            return $a['id'] <=> $b['id'];
+        })->values();
 
         $settings = \Illuminate\Support\Facades\Cache::remember('site_settings', 60 * 24, function () {
             return \App\Models\Setting::pluck('value', 'key')->toArray();
@@ -522,9 +644,107 @@ class ShopController extends Controller
 
         $saleValidUntil = now()->addYear()->endOfDay()->toIso8601String();
 
-        foreach ($products as $product) {
+        foreach ($gFeedEntries as $gEntry) {
             $item = $dom->createElement('item');
             $channel->appendChild($item);
+
+            if ($gEntry['kind'] === 'offer') {
+                /** @var Offer $offer */
+                $offer = $gEntry['model'];
+                $offerTitle = mb_substr(preg_replace('/\s+/u', ' ', trim((string) $offer->title)), 0, 150, 'UTF-8');
+                $offerRawDesc = strip_tags((string) ($offer->description ?: $offer->title));
+                $offerDesc = mb_substr(trim((string) preg_replace("/\r\n|\r/", "\n", $offerRawDesc)), 0, 5000, 'UTF-8');
+                $offerUrl = route('offers.show', $offer->slug);
+
+                $offerMainImg = $offer->primary_image_url ?: asset('images/placeholder.jpg');
+                $seenOfferImgs = [$offerMainImg => true];
+                $extraOfferImgs = [];
+                foreach ($offer->products as $op) {
+                    if (empty($op->image)) {
+                        continue;
+                    }
+                    $u = asset('uploads/' . $op->image);
+                    if (!isset($seenOfferImgs[$u])) {
+                        $seenOfferImgs[$u] = true;
+                        $extraOfferImgs[] = $u;
+                    }
+                }
+
+                $offerPrice = (float) $offer->offer_price;
+                $offerOrig = $offer->effective_original_price;
+                $offerBasePrice = ($offerOrig !== null && $offerOrig > $offerPrice) ? $offerOrig : $offerPrice;
+
+                $addG($item, 'id', 'offer_' . $offer->id);
+                $addG($item, 'title', $offerTitle);
+                $addG($item, 'description', $offerDesc !== '' ? $offerDesc : $offerTitle);
+                $addG($item, 'link', $offerUrl);
+                $addG($item, 'image_link', $offerMainImg);
+
+                foreach (array_slice($extraOfferImgs, 0, 10) as $extraImg) {
+                    $addG($item, 'additional_image_link', $extraImg);
+                }
+
+                $addG($item, 'availability', 'in_stock');
+                $addG($item, 'price', number_format($offerBasePrice, 2, '.', '') . ' BDT');
+
+                if ($offerOrig !== null && $offerOrig > $offerPrice) {
+                    $addG($item, 'sale_price', number_format($offerPrice, 2, '.', '') . ' BDT');
+                    $validFrom = ($offer->starts_at && $offer->starts_at->lte(now()))
+                        ? $offer->starts_at->copy()->toIso8601String()
+                        : (($offer->updated_at && $offer->updated_at->lte(now()))
+                            ? $offer->updated_at->copy()->startOfDay()->toIso8601String()
+                            : now()->startOfDay()->toIso8601String());
+                    $validUntil = ($offer->expires_at && $offer->expires_at->isFuture())
+                        ? $offer->expires_at->copy()->toIso8601String()
+                        : $saleValidUntil;
+                    $addG($item, 'sale_price_effective_date', $validFrom . '/' . $validUntil);
+                }
+
+                $addG($item, 'brand', $siteName);
+                $addG($item, 'condition', 'new');
+                $addG($item, 'identifier_exists', 'no');
+                $addG($item, 'mpn', $skuPrefix . '-OFFER-' . str_pad((string) $offer->id, 4, '0', STR_PAD_LEFT));
+                $addG($item, 'google_product_category', '479');
+                $addG($item, 'product_type', 'Perfumes > ' . ($offer->shopCategory ? $offer->shopCategory->name : 'Special Offers'));
+
+                $titleLow = mb_strtolower((string) $offer->title);
+                $offerGender = 'unisex';
+                if (preg_match('/\b(men|male|men\'s)\b/i', $titleLow) && !preg_match('/\b(women|female)\b/i', $titleLow)) {
+                    $offerGender = 'male';
+                } elseif (preg_match('/\b(women|female|women\'s)\b/i', $titleLow) && !preg_match('/\b(men|male)\b/i', $titleLow)) {
+                    $offerGender = 'female';
+                }
+                $addG($item, 'gender', $offerGender);
+                $addG($item, 'age_group', 'adult');
+
+                $offerHighlights = [];
+                if ($offer->hasBlankSlots()) {
+                    $offerHighlights[] = 'Customizable special offer — pick ' . count($offer->normalized_blank_slots) . ' favorite fragrance(s)';
+                }
+                if ($offer->products->isNotEmpty()) {
+                    $offerHighlights[] = mb_substr('Includes: ' . $offer->products->pluck('name')->implode(', '), 0, 150, 'UTF-8');
+                }
+                $offerHighlights[] = 'Long-lasting inspired Eau de Parfum crafted for humid weather';
+
+                $offerDeliveryFee = $offer->delivery_charge !== null ? (float) $offer->delivery_charge : $globalDelivery;
+                $offerHighlights[] = $offerDeliveryFee <= 0
+                    ? 'Free Home Delivery across Bangladesh with Cash on Delivery'
+                    : 'Fast nationwide home delivery in Bangladesh with Cash on Delivery';
+
+                foreach (array_slice($offerHighlights, 0, 5) as $ohl) {
+                    $addG($item, 'product_highlight', $ohl);
+                }
+
+                $shippingEl = $dom->createElementNS($gNs, 'g:shipping');
+                $item->appendChild($shippingEl);
+                $addG($shippingEl, 'country', 'BD');
+                $addG($shippingEl, 'service', $offerDeliveryFee <= 0 ? 'Free Home Delivery' : 'Standard Home Delivery');
+                $addG($shippingEl, 'price', number_format(max(0, $offerDeliveryFee), 2, '.', '') . ' BDT');
+                continue;
+            }
+
+            /** @var Product $product */
+            $product = $gEntry['model'];
 
             $title = mb_substr(preg_replace('/\s+/u', ' ', trim((string) $product->name)), 0, 150, 'UTF-8');
             $rawDesc = strip_tags((string) ($product->description ?: $product->name));

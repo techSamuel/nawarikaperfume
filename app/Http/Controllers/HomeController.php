@@ -46,14 +46,98 @@ class HomeController extends Controller
         return view('home', $homeData);
     }
 
-    public function customCombo()
+    public function customCombo(Request $request)
     {
         $comboVariations = ComboBottleVariation::active()->ordered()->get();
         $comboPacks = ComboPack::active()->ordered()->get();
         $comboPerfumes = ComboPerfume::active()->with('stickers')->ordered()->get();
 
+        // Parse optional shared custom combo link params: ?pack=2&b=r&p=5:2,8:1
+        $sharedComboData = [
+            'is_shared' => false,
+            'pack_id' => null,
+            'bottle_type' => null,
+            'perfumes' => [],
+            'meta_description' => null,
+        ];
+
+        $packsById = $comboPacks->keyBy('id');
+        $perfumesById = $comboPerfumes->keyBy('id');
+
+        $reqPackId = (int) $request->query('pack', 0);
+        $targetPack = ($reqPackId > 0 && $packsById->has($reqPackId))
+            ? $packsById->get($reqPackId)
+            : $comboPacks->first();
+
+        $rawPerfumes = trim((string) $request->query('p', ''));
+        $rawBottle = strtolower(trim((string) $request->query('b', '')));
+
+        if ($targetPack && ($reqPackId > 0 || $rawPerfumes !== '' || $rawBottle !== '')) {
+            $prefilledPerfumes = [];
+            $runningQty = 0;
+            $limit = max(1, (int) $targetPack->item_count);
+
+            if ($rawPerfumes !== '') {
+                foreach (explode(',', $rawPerfumes) as $tok) {
+                    $tok = trim($tok);
+                    if ($tok === '') {
+                        continue;
+                    }
+                    $parts = explode(':', $tok, 2);
+                    $pid = (int) $parts[0];
+                    $qty = isset($parts[1]) ? max(1, (int) $parts[1]) : 1;
+                    if ($pid <= 0 || !$perfumesById->has($pid)) {
+                        continue;
+                    }
+                    $remaining = $limit - $runningQty;
+                    if ($remaining <= 0) {
+                        break;
+                    }
+                    $take = min($qty, $remaining);
+                    if (isset($prefilledPerfumes[$pid])) {
+                        $prefilledPerfumes[$pid]['qty'] += $take;
+                    } else {
+                        $perfObj = $perfumesById->get($pid);
+                        $prefilledPerfumes[$pid] = [
+                            'id' => $perfObj->id,
+                            'name' => $perfObj->name,
+                            'qty' => $take,
+                        ];
+                    }
+                    $runningQty += $take;
+                }
+            }
+
+            $resolvedBottle = null;
+            if ($targetPack->supportsRollOn()) {
+                $resolvedBottle = in_array($rawBottle, ['r', 'roll_on', 'rollon'], true) ? 'roll_on' : 'spray';
+            }
+
+            $hasSharedSignal = !empty($prefilledPerfumes)
+                || ($reqPackId > 0 && $packsById->has($reqPackId))
+                || ($resolvedBottle === 'roll_on');
+
+            if ($hasSharedSignal) {
+                $pickedText = collect($prefilledPerfumes)
+                    ->map(fn ($row) => $row['name'] . ($row['qty'] > 1 ? " ×{$row['qty']}" : ''))
+                    ->implode(', ');
+                $btLabel = $resolvedBottle === 'roll_on' ? 'Roll-on' : 'Spray';
+                $metaDesc = $pickedText !== ''
+                    ? "{$targetPack->name} ({$targetPack->bottle_size}, {$btLabel}) — {$pickedText} — Only ৳" . number_format((float) $targetPack->price, 0) . '!'
+                    : "{$targetPack->name} ({$targetPack->item_count} × {$targetPack->bottle_size}) — Only ৳" . number_format((float) $targetPack->price, 0) . '!';
+
+                $sharedComboData = [
+                    'is_shared' => true,
+                    'pack_id' => $targetPack->id,
+                    'bottle_type' => $resolvedBottle,
+                    'perfumes' => array_values($prefilledPerfumes),
+                    'meta_description' => $metaDesc,
+                ];
+            }
+        }
+
         $comboEventId = null;
-        $firstPack = $comboPacks->first();
+        $firstPack = $targetPack ?: $comboPacks->first();
         if ($firstPack) {
             $comboEventId = 'vc_combo_' . bin2hex(random_bytes(6));
             \App\Jobs\SendFacebookCapiEvent::send('ViewContent', [
@@ -71,7 +155,7 @@ class HomeController extends Controller
             ], [], $comboEventId);
         }
 
-        return view('custom-combo', compact('comboVariations', 'comboPacks', 'comboPerfumes', 'comboEventId'));
+        return view('custom-combo', compact('comboVariations', 'comboPacks', 'comboPerfumes', 'comboEventId', 'sharedComboData'));
     }
 
     public function trackPage()
@@ -96,7 +180,7 @@ class HomeController extends Controller
 
         $cleanQuery = preg_replace('/[^\w\-]/', '', $query);
 
-        $orders = Order::with('items')
+        $orders = Order::with('items.product')
             ->where(function ($q) use ($query, $cleanQuery) {
                 $q->where('order_number', 'like', "%{$query}%")
                   ->orWhere('phone', 'like', "%{$query}%")
@@ -145,6 +229,7 @@ class HomeController extends Controller
                         'qty' => $item->quantity,
                         'price' => '৳' . number_format($item->price, 2),
                         'total' => '৳' . number_format($item->price * $item->quantity, 2),
+                        'share_url' => $item->resolved_share_url,
                     ];
                 }),
                 'step' => match($order->status) {

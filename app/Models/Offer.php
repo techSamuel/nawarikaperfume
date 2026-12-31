@@ -86,6 +86,56 @@ class Offer extends Model
     }
 
     /**
+     * Build a clean shareable /offers/{slug} URL encoding optional custom slot picks and fixed bottle overrides.
+     *
+     * @param array<int, array{product_id: int, bottle_type?: ?string}> $slotSelections Keyed by slot index
+     * @param array<int, string> $fixedBottleOverrides Keyed by fixed product_id ('spray'|'roll_on')
+     */
+    public function buildShareUrl(array $slotSelections = [], array $fixedBottleOverrides = []): string
+    {
+        $base = route('offers.show', $this->slug);
+        $query = [];
+
+        $slots = $this->normalized_blank_slots;
+        if (!empty($slots) && !empty($slotSelections)) {
+            $tokens = [];
+            $hasAny = false;
+            foreach ($slots as $slot) {
+                $idx = (int) $slot['index'];
+                $sel = $slotSelections[$idx] ?? null;
+                $pid = is_array($sel) ? (int) ($sel['product_id'] ?? 0) : 0;
+                if ($pid > 0) {
+                    $hasAny = true;
+                    $bCode = (($sel['bottle_type'] ?? null) === 'roll_on') ? 'r' : 's';
+                    $tokens[] = $pid . ':' . $bCode;
+                } else {
+                    $tokens[] = '';
+                }
+            }
+            if ($hasAny) {
+                $query['s'] = implode(',', $tokens);
+            }
+        }
+
+        if (!empty($fixedBottleOverrides)) {
+            $fbPairs = [];
+            foreach ($fixedBottleOverrides as $pid => $bType) {
+                $pidInt = (int) $pid;
+                if ($pidInt <= 0) {
+                    continue;
+                }
+                $bCode = ($bType === 'roll_on' || $bType === 'r') ? 'r' : 's';
+                $fbPairs[] = $pidInt . ':' . $bCode;
+            }
+            if (!empty($fbPairs)) {
+                $query['fb'] = implode(',', $fbPairs);
+            }
+        }
+
+        return empty($query) ? $base : ($base . '?' . http_build_query($query));
+    }
+
+    /**
      * Evaluate whether this shop-enabled offer matches active /shop filter criteria.
      *
      * @param array<string, mixed> $filters

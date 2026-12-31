@@ -45,6 +45,15 @@
     $maleCount = $comboPerfumes->where('gender', 'male')->count();
     $femaleCount = $comboPerfumes->where('gender', 'female')->count();
     $unisexCount = $comboPerfumes->whereNotIn('gender', ['male', 'female'])->count();
+
+    $sharedComboPayload = $sharedComboData ?? [
+        'is_shared' => false,
+        'pack_id' => null,
+        'bottle_type' => null,
+        'perfumes' => [],
+    ];
+    $comboShareBaseUrl = route('custom-combo.index');
+    $isDedicatedComboPage = request()->routeIs('custom-combo.*');
 @endphp
 
 @if($comboEnabled && $comboPacks->count() > 0 && $comboPerfumes->count() > 0)
@@ -149,6 +158,18 @@
 
         {{-- STEP 2: PERFUME PICKER WORKBENCH --}}
         <div class="combo-builder-workbench" id="comboWorkbench">
+            @if(!empty($sharedComboPayload['is_shared']))
+                <div class="offer-shared-banner" id="comboSharedLoadedBanner" style="margin-bottom: 16px;">
+                    <span style="font-size:1.35rem;">✨</span>
+                    <div style="flex:1;">
+                        <strong style="color:#10b981; display:block; font-size:0.92rem;">{{ __('messages.offers_shared_banner_title') }}</strong>
+                        <span style="font-size:0.82rem; color:var(--text-secondary);">{{ __('messages.offers_shared_banner_sub') }}</span>
+                    </div>
+                    <button type="button" class="btn btn-outline btn-sm" style="font-size:0.75rem; white-space:nowrap;" onclick="clearComboSelections()">
+                        ↺ {{ __('messages.reset') }}
+                    </button>
+                </div>
+            @endif
             <div class="combo-workbench-header">
                 <div>
                     <h3 id="comboSelectedPackTitle" style="margin: 0; font-size: 1.15rem; font-weight: 800; color: var(--text-primary);">
@@ -329,6 +350,35 @@
                     </button>
                 </div>
             </form>
+
+            {{-- SHAREABLE CUSTOM COMBO LINK BAR --}}
+            <div class="offer-share-box" style="margin-top: 16px;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                    <div style="font-size:0.86rem; font-weight:800; color:var(--text-primary);">
+                        🔗 {{ __('messages.offers_share_section_title') }}
+                    </div>
+                    <span id="comboShareCustomBadge" class="offer-slot-rule-chip" style="display:none; background:rgba(16,185,129,0.16); color:#10b981; border-color:rgba(16,185,129,0.35);">
+                        ✓ Customized Link Ready
+                    </span>
+                </div>
+                <p style="margin:0; font-size:0.78rem; color:var(--text-secondary); line-height:1.5;">
+                    {{ __('messages.offers_share_section_sub') }}
+                </p>
+                <div class="offer-share-input-row">
+                    <input type="text" readonly id="comboLiveShareUrl" class="form-control" value="{{ $comboShareBaseUrl }}" onclick="this.select()" aria-label="Shareable custom combo link">
+                    <button type="button" id="comboCopyLinkBtn" class="btn btn-primary btn-sm" style="white-space:nowrap; font-weight:700; padding:8px 14px;" onclick="copyComboShareLink(this)">
+                        📋 {{ __('messages.offers_copy_share_link') }}
+                    </button>
+                </div>
+                <div class="offer-share-actions">
+                    <a href="#" id="comboShareWhatsappBtn" target="_blank" rel="noopener" class="offer-share-wa-btn">
+                        💬 {{ __('messages.offers_share_whatsapp') }}
+                    </a>
+                    <button type="button" class="btn btn-outline btn-sm" style="padding:8px 14px; font-size:0.8rem; font-weight:700;" onclick="nativeShareCombo()">
+                        📤 {{ __('messages.offers_share_native') }}
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 </section>
@@ -345,9 +395,90 @@
         const variationImages = @json($variationImagesJson);
         const stickerImages = @json($stickerImagesJson);
         const defaultFallbackImg = @json($defaultImgUrl);
+        const COMBO_SHARE_BASE = @json($comboShareBaseUrl);
+        const IS_DEDICATED_COMBO_PAGE = {{ $isDedicatedComboPage ? 'true' : 'false' }};
+        const SHARED_COMBO_DATA = @json($sharedComboPayload);
+        const COMBO_LINK_COPIED_MSG = @json(__('messages.offers_link_copied'));
         const selectedPerfumes = {}; // { perfumeId: { name, qty } }
 
-        window.setComboBottleType = function (type) {
+        function buildComboShareUrl() {
+            const params = new URLSearchParams();
+            if (activePackId) {
+                params.set('pack', String(activePackId));
+            }
+            if (activePackSupportsRollOn && activeComboBottleType === 'roll_on') {
+                params.set('b', 'r');
+            }
+            const entries = Object.entries(selectedPerfumes);
+            if (entries.length > 0) {
+                params.set('p', entries.map(([pid, item]) => `${pid}:${item.qty}`).join(','));
+            }
+            const qs = params.toString();
+            return qs ? `${COMBO_SHARE_BASE}?${qs}` : COMBO_SHARE_BASE;
+        }
+
+        function syncComboShareUI(pushHistory) {
+            const url = buildComboShareUrl();
+            const input = document.getElementById('comboLiveShareUrl');
+            const waBtn = document.getElementById('comboShareWhatsappBtn');
+            const badge = document.getElementById('comboShareCustomBadge');
+            const entries = Object.values(selectedPerfumes);
+
+            if (input) input.value = url;
+            if (badge) badge.style.display = (entries.length > 0 || activeComboBottleType === 'roll_on') ? 'inline-flex' : 'none';
+
+            if (waBtn) {
+                const bottleLabel = (activePackSupportsRollOn && activeComboBottleType === 'roll_on') ? 'Roll-on' : 'Spray';
+                let msg = `🧪 ${activePackName} (${activePackSize}, ${bottleLabel}) — ৳${Math.round(activePackPrice)}`;
+                if (entries.length > 0) {
+                    msg += '\n\n' + entries.map(i => `• ${i.name}${i.qty > 1 ? ' ×' + i.qty : ''}`).join('\n');
+                }
+                msg += `\n\n👉 ${url}`;
+                waBtn.href = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+            }
+
+            if (pushHistory && IS_DEDICATED_COMBO_PAGE && window.history && window.history.replaceState) {
+                try { window.history.replaceState({}, '', url); } catch (e) {}
+            }
+        }
+
+        window.copyComboShareLink = function (btn) {
+            const url = buildComboShareUrl();
+            const done = () => {
+                if (btn) {
+                    const orig = btn.innerHTML;
+                    btn.textContent = '✓ ' + COMBO_LINK_COPIED_MSG;
+                    setTimeout(() => { btn.innerHTML = orig; }, 2000);
+                }
+                if (typeof showToast === 'function') showToast(COMBO_LINK_COPIED_MSG, 'success');
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(url).then(done).catch(() => {
+                    const inp = document.getElementById('comboLiveShareUrl');
+                    if (inp) { inp.select(); document.execCommand('copy'); }
+                    done();
+                });
+            } else {
+                const inp = document.getElementById('comboLiveShareUrl');
+                if (inp) { inp.select(); document.execCommand('copy'); }
+                done();
+            }
+        };
+
+        window.nativeShareCombo = function () {
+            const url = buildComboShareUrl();
+            if (navigator.share) {
+                navigator.share({
+                    title: activePackName,
+                    text: `🧪 ${activePackName} — ৳${Math.round(activePackPrice)}`,
+                    url: url,
+                }).catch(() => {});
+            } else {
+                copyComboShareLink(document.getElementById('comboCopyLinkBtn'));
+            }
+        };
+
+        window.setComboBottleType = function (type, skipHistory) {
             const normalized = activePackSupportsRollOn
                 ? (type === 'roll_on' ? 'roll_on' : 'spray')
                 : '';
@@ -363,6 +494,7 @@
                     if (radio) radio.checked = isSel;
                 });
             }
+            syncComboShareUI(!skipHistory);
         };
 
         window.selectBottleVariation = function (varKey, matchingPackId) {
@@ -416,7 +548,8 @@
                 ? entries.map(i => `${i.name} ×${i.qty}`).join(', ')
                 : '(Not selected yet)';
             const bottleLine = `\nBottle Type: ${activePackSupportsRollOn && activeComboBottleType === 'roll_on' ? 'Roll-on' : 'Spray'}`;
-            const message = `Assalamu Alaikum! I want to order a Custom Combo:\nPack: ${activePackName} (${activePackSize})${bottleLine}\nPrice: ৳${activePackPrice.toFixed(0)}\nPerfumes: ${listText}\nLink: ${window.location.href}`;
+            const customShareUrl = buildComboShareUrl();
+            const message = `Assalamu Alaikum! I want to order a Custom Combo:\nPack: ${activePackName} (${activePackSize})${bottleLine}\nPrice: ৳${activePackPrice.toFixed(0)}\nPerfumes: ${listText}\nLink: ${customShareUrl}`;
 
             // Track deduplicated Meta Pixel + Server CAPI Contact event for Custom Combo chat buyers
             try {
@@ -466,7 +599,7 @@
             }
         };
 
-        window.selectComboPack = function (packId) {
+        window.selectComboPack = function (packId, skipScroll) {
             const card = document.querySelector(`.combo-pack-card[data-pack-id="${packId}"]`);
             if (!card) return;
 
@@ -497,7 +630,7 @@
                     ? @json(__('messages.bottle_type_combo_hint'))
                     : @json(__('messages.bottle_type_combo_spray_only_hint'));
             }
-            window.setComboBottleType(activePackSupportsRollOn ? (activeComboBottleType || 'spray') : '');
+            window.setComboBottleType(activePackSupportsRollOn ? (activeComboBottleType || 'spray') : '', !!skipScroll);
 
             document.querySelectorAll('.combo-pack-card').forEach(c => {
                 const isThis = parseInt(c.dataset.packId, 10) === packId;
@@ -534,8 +667,10 @@
                 }
             }
 
-            syncComboUI();
-            document.getElementById('comboWorkbench')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            syncComboUI(!skipScroll);
+            if (!skipScroll) {
+                document.getElementById('comboWorkbench')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
         };
 
         window.adjustComboPerfume = function (perfumeId, delta) {
@@ -566,7 +701,9 @@
 
         window.clearComboSelections = function () {
             Object.keys(selectedPerfumes).forEach(k => delete selectedPerfumes[k]);
-            syncComboUI();
+            const sharedBanner = document.getElementById('comboSharedLoadedBanner');
+            if (sharedBanner) sharedBanner.style.display = 'none';
+            syncComboUI(true);
         };
 
         window.autoFillPopularCombo = function () {
@@ -611,7 +748,7 @@
             return Object.values(selectedPerfumes).reduce((sum, item) => sum + item.qty, 0);
         }
 
-        function syncComboUI() {
+        function syncComboUI(pushHistory = true) {
             const total = getTotalSelected();
             const remaining = Math.max(0, activePackTarget - total);
             const isComplete = total === activePackTarget;
@@ -698,6 +835,7 @@
                     ? (@json(__('messages.order_combo_now')) + ' — ৳' + priceText)
                     : (remaining === 1 ? tplOne : tplMany).replace('__N__', String(remaining));
             }
+            syncComboShareUI(pushHistory);
         }
 
         function escapeComboHtml(str) {
@@ -786,7 +924,27 @@
             });
         });
 
-        syncComboUI();
+        // Hydrate any shared custom combo from URL (?pack=...&b=...&p=...)
+        if (SHARED_COMBO_DATA && SHARED_COMBO_DATA.is_shared) {
+            if (SHARED_COMBO_DATA.pack_id) {
+                selectComboPack(Number(SHARED_COMBO_DATA.pack_id), true);
+            }
+            if (SHARED_COMBO_DATA.bottle_type) {
+                setComboBottleType(SHARED_COMBO_DATA.bottle_type, true);
+            }
+            if (Array.isArray(SHARED_COMBO_DATA.perfumes)) {
+                SHARED_COMBO_DATA.perfumes.forEach(item => {
+                    if (item && item.id && item.qty > 0) {
+                        selectedPerfumes[String(item.id)] = {
+                            name: item.name || 'Perfume',
+                            qty: Number(item.qty),
+                        };
+                    }
+                });
+            }
+        }
+
+        syncComboUI(false);
     })();
 </script>
 @endif

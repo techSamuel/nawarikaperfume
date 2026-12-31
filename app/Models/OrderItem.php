@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class OrderItem extends Model
 {
-    protected $fillable = ['order_id', 'product_id', 'product_name', 'bottle_type', 'price', 'quantity'];
+    protected $fillable = ['order_id', 'product_id', 'product_name', 'bottle_type', 'share_url', 'price', 'quantity'];
 
     protected $casts = [
         'price' => 'decimal:2',
@@ -50,5 +50,17 @@ class OrderItem extends Model
             'spray' => 'Spray',
             default => null,
         };
+    }
+
+    public function getResolvedShareUrlAttribute(): ?string
+    {
+        $url = trim((string) ($this->share_url ?? ''));
+        if ($url !== '') {
+            return $url;
+        }
+        if ($this->product && !empty($this->product->slug)) {
+            return route('product.show', $this->product->slug);
+        }
+        return null;
     }
 }

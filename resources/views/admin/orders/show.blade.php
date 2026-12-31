@@ -653,6 +653,12 @@
                                             @else
                                                 <span>Custom Item</span>
                                             @endif
+                                            @if($item->resolved_share_url)
+                                                <a href="{{ $item->resolved_share_url }}" target="_blank" rel="noopener" style="display:inline-flex; align-items:center; gap:3px; padding:1px 8px; border-radius:999px; font-size:0.7rem; font-weight:700; background:rgba(16,185,129,0.14); color:#34d399; border:1px solid rgba(16,185,129,0.35); text-decoration:none;">
+                                                    🔗 View Link ↗
+                                                </a>
+                                                <button type="button" onclick="navigator.clipboard?.writeText(@js($item->resolved_share_url)); this.textContent='✓ Copied'; setTimeout(() => this.textContent='📋 Copy', 1400);" style="background:none; border:1px solid var(--border-color); color:var(--text-secondary); border-radius:999px; padding:1px 7px; font-size:0.68rem; font-weight:700; cursor:pointer;">📋 Copy</button>
+                                            @endif
                                         </div>
                                     </div>
                                 </div>

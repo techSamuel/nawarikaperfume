@@ -232,6 +232,7 @@ class CheckoutController extends Controller
             $subtotal = 0;
             $orderItems = [];
             $hasBottleTypeCol = Schema::hasColumn('order_items', 'bottle_type');
+            $hasShareUrlCol = Schema::hasColumn('order_items', 'share_url');
 
             // Aggregate requested stock per product_id across regular products & offer component products
             $requestedByProduct = [];
@@ -278,6 +279,9 @@ class CheckoutController extends Controller
                 ];
                 if ($hasBottleTypeCol) {
                     $row['bottle_type'] = $item['bottle_type'] ?? null;
+                }
+                if ($hasShareUrlCol) {
+                    $row['share_url'] = $item['share_url'] ?? ($item['url'] ?? null);
                 }
                 $orderItems[] = $row;
             }

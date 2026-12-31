@@ -139,6 +139,11 @@
                                 <td>
                                     <div style="font-weight: 700; color: #f8fafc;">{{ $item->product_name }}</div>
                                     <div style="font-size: 12px; color: #94a3b8;">একক মূল্য: ৳{{ number_format($item->price, 0) }}</div>
+                                    @if($item->resolved_share_url)
+                                        <div style="margin-top: 4px; font-size: 12px;">
+                                            <a href="{{ $item->resolved_share_url }}" style="color: #34d399; text-decoration: underline;">🔗 অর্ডারকৃত আইটেম / কাস্টম লিংক দেখুন ↗</a>
+                                        </div>
+                                    @endif
                                 </td>
                                 <td class="text-right" style="font-weight: 700;">{{ $item->quantity }}</td>
                                 <td class="text-right" style="font-weight: 700; color: #f8fafc;">৳{{ number_format($item->price * $item->quantity, 0) }}</td>

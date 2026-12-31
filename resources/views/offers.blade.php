@@ -129,7 +129,7 @@
                             @else
                                 <div class="offer-collage-grid">
                                     @foreach($offer->products->take(4) as $fp)
-                                        <div class="offer-collage-tile" title="{{ $fp->name }}">
+                                        <a href="{{ route('product.show', $fp->slug) }}" class="offer-collage-tile" title="{{ $fp->name }}">
                                             @if($fp->image)
                                                 <img src="{{ asset('uploads/' . $fp->image) }}" alt="{{ $fp->name }}" loading="lazy">
                                             @else
@@ -138,13 +138,23 @@
                                             @if(($fp->pivot->quantity ?? 1) > 1)
                                                 <span style="position:absolute; top:4px; right:4px; background:var(--accent-primary); color:#fff; font-size:0.66rem; font-weight:800; padding:1px 6px; border-radius:999px;">×{{ $fp->pivot->quantity }}</span>
                                             @endif
-                                        </div>
+                                        </a>
                                     @endforeach
-                                    @foreach(array_slice($slots, 0, 3) as $blankSlotPreview)
-                                        <div class="offer-collage-tile is-blank-tile" title="{{ $blankSlotPreview['label'] }}">
-                                            <span style="font-size:1.3rem;">＋</span>
-                                            <span>{{ $blankSlotPreview['allowed_bottle_size'] ? strtoupper($blankSlotPreview['allowed_bottle_size']) : 'PICK' }}</span>
-                                        </div>
+                                    @foreach($slots as $blankSlotPreview)
+                                        @php
+                                            $tileDefaultSize = $blankSlotPreview['allowed_bottle_size'] ? strtoupper($blankSlotPreview['allowed_bottle_size']) : 'PICK';
+                                        @endphp
+                                        <button type="button"
+                                                class="offer-collage-tile is-blank-tile"
+                                                id="offerCollageSlot_{{ $offer->id }}_{{ $blankSlotPreview['index'] }}"
+                                                data-default-size="{{ $tileDefaultSize }}"
+                                                data-default-label="{{ $blankSlotPreview['label'] }}"
+                                                title="{{ $blankSlotPreview['label'] }}"
+                                                aria-label="{{ $blankSlotPreview['label'] }}"
+                                                onclick="openOfferSlotPicker({{ $offer->id }}, {{ $blankSlotPreview['index'] }})">
+                                            <span style="font-size:1.3rem; line-height:1;">＋</span>
+                                            <span>{{ $tileDefaultSize }}</span>
+                                        </button>
                                     @endforeach
                                 </div>
                             @endif
@@ -250,7 +260,7 @@
                                             $slotCatName = !empty($slot['allowed_category_id']) ? ($categoryNameMap[$slot['allowed_category_id']] ?? null) : null;
                                         @endphp
                                         <div class="offer-slot-card" id="offerSlotCard_{{ $offer->id }}_{{ $slotIdx }}" data-offer-id="{{ $offer->id }}" data-slot-index="{{ $slotIdx }}">
-                                            <div class="offer-slot-header">
+                                            <div class="offer-slot-header" style="cursor:pointer;" onclick="openOfferSlotPicker({{ $offer->id }}, {{ $slotIdx }})">
                                                 <span class="offer-slot-title">🧩 {{ $slot['label'] }}</span>
                                                 <div class="offer-slot-rules">
                                                     @if(!empty($slot['allowed_bottle_size']))
@@ -629,6 +639,25 @@
 
         const chosen = selectedSlots[offerId]?.[slotIndex] || null;
         card.classList.toggle('is-filled', !!chosen);
+
+        // Sync clickable collage preview tile at top of offer card
+        const collageTile = document.getElementById(`offerCollageSlot_${offerId}_${slotIndex}`);
+        if (collageTile) {
+            collageTile.classList.toggle('is-filled', !!chosen);
+            if (!chosen) {
+                const defSize = collageTile.dataset.defaultSize || 'PICK';
+                const defLabel = collageTile.dataset.defaultLabel || UI.pickBtn;
+                collageTile.title = defLabel;
+                collageTile.innerHTML = `<span style="font-size:1.3rem; line-height:1;">＋</span><span>${esc(defSize)}</span>`;
+            } else {
+                const cp = chosen.product;
+                collageTile.title = `${cp.name} (${UI.change})`;
+                collageTile.innerHTML = `
+                    ${cp.image ? `<img src="${esc(cp.image)}" alt="${esc(cp.name)}">` : '<span style="font-size:1.8rem;">🧴</span>'}
+                    <span class="offer-collage-check" aria-hidden="true">✓</span>
+                `;
+            }
+        }
 
         if (!chosen) {
             body.innerHTML = `<button type="button" class="offer-slot-pick-btn" onclick="openOfferSlotPicker(${offerId}, ${slotIndex})">${esc(UI.slotEmptyCta)}</button>`;

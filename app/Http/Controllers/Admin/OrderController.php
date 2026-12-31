@@ -4,7 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
+use App\Models\OrderItem;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class OrderController extends Controller
 {
@@ -375,7 +378,172 @@ class OrderController extends Controller
         }
 
         $order->load('items.product', 'user');
-        return view('admin.orders.show', compact('order', 'enabledCouriers'));
+        $catalogProducts = \App\Models\Product::with('category')
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get(['id', 'category_id', 'name', 'price', 'sale_price', 'stock', 'is_active']);
+        $comboPacks = Schema::hasTable('combo_packs')
+            ? \App\Models\ComboPack::active()->ordered()->get()
+            : collect();
+
+        return view('admin.orders.show', compact('order', 'enabledCouriers', 'catalogProducts', 'comboPacks'));
+    }
+
+    private function recalculateOrderTotals(Order $order): Order
+    {
+        $items = $order->items()->get();
+        $subtotal = round((float) $items->sum(fn ($it) => (float) $it->price * (int) $it->quantity), 2);
+        $hasDiscountCol = Schema::hasColumn('orders', 'discount');
+        $rawDiscount = $hasDiscountCol ? max(0.0, (float) ($order->discount ?? 0)) : 0.0;
+        $discount = min($subtotal, round($rawDiscount, 2));
+        $shipping = max(0.0, round((float) ($order->shipping ?? 0), 2));
+        $total = round(max(0.0, $subtotal - $discount) + $shipping, 2);
+
+        $update = [
+            'subtotal' => $subtotal,
+            'total' => $total,
+        ];
+        if ($hasDiscountCol && round((float) ($order->discount ?? 0), 2) !== $discount) {
+            $update['discount'] = $discount;
+        }
+
+        $order->update($update);
+
+        return $order->fresh(['items.product', 'user']);
+    }
+
+    public function addItem(Request $request, Order $order)
+    {
+        $validated = $request->validate([
+            'product_id' => 'nullable|integer|exists:products,id',
+            'product_name' => 'nullable|string|max:255',
+            'price' => 'required|numeric|min:0|max:9999999',
+            'quantity' => 'required|integer|min:1|max:999',
+            'adjust_stock' => 'nullable|boolean',
+        ]);
+
+        $product = !empty($validated['product_id'])
+            ? \App\Models\Product::find((int) $validated['product_id'])
+            : null;
+
+        $itemName = trim((string) ($validated['product_name'] ?? ''));
+        if ($itemName === '' && $product) {
+            $itemName = $product->name;
+        }
+        if ($itemName === '') {
+            return back()->withInput()->withErrors([
+                'product_name' => 'Please select a product or enter a custom item name.',
+            ]);
+        }
+
+        $unitPrice = round((float) $validated['price'], 2);
+        $qty = (int) $validated['quantity'];
+        $adjustStock = $request->has('adjust_stock') ? $request->boolean('adjust_stock') : true;
+
+        $updatedOrder = DB::transaction(function () use ($order, $product, $itemName, $unitPrice, $qty, $adjustStock) {
+            $order->items()->create([
+                'product_id' => $product?->id,
+                'product_name' => $itemName,
+                'price' => $unitPrice,
+                'quantity' => $qty,
+            ]);
+
+            if ($adjustStock && $product && $order->status !== 'cancelled') {
+                $dec = min((int) $product->stock, $qty);
+                if ($dec > 0) {
+                    $product->decrement('stock', $dec);
+                }
+            }
+
+            return $this->recalculateOrderTotals($order);
+        });
+
+        return back()->with(
+            'success',
+            "Added \"{$itemName}\" (৳" . number_format($unitPrice, 2) . " × {$qty}) to Order #{$order->order_number}. New total: ৳" . number_format((float) $updatedOrder->total, 2) . '.'
+        );
+    }
+
+    public function updateItem(Request $request, Order $order, OrderItem $item)
+    {
+        if ((int) $item->order_id !== (int) $order->id) {
+            abort(404);
+        }
+
+        $validated = $request->validate([
+            'product_name' => 'required|string|max:255',
+            'price' => 'required|numeric|min:0|max:9999999',
+            'quantity' => 'required|integer|min:1|max:999',
+            'adjust_stock' => 'nullable|boolean',
+        ]);
+
+        $newName = trim((string) $validated['product_name']);
+        $newPrice = round((float) $validated['price'], 2);
+        $newQty = (int) $validated['quantity'];
+        $oldQty = (int) $item->quantity;
+        $qtyDelta = $newQty - $oldQty;
+        $adjustStock = $request->has('adjust_stock') ? $request->boolean('adjust_stock') : true;
+
+        $updatedOrder = DB::transaction(function () use ($order, $item, $newName, $newPrice, $newQty, $qtyDelta, $adjustStock) {
+            if ($adjustStock && $qtyDelta !== 0 && $item->product_id && $order->status !== 'cancelled') {
+                $product = \App\Models\Product::find($item->product_id);
+                if ($product) {
+                    if ($qtyDelta > 0) {
+                        $dec = min((int) $product->stock, $qtyDelta);
+                        if ($dec > 0) {
+                            $product->decrement('stock', $dec);
+                        }
+                    } else {
+                        $product->increment('stock', abs($qtyDelta));
+                    }
+                }
+            }
+
+            $item->update([
+                'product_name' => $newName,
+                'price' => $newPrice,
+                'quantity' => $newQty,
+            ]);
+
+            return $this->recalculateOrderTotals($order);
+        });
+
+        return back()->with(
+            'success',
+            "Updated \"{$newName}\" (৳" . number_format($newPrice, 2) . " × {$newQty}). New order total: ৳" . number_format((float) $updatedOrder->total, 2) . '.'
+        );
+    }
+
+    public function deleteItem(Request $request, Order $order, OrderItem $item)
+    {
+        if ((int) $item->order_id !== (int) $order->id) {
+            abort(404);
+        }
+
+        if ($order->items()->count() <= 1) {
+            return back()->with('error', 'An order must contain at least one item. Edit this item or add another item before removing it.');
+        }
+
+        $itemName = $item->product_name;
+        $adjustStock = $request->has('adjust_stock') ? $request->boolean('adjust_stock') : true;
+
+        $updatedOrder = DB::transaction(function () use ($order, $item, $adjustStock) {
+            if ($adjustStock && $item->product_id && $order->status !== 'cancelled') {
+                $product = \App\Models\Product::find($item->product_id);
+                if ($product) {
+                    $product->increment('stock', (int) $item->quantity);
+                }
+            }
+
+            $item->delete();
+
+            return $this->recalculateOrderTotals($order);
+        });
+
+        return back()->with(
+            'success',
+            "Removed \"{$itemName}\" from Order #{$order->order_number}. New order total: ৳" . number_format((float) $updatedOrder->total, 2) . '.'
+        );
     }
 
     private function applyMappedCourierStatus(Order $order, ?string $mapped): void
@@ -402,6 +570,7 @@ class OrderController extends Controller
             'city' => 'nullable|string|max:100',
             'status' => 'required|in:pending,processing,confirm,shipped,delivered,cancelled',
             'shipping' => 'required|numeric|min:0',
+            'discount' => 'nullable|numeric|min:0',
             'notes' => 'nullable|string|max:1000',
         ]);
 
@@ -457,6 +626,22 @@ class OrderController extends Controller
             ];
         }
 
+        $hasDiscountCol = Schema::hasColumn('orders', 'discount');
+        $currentSubtotal = round((float) $order->subtotal, 2);
+        $currentDiscount = $hasDiscountCol ? round(max(0.0, (float) ($order->discount ?? 0)), 2) : 0.0;
+        if ($hasDiscountCol && $request->has('discount') && $request->input('discount') !== null && $request->input('discount') !== '') {
+            $newDiscount = min($currentSubtotal, round(max(0.0, (float) $request->input('discount')), 2));
+        } else {
+            $newDiscount = min($currentSubtotal, $currentDiscount);
+        }
+
+        if ($hasDiscountCol && $currentDiscount !== $newDiscount) {
+            $changes['Discount'] = [
+                'from' => '৳' . number_format($currentDiscount, 2),
+                'to' => '৳' . number_format($newDiscount, 2)
+            ];
+        }
+
         if (($order->notes ?: '') !== ($request->notes ?: '')) {
             $changes['Order Notes'] = [
                 'from' => $order->notes ?: 'None',
@@ -464,10 +649,10 @@ class OrderController extends Controller
             ];
         }
 
-        $newShipping = (float) $request->shipping;
-        $newTotal = (float) $order->subtotal + $newShipping;
+        $newShipping = round((float) $request->shipping, 2);
+        $newTotal = round(max(0.0, $currentSubtotal - $newDiscount) + $newShipping, 2);
 
-        $order->update([
+        $updatePayload = [
             'name' => $request->name,
             'phone' => $request->phone,
             'email' => $request->email,
@@ -477,7 +662,12 @@ class OrderController extends Controller
             'shipping' => $newShipping,
             'total' => $newTotal,
             'notes' => $request->notes,
-        ]);
+        ];
+        if ($hasDiscountCol) {
+            $updatePayload['discount'] = $newDiscount;
+        }
+
+        $order->update($updatePayload);
 
         if ($request->status === 'cancelled' && $oldStatus !== 'cancelled') {
             $this->handleStockAndCapiCancel($order);

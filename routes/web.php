@@ -143,6 +143,9 @@ Route::middleware(['auth', \App\Http\Middleware\AdminMiddleware::class])
         Route::post('/orders/sync-all-courier', [OrderController::class, 'syncAllCourierStatuses'])->name('orders.sync-all-courier');
         Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
         Route::put('/orders/{order}', [OrderController::class, 'update'])->name('orders.update');
+        Route::post('/orders/{order}/items', [OrderController::class, 'addItem'])->name('orders.items.store');
+        Route::put('/orders/{order}/items/{item}', [OrderController::class, 'updateItem'])->name('orders.items.update');
+        Route::delete('/orders/{order}/items/{item}', [OrderController::class, 'deleteItem'])->name('orders.items.destroy');
         Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.update-status');
         Route::post('/orders/{order}/send-courier', [OrderController::class, 'sendCourier'])->name('orders.send-courier');
         Route::post('/orders/{order}/sync-courier-status', [OrderController::class, 'syncCourierStatus'])->name('orders.sync-courier-status');

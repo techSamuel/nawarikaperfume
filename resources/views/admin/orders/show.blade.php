@@ -18,6 +18,17 @@
 @endsection
 
 @section('content')
+@if($errors->any())
+    <div class="alert alert-error" style="margin-bottom: 18px;">
+        <strong>Please fix the following errors:</strong>
+        <ul style="margin: 6px 0 0 18px; padding: 0;">
+            @foreach($errors->all() as $err)
+                <li>{{ $err }}</li>
+            @endforeach
+        </ul>
+    </div>
+@endif
+
 {{-- EDIT ORDER MODAL --}}
 <div id="editOrderModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.75); z-index:9999; align-items:center; justify-content:center; padding:16px; overflow-y:auto;">
     <div style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:12px; max-width:620px; width:100%; max-height:90vh; overflow-y:auto; padding:24px;">
@@ -26,7 +37,7 @@
             <button type="button" onclick="document.getElementById('editOrderModal').style.display = 'none';" style="background:none; border:none; color:var(--text-muted); font-size:1.3rem; cursor:pointer;">&times;</button>
         </div>
         <p style="color:var(--text-secondary); font-size:0.85rem; margin-bottom:16px;">
-            Update customer info, address, delivery charge, or status. The customer will automatically receive an email detailing any changes made.
+            Update customer info, address, delivery charge, discount, or status. The customer will automatically receive an email detailing any changes made.
         </p>
 
         <form action="{{ route('admin.orders.update', $order) }}" method="POST">
@@ -36,51 +47,56 @@
             <div class="admin-modal-grid-2">
                 <div class="form-group">
                     <label style="display:block; margin-bottom:6px; font-size:0.85rem; font-weight:600;">Recipient Name <span style="color:#ef4444;">*</span></label>
-                    <input type="text" name="name" value="{{ old('name', $order->name) }}" required class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:white; border-radius:6px;">
+                    <input type="text" name="name" value="{{ old('name', $order->name) }}" required class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:var(--text-primary); border-radius:6px;">
                 </div>
                 <div class="form-group">
                     <label style="display:block; margin-bottom:6px; font-size:0.85rem; font-weight:600;">Phone Number <span style="color:#ef4444;">*</span></label>
-                    <input type="text" name="phone" value="{{ old('phone', $order->phone) }}" required class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:white; border-radius:6px;">
+                    <input type="text" name="phone" value="{{ old('phone', $order->phone) }}" required class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:var(--text-primary); border-radius:6px;">
                 </div>
             </div>
 
             <div class="admin-modal-grid-2">
                 <div class="form-group">
                     <label style="display:block; margin-bottom:6px; font-size:0.85rem; font-weight:600;">Customer Email</label>
-                    <input type="email" name="email" value="{{ old('email', $order->email) }}" placeholder="Optional (for notifications)" class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:white; border-radius:6px;">
+                    <input type="email" name="email" value="{{ old('email', $order->email) }}" placeholder="Optional (for notifications)" class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:var(--text-primary); border-radius:6px;">
                 </div>
                 <div class="form-group">
                     <label style="display:block; margin-bottom:6px; font-size:0.85rem; font-weight:600;">City / Area</label>
-                    <input type="text" name="city" value="{{ old('city', $order->city) }}" placeholder="e.g. Dhaka, Chittagong" class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:white; border-radius:6px;">
+                    <input type="text" name="city" value="{{ old('city', $order->city) }}" placeholder="e.g. Dhaka, Chittagong" class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:var(--text-primary); border-radius:6px;">
                 </div>
             </div>
 
             <div class="form-group" style="margin-bottom:14px;">
                 <label style="display:block; margin-bottom:6px; font-size:0.85rem; font-weight:600;">Delivery Address <span style="color:#ef4444;">*</span></label>
-                <textarea name="address" rows="2" required class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:white; border-radius:6px;">{{ old('address', $order->address) }}</textarea>
+                <textarea name="address" rows="2" required class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:var(--text-primary); border-radius:6px;">{{ old('address', $order->address) }}</textarea>
+            </div>
+
+            <div class="form-group" style="margin-bottom:14px;">
+                <label style="display:block; margin-bottom:6px; font-size:0.85rem; font-weight:600;">Order Status <span style="color:#ef4444;">*</span></label>
+                <select name="status" class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:var(--text-primary); border-radius:6px;">
+                    <option value="pending" {{ old('status', $order->status) === 'pending' ? 'selected' : '' }}>Pending</option>
+                    <option value="processing" {{ old('status', $order->status) === 'processing' ? 'selected' : '' }}>Processing</option>
+                    <option value="confirm" {{ old('status', $order->status) === 'confirm' ? 'selected' : '' }}>Confirm</option>
+                    <option value="shipped" {{ old('status', $order->status) === 'shipped' ? 'selected' : '' }}>Shipped</option>
+                    <option value="delivered" {{ old('status', $order->status) === 'delivered' ? 'selected' : '' }}>Delivered</option>
+                    <option value="cancelled" {{ old('status', $order->status) === 'cancelled' ? 'selected' : '' }}>Cancelled</option>
+                </select>
             </div>
 
             <div class="admin-modal-grid-2">
                 <div class="form-group">
-                    <label style="display:block; margin-bottom:6px; font-size:0.85rem; font-weight:600;">Order Status <span style="color:#ef4444;">*</span></label>
-                    <select name="status" class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:white; border-radius:6px;">
-                        <option value="pending" {{ old('status', $order->status) === 'pending' ? 'selected' : '' }}>Pending</option>
-                        <option value="processing" {{ old('status', $order->status) === 'processing' ? 'selected' : '' }}>Processing</option>
-                        <option value="confirm" {{ old('status', $order->status) === 'confirm' ? 'selected' : '' }}>Confirm</option>
-                        <option value="shipped" {{ old('status', $order->status) === 'shipped' ? 'selected' : '' }}>Shipped</option>
-                        <option value="delivered" {{ old('status', $order->status) === 'delivered' ? 'selected' : '' }}>Delivered</option>
-                        <option value="cancelled" {{ old('status', $order->status) === 'cancelled' ? 'selected' : '' }}>Cancelled</option>
-                    </select>
+                    <label style="display:block; margin-bottom:6px; font-size:0.85rem; font-weight:600;">Shipping Charge (৳) <span style="color:#ef4444;">*</span></label>
+                    <input type="number" step="0.01" min="0" name="shipping" value="{{ old('shipping', $order->shipping) }}" required class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:var(--text-primary); border-radius:6px;">
                 </div>
                 <div class="form-group">
-                    <label style="display:block; margin-bottom:6px; font-size:0.85rem; font-weight:600;">Shipping Charge (৳) <span style="color:#ef4444;">*</span></label>
-                    <input type="number" step="0.01" min="0" name="shipping" value="{{ old('shipping', $order->shipping) }}" required class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:white; border-radius:6px;">
+                    <label style="display:block; margin-bottom:6px; font-size:0.85rem; font-weight:600;">Discount (৳)</label>
+                    <input type="number" step="0.01" min="0" name="discount" value="{{ old('discount', (float) ($order->discount ?? 0)) }}" class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:var(--text-primary); border-radius:6px;">
                 </div>
             </div>
 
             <div class="form-group" style="margin-bottom:20px;">
                 <label style="display:block; margin-bottom:6px; font-size:0.85rem; font-weight:600;">Order Notes</label>
-                <textarea name="notes" rows="2" placeholder="Special customer instructions..." class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:white; border-radius:6px;">{{ old('notes', $order->notes) }}</textarea>
+                <textarea name="notes" rows="2" placeholder="Special customer instructions..." class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:var(--text-primary); border-radius:6px;">{{ old('notes', $order->notes) }}</textarea>
             </div>
 
             <div style="display:flex; justify-content:flex-end; gap:10px; border-top:1px solid var(--border-color); padding-top:14px;">
@@ -477,37 +493,449 @@
 </div>
 
 {{-- ORDER ITEMS --}}
-<div class="admin-card" style="margin-top:24px;">
-    <div class="admin-card-header">
-        <h2>Order Items ({{ $order->items->count() }})</h2>
+@php
+    $catalogProducts = $catalogProducts ?? collect();
+    $comboPacks = $comboPacks ?? collect();
+    $openAddPanel = old('_form_action') === 'add_item';
+    $catalogPayload = $catalogProducts->map(function ($p) {
+        return [
+            'id' => $p->id,
+            'name' => $p->name,
+            'category' => $p->category?->name ?? '',
+            'price' => (float) ($p->sale_price ?? $p->price),
+            'regular_price' => (float) $p->price,
+            'stock' => (int) $p->stock,
+            'is_active' => (bool) $p->is_active,
+        ];
+    })->values()->all();
+    $orderMetaPayload = [
+        'subtotal' => round((float) $order->subtotal, 2),
+        'discount' => round((float) ($order->discount ?? 0), 2),
+        'shipping' => round((float) $order->shipping, 2),
+    ];
+@endphp
+
+<div class="admin-card" style="margin-top:24px;" id="orderItemsCard">
+    <div class="admin-card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <h2 style="margin:0;">Order Items ({{ $order->items->count() }})</h2>
+        <button type="button" id="toggleAddItemBtn" onclick="toggleAddOrderItemPanel()" class="btn btn-primary btn-sm" style="font-weight:600;">
+            ➕ Add Product / Item
+        </button>
     </div>
+
+    @if($order->courier_consignment_id)
+        <div style="margin:14px 18px 0; padding:10px 14px; border-radius:8px; background:rgba(245,158,11,0.1); border:1px solid rgba(245,158,11,0.32); color:#fbbf24; font-size:0.8rem; line-height:1.45;">
+            ℹ️ This order is already booked with <strong>{{ ucfirst((string) $order->courier_provider) }}</strong> (Consignment <code>{{ $order->courier_consignment_id }}</code>). Adding or editing items automatically updates your store order total — remember to update the COD amount in your courier portal if the total changes.
+        </div>
+    @endif
+
+    {{-- COLLAPSIBLE ADD ITEM PANEL --}}
+    <div id="addOrderItemPanel" style="display:{{ $openAddPanel ? 'block' : 'none' }}; padding:18px; border-bottom:1px solid var(--border-color); background:rgba(124,58,237,0.05);">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
+            <strong style="font-size:0.95rem; color:var(--text-primary);">➕ Add Product or Custom Item to Order #{{ $order->order_number }}</strong>
+            <button type="button" onclick="toggleAddOrderItemPanel(false)" style="background:none; border:none; color:var(--text-muted); font-size:1.25rem; cursor:pointer; line-height:1;">&times;</button>
+        </div>
+
+        @if($comboPacks->count() > 0)
+            <div style="margin-bottom:12px;">
+                <div style="font-size:0.74rem; font-weight:700; text-transform:uppercase; letter-spacing:0.6px; color:var(--text-muted); margin-bottom:6px;">
+                    🧪 Quick-Fill Combo Pack
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                    @foreach($comboPacks as $pack)
+                        <button type="button"
+                                class="btn btn-outline btn-sm add-combo-preset-btn"
+                                data-preset-name="{{ $pack->name }} ({{ $pack->item_count }} × {{ $pack->bottle_size }})"
+                                data-preset-price="{{ number_format((float) $pack->price, 2, '.', '') }}"
+                                style="font-size:0.75rem; padding:4px 10px; border-color:rgba(139,92,246,0.4); color:#c4b5fd;">
+                            + {{ $pack->name }} (৳{{ number_format((float) $pack->price, 0) }})
+                        </button>
+                    @endforeach
+                </div>
+            </div>
+        @endif
+
+        <form action="{{ route('admin.orders.items.store', $order) }}" method="POST" id="addOrderItemForm">
+            @csrf
+            <input type="hidden" name="_form_action" value="add_item">
+
+            <div class="admin-modal-grid-2" style="margin-bottom:12px;">
+                <div class="form-group" style="margin-bottom:0;">
+                    <label for="addItemProductSearch" style="display:block; margin-bottom:5px; font-size:0.82rem; font-weight:600;">Filter Catalog Products</label>
+                    <input type="text" id="addItemProductSearch" class="form-control" placeholder="🔍 Type perfume name, ml, or category..." oninput="filterAddItemCatalog(this.value)" style="width:100%; padding:8px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:var(--text-primary); border-radius:6px;">
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                    <label for="addItemProductSelect" style="display:block; margin-bottom:5px; font-size:0.82rem; font-weight:600;">Select Catalog Product <span style="color:var(--text-muted); font-weight:400;">(Optional)</span></label>
+                    <select id="addItemProductSelect" name="product_id" onchange="onSelectAddItemProduct(this.value)" class="form-control" style="width:100%; padding:8px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:var(--text-primary); border-radius:6px;">
+                        <option value="">— Custom Item (Enter Name &amp; Price Manually) —</option>
+                        @foreach($catalogProducts as $p)
+                            @php $effPrice = (float) ($p->sale_price ?? $p->price); @endphp
+                            <option value="{{ $p->id }}" {{ (string) old('product_id') === (string) $p->id ? 'selected' : '' }}>
+                                {{ $p->name }} — ৳{{ number_format($effPrice, 0) }} (Stock: {{ (int) $p->stock }}){{ !$p->is_active ? ' [Inactive]' : '' }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+
+            <div class="admin-modal-grid-2" style="margin-bottom:12px;">
+                <div class="form-group" style="margin-bottom:0;">
+                    <label for="addItemName" style="display:block; margin-bottom:5px; font-size:0.82rem; font-weight:600;">Item Name <span style="color:#ef4444;">*</span></label>
+                    <input type="text" id="addItemName" name="product_name" value="{{ old('product_name') }}" required placeholder="e.g. Dior Sauvage 15ml or Custom Gift Box" class="form-control" style="width:100%; padding:8px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:var(--text-primary); border-radius:6px;">
+                </div>
+                <div class="admin-modal-grid-2" style="gap:10px;">
+                    <div class="form-group" style="margin-bottom:0;">
+                        <label for="addItemPrice" style="display:block; margin-bottom:5px; font-size:0.82rem; font-weight:600;">Unit Price (৳) <span style="color:#ef4444;">*</span></label>
+                        <input type="number" id="addItemPrice" name="price" step="0.01" min="0" value="{{ old('price') }}" required placeholder="0.00" oninput="updateAddItemPreview()" class="form-control" style="width:100%; padding:8px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:var(--text-primary); border-radius:6px;">
+                    </div>
+                    <div class="form-group" style="margin-bottom:0;">
+                        <label for="addItemQty" style="display:block; margin-bottom:5px; font-size:0.82rem; font-weight:600;">Qty <span style="color:#ef4444;">*</span></label>
+                        <input type="number" id="addItemQty" name="quantity" step="1" min="1" max="999" value="{{ old('quantity', 1) }}" required oninput="updateAddItemPreview()" class="form-control" style="width:100%; padding:8px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:var(--text-primary); border-radius:6px;">
+                    </div>
+                </div>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding-top:10px; border-top:1px dashed var(--border-color);">
+                <div style="display:flex; flex-direction:column; gap:6px;">
+                    <label style="display:inline-flex; align-items:center; gap:8px; font-size:0.82rem; color:var(--text-secondary); cursor:pointer; margin:0;">
+                        <input type="hidden" name="adjust_stock" value="0">
+                        <input type="checkbox" name="adjust_stock" value="1" {{ old('adjust_stock', '1') ? 'checked' : '' }}>
+                        <span>Deduct product stock automatically{{ $order->status === 'cancelled' ? ' (skipped while cancelled)' : '' }}</span>
+                    </label>
+                    <div style="font-size:0.8rem; color:var(--text-muted);">
+                        Line Total: <strong id="addItemLineTotal" style="color:var(--text-primary);">৳0.00</strong>
+                        &nbsp;·&nbsp;
+                        Estimated New Order Total: <strong id="addItemNewOrderTotal" style="color:#34d399;">৳{{ number_format((float) $order->total, 2) }}</strong>
+                    </div>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" onclick="toggleAddOrderItemPanel(false)" class="btn btn-outline btn-sm">Cancel</button>
+                    <button type="submit" class="btn btn-primary btn-sm" style="font-weight:700;">💾 Add Item to Order</button>
+                </div>
+            </div>
+        </form>
+    </div>
+
     <div class="admin-card-body no-padding">
-        <table class="admin-table">
-            <thead>
-                <tr><th>Product</th><th>Price</th><th>Quantity</th><th>Total</th></tr>
-            </thead>
-            <tbody>
-                @foreach($order->items as $item)
+        <div class="admin-table-wrap">
+            <table class="admin-table">
+                <thead>
                     <tr>
-                        <td>
-                            <div class="table-product">
-                                <div class="table-product-image">
-                                    @if($item->product && $item->product->image)
-                                        <img src="{{ asset('uploads/' . $item->product->image) }}" alt="">
+                        <th>Product</th>
+                        <th>Unit Price</th>
+                        <th>Quantity</th>
+                        <th>Total</th>
+                        <th style="text-align:right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($order->items as $item)
+                        <tr>
+                            <td>
+                                <div class="table-product">
+                                    <div class="table-product-image">
+                                        @if($item->product && $item->product->image)
+                                            <img src="{{ asset('uploads/' . $item->product->image) }}" alt="">
+                                        @else
+                                            <div class="img-placeholder" style="font-size:1rem;">📦</div>
+                                        @endif
+                                    </div>
+                                    <div>
+                                        <div style="font-weight:600; color:var(--text-primary);">{{ $item->product_name }}</div>
+                                        <div style="font-size:0.74rem; color:var(--text-muted); margin-top:2px;">
+                                            @if($item->product)
+                                                Catalog #{{ $item->product->id }} · Stock: {{ (int) $item->product->stock }}
+                                            @else
+                                                Custom Item
+                                            @endif
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td style="font-weight:600; white-space:nowrap;">৳{{ number_format((float) $item->price, 2) }}</td>
+                            <td style="white-space:nowrap;">{{ (int) $item->quantity }}</td>
+                            <td style="font-weight:700; white-space:nowrap;">৳{{ number_format((float) $item->price * (int) $item->quantity, 2) }}</td>
+                            <td style="text-align:right; white-space:nowrap;">
+                                <div style="display:inline-flex; gap:6px; align-items:center; justify-content:flex-end;">
+                                    <button type="button"
+                                            class="btn btn-outline btn-sm order-item-edit-btn"
+                                            data-update-url="{{ route('admin.orders.items.update', [$order, $item]) }}"
+                                            data-item-name="{{ $item->product_name }}"
+                                            data-item-price="{{ number_format((float) $item->price, 2, '.', '') }}"
+                                            data-item-qty="{{ (int) $item->quantity }}"
+                                            data-has-product="{{ $item->product_id ? '1' : '0' }}"
+                                            data-product-stock="{{ $item->product ? (int) $item->product->stock : 0 }}"
+                                            style="padding:5px 10px; font-size:0.78rem; font-weight:600;">
+                                        ✏️ Edit
+                                    </button>
+                                    @if($order->items->count() > 1)
+                                        <form action="{{ route('admin.orders.items.destroy', [$order, $item]) }}" method="POST" style="display:inline; margin:0;" onsubmit="return confirm('Remove this item from Order #{{ $order->order_number }}? The order total will recalculate automatically.');">
+                                            @csrf
+                                            @method('DELETE')
+                                            <input type="hidden" name="adjust_stock" value="1">
+                                            <button type="submit" class="btn btn-sm" title="Remove item from order" style="padding:5px 9px; font-size:0.78rem; background:rgba(239,68,68,0.14); color:#ef4444; border:1px solid rgba(239,68,68,0.3);">
+                                                🗑️
+                                            </button>
+                                        </form>
                                     @else
-                                        <div class="img-placeholder" style="font-size:1rem;">📦</div>
+                                        <button type="button" disabled class="btn btn-sm" title="An order must have at least one item" style="padding:5px 9px; font-size:0.78rem; opacity:0.35; cursor:not-allowed; background:rgba(148,163,184,0.12); color:var(--text-muted); border:1px solid var(--border-color);">
+                                            🗑️
+                                        </button>
                                     @endif
                                 </div>
-                                <span style="font-weight:600;">{{ $item->product_name }}</span>
-                            </div>
-                        </td>
-                        <td>৳{{ number_format($item->price, 2) }}</td>
-                        <td>{{ $item->quantity }}</td>
-                        <td style="font-weight:600;">৳{{ number_format($item->price * $item->quantity, 2) }}</td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+
+        {{-- LIVE ORDER TOTALS STRIP --}}
+        <div style="display:flex; justify-content:flex-end; padding:14px 20px; border-top:1px solid var(--border-color); background:rgba(255,255,255,0.02);">
+            <div style="width:100%; max-width:300px; display:flex; flex-direction:column; gap:6px; font-size:0.88rem;">
+                <div style="display:flex; justify-content:space-between; color:var(--text-secondary);">
+                    <span>Items Subtotal</span>
+                    <strong>৳{{ number_format((float) $order->subtotal, 2) }}</strong>
+                </div>
+                @if((float) ($order->discount ?? 0) > 0)
+                    <div style="display:flex; justify-content:space-between; color:#34d399;">
+                        <span>Discount{{ $order->coupon_code ? ' (' . $order->coupon_code . ')' : '' }}</span>
+                        <strong>-৳{{ number_format((float) $order->discount, 2) }}</strong>
+                    </div>
+                @endif
+                <div style="display:flex; justify-content:space-between; color:var(--text-secondary);">
+                    <span>Shipping</span>
+                    <strong>{{ (float) $order->shipping == 0.0 ? 'Free' : '৳' . number_format((float) $order->shipping, 2) }}</strong>
+                </div>
+                <div style="display:flex; justify-content:space-between; font-size:1rem; font-weight:700; color:var(--text-primary); padding-top:8px; border-top:1px solid var(--border-color);">
+                    <span>Order Total</span>
+                    <span>৳{{ number_format((float) $order->total, 2) }}</span>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
+
+{{-- EDIT ORDER ITEM MODAL --}}
+<div id="editOrderItemModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.75); z-index:9999; align-items:center; justify-content:center; padding:16px; overflow-y:auto;">
+    <div style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:12px; max-width:520px; width:100%; max-height:90vh; overflow-y:auto; padding:24px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; border-bottom:1px solid var(--border-color); padding-bottom:12px;">
+            <h3 style="margin:0; font-size:1.1rem; color:var(--text-primary);">✏️ Edit Order Item</h3>
+            <button type="button" onclick="closeEditOrderItemModal()" style="background:none; border:none; color:var(--text-muted); font-size:1.3rem; cursor:pointer;">&times;</button>
+        </div>
+
+        <form id="editOrderItemForm" method="POST" action="">
+            @csrf
+            @method('PUT')
+
+            <div class="form-group" style="margin-bottom:14px;">
+                <label for="editItemName" style="display:block; margin-bottom:6px; font-size:0.85rem; font-weight:600;">Product / Item Name <span style="color:#ef4444;">*</span></label>
+                <input type="text" id="editItemName" name="product_name" required class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:var(--text-primary); border-radius:6px;">
+            </div>
+
+            <div class="admin-modal-grid-2" style="margin-bottom:14px;">
+                <div class="form-group" style="margin-bottom:0;">
+                    <label for="editItemPrice" style="display:block; margin-bottom:6px; font-size:0.85rem; font-weight:600;">Unit Price (৳) <span style="color:#ef4444;">*</span></label>
+                    <input type="number" id="editItemPrice" name="price" step="0.01" min="0" required oninput="updateEditItemPreview()" class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:var(--text-primary); border-radius:6px;">
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                    <label for="editItemQty" style="display:block; margin-bottom:6px; font-size:0.85rem; font-weight:600;">Quantity <span style="color:#ef4444;">*</span></label>
+                    <input type="number" id="editItemQty" name="quantity" step="1" min="1" max="999" required oninput="updateEditItemPreview()" class="form-control" style="width:100%; padding:9px 12px; background:var(--bg-tertiary); border:1px solid var(--border-color); color:var(--text-primary); border-radius:6px;">
+                </div>
+            </div>
+
+            <div style="padding:10px 12px; border-radius:8px; background:var(--bg-tertiary); border:1px solid var(--border-color); margin-bottom:14px; font-size:0.84rem; display:flex; flex-direction:column; gap:5px;">
+                <div style="display:flex; justify-content:space-between;">
+                    <span style="color:var(--text-secondary);">Updated Line Total</span>
+                    <strong id="editItemLineTotal" style="color:var(--text-primary);">৳0.00</strong>
+                </div>
+                <div style="display:flex; justify-content:space-between;">
+                    <span style="color:var(--text-secondary);">Estimated New Order Total</span>
+                    <strong id="editItemNewOrderTotal" style="color:#34d399;">৳{{ number_format((float) $order->total, 2) }}</strong>
+                </div>
+            </div>
+
+            <div id="editItemStockWrap" style="margin-bottom:18px;">
+                <label style="display:inline-flex; align-items:center; gap:8px; font-size:0.83rem; color:var(--text-secondary); cursor:pointer; margin:0;">
+                    <input type="hidden" name="adjust_stock" value="0">
+                    <input type="checkbox" id="editItemAdjustStock" name="adjust_stock" value="1" checked>
+                    <span>Adjust catalog product stock for quantity change <span id="editItemStockHint" style="color:var(--text-muted);"></span></span>
+                </label>
+            </div>
+
+            <div style="display:flex; justify-content:flex-end; gap:10px; border-top:1px solid var(--border-color); padding-top:14px;">
+                <button type="button" onclick="closeEditOrderItemModal()" class="btn btn-outline btn-sm">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm" style="font-weight:700;">💾 Save Item &amp; Recalculate</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+(function() {
+    const CATALOG_PRODUCTS = @json($catalogPayload);
+    const ORDER_META = @json($orderMetaPayload);
+
+    let editItemOldLineTotal = 0;
+
+    function formatBdt(amount) {
+        const n = Number.isFinite(amount) ? amount : 0;
+        return '৳' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function computeEstimatedOrderTotal(newSubtotal) {
+        const sub = Math.max(0, newSubtotal);
+        const disc = Math.min(sub, Math.max(0, ORDER_META.discount));
+        return Math.max(0, sub - disc) + Math.max(0, ORDER_META.shipping);
+    }
+
+    window.toggleAddOrderItemPanel = function(forceState) {
+        const panel = document.getElementById('addOrderItemPanel');
+        if (!panel) return;
+        const shouldOpen = typeof forceState === 'boolean' ? forceState : (panel.style.display === 'none');
+        panel.style.display = shouldOpen ? 'block' : 'none';
+        if (shouldOpen) {
+            const searchEl = document.getElementById('addItemProductSearch');
+            if (searchEl) searchEl.focus();
+            window.updateAddItemPreview();
+        }
+    };
+
+    window.filterAddItemCatalog = function(query) {
+        const select = document.getElementById('addItemProductSelect');
+        if (!select) return;
+        const term = (query || '').trim().toLowerCase();
+        const currentVal = select.value;
+
+        select.innerHTML = '';
+        const defaultOpt = document.createElement('option');
+        defaultOpt.value = '';
+        defaultOpt.textContent = '— Custom Item (Enter Name & Price Manually) —';
+        select.appendChild(defaultOpt);
+
+        CATALOG_PRODUCTS.forEach(function(p) {
+            const haystack = (p.name + ' ' + (p.category || '')).toLowerCase();
+            if (term === '' || haystack.includes(term) || String(p.id) === currentVal) {
+                const opt = document.createElement('option');
+                opt.value = String(p.id);
+                opt.textContent = p.name + ' — ৳' + Math.round(p.price) + ' (Stock: ' + p.stock + ')' + (p.is_active ? '' : ' [Inactive]');
+                if (String(p.id) === currentVal) opt.selected = true;
+                select.appendChild(opt);
+            }
+        });
+    };
+
+    window.onSelectAddItemProduct = function(productId) {
+        const nameEl = document.getElementById('addItemName');
+        const priceEl = document.getElementById('addItemPrice');
+        if (!productId) {
+            window.updateAddItemPreview();
+            return;
+        }
+        const prod = CATALOG_PRODUCTS.find(p => String(p.id) === String(productId));
+        if (prod) {
+            if (nameEl) nameEl.value = prod.name;
+            if (priceEl) priceEl.value = Number(prod.price).toFixed(2);
+            window.updateAddItemPreview();
+        }
+    };
+
+    window.updateAddItemPreview = function() {
+        const price = Math.max(0, parseFloat(document.getElementById('addItemPrice')?.value || '0') || 0);
+        const qty = Math.max(1, parseInt(document.getElementById('addItemQty')?.value || '1', 10) || 1);
+        const line = price * qty;
+        const lineEl = document.getElementById('addItemLineTotal');
+        const orderTotalEl = document.getElementById('addItemNewOrderTotal');
+        if (lineEl) lineEl.textContent = formatBdt(line);
+        if (orderTotalEl) orderTotalEl.textContent = formatBdt(computeEstimatedOrderTotal(ORDER_META.subtotal + line));
+    };
+
+    document.querySelectorAll('.add-combo-preset-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            const selectEl = document.getElementById('addItemProductSelect');
+            const nameEl = document.getElementById('addItemName');
+            const priceEl = document.getElementById('addItemPrice');
+            const qtyEl = document.getElementById('addItemQty');
+            if (selectEl) selectEl.value = '';
+            if (nameEl) nameEl.value = btn.dataset.presetName || '';
+            if (priceEl) priceEl.value = btn.dataset.presetPrice || '0.00';
+            if (qtyEl && (!qtyEl.value || parseInt(qtyEl.value, 10) < 1)) qtyEl.value = '1';
+            window.updateAddItemPreview();
+        });
+    });
+
+    window.closeEditOrderItemModal = function() {
+        const modal = document.getElementById('editOrderItemModal');
+        if (modal) modal.style.display = 'none';
+    };
+
+    window.updateEditItemPreview = function() {
+        const price = Math.max(0, parseFloat(document.getElementById('editItemPrice')?.value || '0') || 0);
+        const qty = Math.max(1, parseInt(document.getElementById('editItemQty')?.value || '1', 10) || 1);
+        const newLine = price * qty;
+        const estSubtotal = Math.max(0, ORDER_META.subtotal - editItemOldLineTotal + newLine);
+
+        const lineEl = document.getElementById('editItemLineTotal');
+        const totalEl = document.getElementById('editItemNewOrderTotal');
+        if (lineEl) lineEl.textContent = formatBdt(newLine);
+        if (totalEl) totalEl.textContent = formatBdt(computeEstimatedOrderTotal(estSubtotal));
+    };
+
+    document.querySelectorAll('.order-item-edit-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            const modal = document.getElementById('editOrderItemModal');
+            const form = document.getElementById('editOrderItemForm');
+            const nameEl = document.getElementById('editItemName');
+            const priceEl = document.getElementById('editItemPrice');
+            const qtyEl = document.getElementById('editItemQty');
+            const stockWrap = document.getElementById('editItemStockWrap');
+            const stockHint = document.getElementById('editItemStockHint');
+            const stockChk = document.getElementById('editItemAdjustStock');
+
+            const itemPrice = parseFloat(btn.dataset.itemPrice || '0') || 0;
+            const itemQty = parseInt(btn.dataset.itemQty || '1', 10) || 1;
+            const hasProduct = btn.dataset.hasProduct === '1';
+            const productStock = btn.dataset.productStock || '0';
+
+            editItemOldLineTotal = itemPrice * itemQty;
+
+            if (form) form.action = btn.dataset.updateUrl || '';
+            if (nameEl) nameEl.value = btn.dataset.itemName || '';
+            if (priceEl) priceEl.value = itemPrice.toFixed(2);
+            if (qtyEl) qtyEl.value = String(itemQty);
+            if (stockWrap) stockWrap.style.display = hasProduct ? 'block' : 'none';
+            if (stockHint) stockHint.textContent = hasProduct ? '(Current stock: ' + productStock + ')' : '';
+            if (stockChk) stockChk.checked = true;
+
+            window.updateEditItemPreview();
+            if (modal) {
+                modal.style.display = 'flex';
+                if (priceEl) {
+                    priceEl.focus();
+                    priceEl.select();
+                }
+            }
+        });
+    });
+
+    ['editOrderModal', 'editOrderItemModal'].forEach(function(modalId) {
+        const el = document.getElementById(modalId);
+        if (!el) return;
+        el.addEventListener('click', function(e) {
+            if (e.target === el) el.style.display = 'none';
+        });
+    });
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            ['editOrderModal', 'editOrderItemModal'].forEach(function(modalId) {
+                const el = document.getElementById(modalId);
+                if (el && el.style.display === 'flex') el.style.display = 'none';
+            });
+        }
+    });
+
+    window.updateAddItemPreview();
+})();
+</script>
 @endsection

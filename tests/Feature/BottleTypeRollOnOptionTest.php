@@ -374,4 +374,115 @@ class BottleTypeRollOnOptionTest extends TestCase
         $this->assertEquals(3, (int) $cart[$p['single6']->id . '_roll_on']['quantity']);
         $this->assertSame('roll_on', $cart[$p['single6']->id . '_roll_on']['bottle_type']);
     }
+
+    public function test_admin_can_configure_spray_roll_on_or_both_with_custom_default_on_create_and_edit(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $admin = User::factory()->create(['role' => 'admin']);
+        $cat = Category::firstOrCreate(['slug' => 'custom-opt-cat'], ['name' => 'Perfume', 'is_active' => true]);
+
+        // 1. Add Product page renders bottle type option & default dropdowns
+        $this->actingAs($admin)
+            ->get(route('admin.products.create'))
+            ->assertOk()
+            ->assertSee('id="bottle_type_option"', false)
+            ->assertSee('id="default_bottle_type"', false);
+
+        // 2. Create a 30ml product overridden to Both with Default = Roll-on
+        $fakeImg = \Illuminate\Http\UploadedFile::fake()->image('perfume.jpg', 300, 300);
+        $this->actingAs($admin)
+            ->post(route('admin.products.store'), [
+                'name' => 'Custom Override Attar 30ml',
+                'category_id' => $cat->id,
+                'bottle_size' => '30ml',
+                'bottle_type_option' => 'both',
+                'default_bottle_type' => 'roll_on',
+                'price' => 599,
+                'stock' => 10,
+                'image' => $fakeImg,
+                'is_active' => '1',
+            ])
+            ->assertRedirect(route('admin.products.index'));
+
+        $product = Product::where('name', 'Custom Override Attar 30ml')->firstOrFail();
+        $this->assertSame('both', $product->bottle_type_option);
+        $this->assertSame('roll_on', $product->default_bottle_type);
+        $this->assertTrue($product->supportsRollOn());
+        $this->assertSame('roll_on', $product->resolvedDefaultBottleType());
+
+        // Product page pre-selects Roll-on as default
+        $this->get(route('product.show', $product->slug))
+            ->assertOk()
+            ->assertSee('id="productBottleTypeSelector"', false)
+            ->assertSee('name="bottle_type" value="roll_on" checked', false);
+
+        // Adding without bottle_type uses admin's chosen default (roll_on)
+        $this->postJson(route('cart.add', $product->id), ['quantity' => 1])
+            ->assertOk()
+            ->assertJsonPath('product.bottle_type', 'roll_on');
+        session()->forget('cart');
+
+        // 3. Edit Product page renders saved values and lets admin switch to Roll-on Only
+        $this->actingAs($admin)
+            ->get(route('admin.products.edit', $product))
+            ->assertOk()
+            ->assertSee('id="bottle_type_option"', false)
+            ->assertSee('id="default_bottle_type"', false);
+
+        $this->actingAs($admin)
+            ->put(route('admin.products.update', $product), [
+                'name' => $product->name,
+                'category_id' => $cat->id,
+                'bottle_size' => '15ml',
+                'bottle_type_option' => 'roll_on',
+                'price' => 399,
+                'stock' => 10,
+                'is_active' => '1',
+            ])
+            ->assertRedirect(route('admin.products.index'));
+
+        $product->refresh();
+        $this->assertSame('roll_on', $product->resolvedBottleTypeOption());
+        $this->assertFalse($product->supportsRollOn());
+
+        // Product page shows fixed Roll-on badge (no spray radio), cart forces roll_on even if spray submitted
+        $this->get(route('product.show', $product->slug))
+            ->assertOk()
+            ->assertDontSee('id="productBottleTypeSelector"', false)
+            ->assertSee('id="productBottleTypeFixed"', false)
+            ->assertSee('<input type="hidden" name="bottle_type" value="roll_on">', false);
+
+        $this->postJson(route('cart.add', $product->id), [
+            'quantity' => 1,
+            'bottle_type' => 'spray',
+        ])->assertOk()->assertJsonPath('product.bottle_type', 'roll_on');
+        session()->forget('cart');
+
+        // 4. Edit same 15ml product to Spray Only => overrides 15ml auto rule and disables Roll-on
+        $this->actingAs($admin)
+            ->put(route('admin.products.update', $product), [
+                'name' => $product->name,
+                'category_id' => $cat->id,
+                'bottle_size' => '15ml',
+                'bottle_type_option' => 'spray',
+                'price' => 399,
+                'stock' => 10,
+                'is_active' => '1',
+            ])
+            ->assertRedirect(route('admin.products.index'));
+
+        $product->refresh();
+        $this->assertSame('spray', $product->resolvedBottleTypeOption());
+        $this->assertFalse($product->supportsRollOn());
+
+        $this->get(route('product.show', $product->slug))
+            ->assertOk()
+            ->assertDontSee('id="productBottleTypeSelector"', false)
+            ->assertDontSee('id="productBottleTypeFixed"', false);
+
+        $this->postJson(route('cart.add', $product->id), [
+            'quantity' => 1,
+            'bottle_type' => 'roll_on',
+        ])->assertOk()->assertJsonPath('product.bottle_type', null);
+    }
 }

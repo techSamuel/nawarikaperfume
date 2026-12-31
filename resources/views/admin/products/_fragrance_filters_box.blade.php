@@ -1,6 +1,11 @@
 @php
     $pfGender = old('gender', $product->gender ?? '');
     $pfSize = old('bottle_size', $product->bottle_size ?? '');
+    $pfBottleOpt = old('bottle_type_option', $product->bottle_type_option ?? '');
+    $pfDefaultBottle = old('default_bottle_type', $product->default_bottle_type ?? 'spray');
+    if (!in_array($pfDefaultBottle, ['spray', 'roll_on'], true)) {
+        $pfDefaultBottle = 'spray';
+    }
     $pfNotes = old('scent_notes', $product->scent_notes ?? '');
     $pfFamily = old('fragrance_family', $product->fragrance_family ?? '');
     $pfOccasion = old('occasion', $product->occasion ?? '');
@@ -39,6 +44,60 @@
             </select>
         </div>
     </div>
+
+    {{-- SPRAY / ROLL-ON BOTTLE OPTION --}}
+    <div style="margin: 4px 0 14px; padding: 14px; border-radius: 8px; background: rgba(99, 102, 241, 0.06); border: 1px solid rgba(99, 102, 241, 0.25);">
+        <div style="font-size: 0.86rem; font-weight: 700; color: var(--text-primary); margin-bottom: 8px;">
+            🧴 Spray / Roll-on Option
+        </div>
+        <div class="form-row" style="margin-bottom: 6px;">
+            <div class="form-group" style="margin-bottom: 0;">
+                <label for="bottle_type_option">Available Bottle Option</label>
+                <select id="bottle_type_option" name="bottle_type_option" class="form-control" onchange="syncAdminBottleTypeUI()">
+                    <option value="" {{ $pfBottleOpt === '' || $pfBottleOpt === 'auto' ? 'selected' : '' }}>Auto (6ml &amp; 15ml → Both [Default Spray]; Others → Spray Only)</option>
+                    <option value="spray" {{ $pfBottleOpt === 'spray' ? 'selected' : '' }}>💨 Spray Only</option>
+                    <option value="roll_on" {{ $pfBottleOpt === 'roll_on' ? 'selected' : '' }}>🫧 Roll-on Only</option>
+                    <option value="both" {{ $pfBottleOpt === 'both' ? 'selected' : '' }}>💨 + 🫧 Both (Spray &amp; Roll-on)</option>
+                </select>
+                @error('bottle_type_option') <div class="form-error">{{ $message }}</div> @enderror
+            </div>
+            <div class="form-group" id="defaultBottleTypeGroup" style="margin-bottom: 0; display: {{ $pfBottleOpt === 'both' ? 'block' : 'none' }};">
+                <label for="default_bottle_type">Default Selection (When Both Enabled)</label>
+                <select id="default_bottle_type" name="default_bottle_type" class="form-control">
+                    <option value="spray" {{ $pfDefaultBottle === 'spray' ? 'selected' : '' }}>💨 Spray (Default)</option>
+                    <option value="roll_on" {{ $pfDefaultBottle === 'roll_on' ? 'selected' : '' }}>🫧 Roll-on (Default)</option>
+                </select>
+                @error('default_bottle_type') <div class="form-error">{{ $message }}</div> @enderror
+            </div>
+        </div>
+        <small id="bottleTypeOptionHint" style="color: var(--text-muted); font-size: 0.76rem; display: block; margin-top: 4px;"></small>
+    </div>
+
+    <script>
+        function syncAdminBottleTypeUI() {
+            const optEl = document.getElementById('bottle_type_option');
+            const defGroup = document.getElementById('defaultBottleTypeGroup');
+            const hintEl = document.getElementById('bottleTypeOptionHint');
+            if (!optEl) return;
+            const val = optEl.value;
+            if (defGroup) {
+                defGroup.style.display = (val === 'both') ? 'block' : 'none';
+            }
+            if (hintEl) {
+                if (val === 'both') {
+                    hintEl.textContent = 'Customers can choose Spray or Roll-on on the product page, cart, and quick checkout. Your chosen default will be pre-selected.';
+                } else if (val === 'roll_on') {
+                    hintEl.textContent = 'This product will be sold as Roll-on Only (no Spray option shown; orders automatically tagged [Roll-on]).';
+                } else if (val === 'spray') {
+                    hintEl.textContent = 'This product will be sold as Spray Only (Roll-on selector hidden).';
+                } else {
+                    hintEl.textContent = 'Automatic rule: 6ml & 15ml single/combo products show Both (default Spray); 5ml, 30ml & other products are Spray Only.';
+                }
+            }
+        }
+        document.addEventListener('DOMContentLoaded', syncAdminBottleTypeUI);
+        syncAdminBottleTypeUI();
+    </script>
 
     <div class="form-group" style="margin-bottom: 12px;">
         <label for="scent_notes">Scent Notes <small style="color: var(--text-muted);">(Comma separated, e.g. Bergamot, Lavender, Ambroxan, Vanilla)</small></label>

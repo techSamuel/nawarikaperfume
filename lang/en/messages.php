@@ -433,4 +433,6 @@ return [
     'bottle_type_default_tag' => 'Default',
     'bottle_type_combo_hint' => 'Applies to all bottles in this 6ml / 15ml combo',
     'bottle_type_spec_both' => 'Spray / Roll-on (Selectable)',
+    'bottle_type_spec_roll_on_only' => 'Roll-on Only',
+    'bottle_type_spec_spray_only' => 'Spray Only',
 ];

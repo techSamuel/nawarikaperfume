@@ -72,6 +72,10 @@
                                             🫧 {{ __('messages.bottle_type_roll_on') }}
                                         </button>
                                     </div>
+                                @elseif(($item['bottle_type'] ?? null) === 'roll_on')
+                                    <div style="margin-top:4px;">
+                                        <span class="bottle-type-badge is-roll-on">🫧 {{ __('messages.bottle_type_roll_on') }}</span>
+                                    </div>
                                 @endif
                                 <div class="sidebar-cart-item-controls"
                                     style="display: flex; align-items: center; gap: 8px; margin-top: 6px;">

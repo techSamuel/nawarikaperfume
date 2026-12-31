@@ -41,8 +41,7 @@ class CartController extends Controller
             return back()->with('error', 'Product is out of stock.');
         }
 
-        $supportsRollOn = $product->supportsRollOn();
-        $bottleType = CartService::normalizeBottleType($request->input('bottle_type'), $supportsRollOn);
+        $bottleType = CartService::normalizeProductBottleType($request->input('bottle_type'), $product);
         $cartKey = CartService::productCartKey($product->id, $bottleType);
 
         $cart = session()->get('cart', []);
@@ -332,13 +331,12 @@ class CartController extends Controller
                         ? max(1, (int) $request->input('quantity', 1))
                         : max(1, (int) ($entry['quantity'] ?? 1));
 
-                    $supportsRollOn = $product->supportsRollOn();
-                    $currentType = CartService::normalizeBottleType(
+                    $currentType = CartService::normalizeProductBottleType(
                         $entry['bottle_type'] ?? (str_ends_with($activeKey, '_roll_on') ? CartService::BOTTLE_ROLL_ON : null),
-                        $supportsRollOn
+                        $product
                     );
                     $newType = $request->filled('bottle_type')
-                        ? CartService::normalizeBottleType($request->input('bottle_type'), $supportsRollOn)
+                        ? CartService::normalizeProductBottleType($request->input('bottle_type'), $product)
                         : $currentType;
                     $newKey = CartService::productCartKey($product->id, $newType);
 

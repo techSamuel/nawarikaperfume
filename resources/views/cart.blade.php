@@ -42,6 +42,10 @@
                                         </button>
                                     </div>
                                 </form>
+                            @elseif(($item['bottle_type'] ?? null) === 'roll_on')
+                                <div style="margin: 4px 0 6px;">
+                                    <span class="bottle-type-badge is-roll-on">🫧 {{ __('messages.bottle_type_roll_on') }}</span>
+                                </div>
                             @endif
                             <div class="cart-item-price">৳{{ number_format($item['price'], 2) }}</div>
                         </div>

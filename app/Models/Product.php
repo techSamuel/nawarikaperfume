@@ -11,6 +11,8 @@ class Product extends Model
         'category_id',
         'gender',
         'bottle_size',
+        'bottle_type_option',
+        'default_bottle_type',
         'perfume_name',
         'fb_product_id',
         'name',
@@ -189,11 +191,42 @@ class Product extends Model
     }
 
     /**
-     * Roll-on bottle option is available for all and only 6ml and 15ml single & combo packages.
+     * Effective bottle type mode for this product: 'spray', 'roll_on', or 'both'.
+     * When not explicitly configured on the product, auto-enables 'both' for 6ml & 15ml (single or combo) and 'spray' otherwise.
+     */
+    public function resolvedBottleTypeOption(): string
+    {
+        $explicit = strtolower(trim((string) ($this->bottle_type_option ?? '')));
+        if (in_array($explicit, ['spray', 'roll_on', 'both'], true)) {
+            return $explicit;
+        }
+
+        return in_array($this->resolvedBottleMl(), [6, 15], true) ? 'both' : 'spray';
+    }
+
+    /**
+     * Effective default bottle type ('spray' or 'roll_on') for this product.
+     */
+    public function resolvedDefaultBottleType(): string
+    {
+        $option = $this->resolvedBottleTypeOption();
+        if ($option === 'roll_on') {
+            return 'roll_on';
+        }
+        if ($option === 'spray') {
+            return 'spray';
+        }
+
+        $default = strtolower(trim((string) ($this->default_bottle_type ?? '')));
+        return $default === 'roll_on' ? 'roll_on' : 'spray';
+    }
+
+    /**
+     * Whether the customer can interactively choose between Spray and Roll-on on this product.
      */
     public function supportsRollOn(): bool
     {
-        return in_array($this->resolvedBottleMl(), [6, 15], true);
+        return $this->resolvedBottleTypeOption() === 'both';
     }
 
     public function getGenderLabelAttribute(): ?string

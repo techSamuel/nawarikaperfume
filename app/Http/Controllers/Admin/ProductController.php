@@ -14,6 +14,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
@@ -76,6 +77,8 @@ class ProductController extends Controller
             'category_id' => 'required|exists:categories,id',
             'gender' => 'nullable|in:male,female,unisex',
             'bottle_size' => 'nullable|string|max:30',
+            'bottle_type_option' => 'nullable|in:auto,spray,roll_on,both',
+            'default_bottle_type' => 'nullable|in:spray,roll_on',
             'scent_notes' => 'nullable|string|max:1000',
             'fragrance_family' => 'nullable|string|max:180',
             'fragrance_family_list' => 'nullable|array',
@@ -219,6 +222,22 @@ class ProductController extends Controller
             'name', 'category_id', 'gender', 'bottle_size', 'scent_notes',
             'fb_product_id', 'description', 'price', 'sale_price', 'delivery_charge', 'stock',
         ]);
+        if (Schema::hasColumn('products', 'bottle_type_option')) {
+            $rawBottleOpt = trim((string) $request->input('bottle_type_option', ''));
+            $data['bottle_type_option'] = in_array($rawBottleOpt, ['spray', 'roll_on', 'both'], true) ? $rawBottleOpt : null;
+        }
+        if (Schema::hasColumn('products', 'default_bottle_type')) {
+            $rawDefaultType = trim((string) $request->input('default_bottle_type', ''));
+            if (($data['bottle_type_option'] ?? null) === 'both') {
+                $data['default_bottle_type'] = $rawDefaultType === 'roll_on' ? 'roll_on' : 'spray';
+            } elseif (($data['bottle_type_option'] ?? null) === 'roll_on') {
+                $data['default_bottle_type'] = 'roll_on';
+            } elseif (($data['bottle_type_option'] ?? null) === 'spray') {
+                $data['default_bottle_type'] = 'spray';
+            } else {
+                $data['default_bottle_type'] = null;
+            }
+        }
         $data['fragrance_family'] = $request->has('fragrance_family_list')
             ? implode(', ', array_filter(array_map('trim', (array) $request->input('fragrance_family_list', []))))
             : ($request->filled('fragrance_family') ? trim((string) $request->input('fragrance_family')) : null);
@@ -293,6 +312,22 @@ class ProductController extends Controller
             'name', 'category_id', 'gender', 'bottle_size', 'scent_notes',
             'fb_product_id', 'description', 'price', 'sale_price', 'delivery_charge', 'stock',
         ]);
+        if (Schema::hasColumn('products', 'bottle_type_option')) {
+            $rawBottleOpt = trim((string) $request->input('bottle_type_option', ''));
+            $data['bottle_type_option'] = in_array($rawBottleOpt, ['spray', 'roll_on', 'both'], true) ? $rawBottleOpt : null;
+        }
+        if (Schema::hasColumn('products', 'default_bottle_type')) {
+            $rawDefaultType = trim((string) $request->input('default_bottle_type', ''));
+            if (($data['bottle_type_option'] ?? null) === 'both') {
+                $data['default_bottle_type'] = $rawDefaultType === 'roll_on' ? 'roll_on' : 'spray';
+            } elseif (($data['bottle_type_option'] ?? null) === 'roll_on') {
+                $data['default_bottle_type'] = 'roll_on';
+            } elseif (($data['bottle_type_option'] ?? null) === 'spray') {
+                $data['default_bottle_type'] = 'spray';
+            } else {
+                $data['default_bottle_type'] = null;
+            }
+        }
         if ($request->has('fragrance_family_list')) {
             $data['fragrance_family'] = implode(', ', array_filter(array_map('trim', (array) $request->input('fragrance_family_list', [])))) ?: null;
         } elseif ($request->has('fragrance_family')) {

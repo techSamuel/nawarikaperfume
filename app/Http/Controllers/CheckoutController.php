@@ -514,7 +514,7 @@ class CheckoutController extends Controller
                 $addedProduct = $product;
                 $addedPrice = $price;
 
-                $upsellBottleType = CartService::normalizeBottleType($validated['bottle_type'] ?? null, $product->supportsRollOn());
+                $upsellBottleType = CartService::normalizeProductBottleType($validated['bottle_type'] ?? null, $product);
                 $upsellItemData = [
                     'product_id' => $product->id,
                     'product_name' => CartService::formatOrderItemName($product->name, $upsellBottleType) . ' (Post-Order Add-on)',

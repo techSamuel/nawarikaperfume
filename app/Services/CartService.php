@@ -17,7 +17,7 @@ class CartService
      * Normalize requested bottle type for an item.
      * Only 6ml and 15ml items support roll_on; defaults to spray for eligible items and null otherwise.
      */
-    public static function normalizeBottleType(?string $raw, bool $supportsRollOn): ?string
+    public static function normalizeBottleType(?string $raw, bool $supportsRollOn, string $default = self::BOTTLE_SPRAY): ?string
     {
         if (!$supportsRollOn) {
             return null;
@@ -27,8 +27,27 @@ class CartService
         if (in_array($clean, ['roll_on', 'roll-on', 'rollon', 'roll on'], true)) {
             return self::BOTTLE_ROLL_ON;
         }
+        if ($clean === self::BOTTLE_SPRAY) {
+            return self::BOTTLE_SPRAY;
+        }
 
-        return self::BOTTLE_SPRAY;
+        return $default === self::BOTTLE_ROLL_ON ? self::BOTTLE_ROLL_ON : self::BOTTLE_SPRAY;
+    }
+
+    /**
+     * Normalize requested bottle type for a Product respecting per-product Spray / Roll-on / Both + Default settings.
+     */
+    public static function normalizeProductBottleType(?string $raw, Product $product): ?string
+    {
+        $option = $product->resolvedBottleTypeOption();
+        if ($option === 'roll_on') {
+            return self::BOTTLE_ROLL_ON;
+        }
+        if ($option === 'both') {
+            return self::normalizeBottleType($raw, true, $product->resolvedDefaultBottleType());
+        }
+
+        return null;
     }
 
     public static function bottleTypeLabel(?string $bottleType): ?string
@@ -199,7 +218,7 @@ class CartService
 
                 $supportsRollOn = $product->supportsRollOn();
                 $rawBottle = $item['bottle_type'] ?? (str_ends_with((string) $key, '_roll_on') ? self::BOTTLE_ROLL_ON : null);
-                $bottleType = self::normalizeBottleType($rawBottle, $supportsRollOn);
+                $bottleType = self::normalizeProductBottleType($rawBottle, $product);
 
                 $items[] = [
                     'key' => (string) $key,

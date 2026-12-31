@@ -12,6 +12,7 @@
     $popupDelay = (string) ($settings['popup_banner_delay_seconds'] ?? '3');
     $popupFrequency = (string) ($settings['popup_banner_frequency'] ?? 'once_session');
     $popupPages = (string) ($settings['popup_banner_pages'] ?? 'all');
+    $popupCloseOnlyCross = ($settings['popup_banner_close_only_cross'] ?? '1') === '1';
     $popupCoupons = $popupCoupons ?? collect();
 @endphp
 
@@ -153,6 +154,18 @@
                 <option value="home_and_shop" {{ $popupPages === 'home_and_shop' ? 'selected' : '' }}>Home, Shop &amp; Products</option>
             </select>
         </div>
+    </div>
+
+    {{-- CLOSE BEHAVIOR TOGGLE --}}
+    <div class="form-group" style="margin-top: 14px; margin-bottom: 0; padding: 12px 14px; border-radius: 10px; background: var(--bg-secondary); border: 1px solid var(--border-color);">
+        <label style="display:flex; align-items:center; gap:10px; cursor:pointer; font-weight:700; color:var(--text-primary);">
+            <input type="hidden" name="popup_banner_close_only_cross" value="0">
+            <input type="checkbox" name="popup_banner_close_only_cross" id="popup_banner_close_only_cross" value="1" {{ $popupCloseOnlyCross ? 'checked' : '' }} style="width:18px; height:18px; accent-color:var(--accent-primary);">
+            <span>Close Only on Cross (×) Button</span>
+        </label>
+        <small style="color: var(--text-muted); display:block; margin-top: 5px;">
+            When ON, clicking outside the popup or pressing Escape will not dismiss it — visitors can only close it via the × button. Turn OFF to also allow outside-click / Escape dismissal.
+        </small>
     </div>
 </div>
 

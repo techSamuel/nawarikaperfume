@@ -37,6 +37,7 @@ class PopupBannerTest extends TestCase
             ->get(route('admin.settings.index', ['tab' => 'popup']))
             ->assertOk()
             ->assertSee('Popup Banner Settings')
+            ->assertSee('Close Only on Cross (×) Button')
             ->assertSee('Live Storefront Preview')
             ->assertSee('EID75');
 
@@ -113,8 +114,18 @@ class PopupBannerTest extends TestCase
         $this->get('/')
             ->assertOk()
             ->assertSee('id="nawarikaPopupBanner"', false)
+            ->assertSee('data-close-only-cross="1"', false)
             ->assertSee('Discover Luxury Scents — Pay ৳0 Now')
             ->assertSee('Explore Combos');
+
+        // Turning Close Only on Cross OFF sets data-close-only-cross="0"
+        $this->setSetting('popup_banner_close_only_cross', '0');
+        Cache::flush();
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('data-close-only-cross="0"', false);
+        $this->setSetting('popup_banner_close_only_cross', '1');
+        Cache::flush();
 
         // Bangla locale auto-design text
         $this->withSession(['app_locale' => 'bn'])->get('/')

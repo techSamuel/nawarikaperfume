@@ -100,6 +100,7 @@
         $delayMs = max(0, min(30, (int) ($settings['popup_banner_delay_seconds'] ?? 3))) * 1000;
         $frequency = (string) ($settings['popup_banner_frequency'] ?? 'once_session');
         $version = (string) ($settings['popup_banner_version'] ?? '1');
+        $closeOnlyCross = ($settings['popup_banner_close_only_cross'] ?? '1') === '1';
     @endphp
 
     <style>
@@ -262,6 +263,7 @@
          data-delay="{{ $delayMs }}"
          data-frequency="{{ $frequency }}"
          data-version="{{ $version }}"
+         data-close-only-cross="{{ $closeOnlyCross ? '1' : '0' }}"
          data-coupon-code="{{ $hasCoupon ? $activeCoupon->code : '' }}">
         <div class="nawarika-popup-modal" onclick="event.stopPropagation()">
             <button type="button" class="nawarika-popup-close" id="nawarikaPopupClose" aria-label="Close popup">&times;</button>
@@ -329,6 +331,7 @@
             const delayMs = parseInt(overlay.dataset.delay || '3000', 10);
             const freq = overlay.dataset.frequency || 'once_session';
             const version = overlay.dataset.version || '1';
+            const closeOnlyCross = overlay.dataset.closeOnlyCross === '1';
             const couponCode = overlay.dataset.couponCode || '';
             const storageKey = 'nawarika_popup_seen_v' + version;
 
@@ -385,14 +388,16 @@
             };
 
             document.getElementById('nawarikaPopupClose')?.addEventListener('click', window.nawarikaDismissPopup);
-            overlay.addEventListener('click', function(e) {
-                if (e.target === overlay) window.nawarikaDismissPopup();
-            });
-            document.addEventListener('keydown', function(e) {
-                if (e.key === 'Escape' && overlay.classList.contains('is-open')) {
-                    window.nawarikaDismissPopup();
-                }
-            });
+            if (!closeOnlyCross) {
+                overlay.addEventListener('click', function(e) {
+                    if (e.target === overlay) window.nawarikaDismissPopup();
+                });
+                document.addEventListener('keydown', function(e) {
+                    if (e.key === 'Escape' && overlay.classList.contains('is-open')) {
+                        window.nawarikaDismissPopup();
+                    }
+                });
+            }
 
             if (!hasSeenRecently()) {
                 setTimeout(function() {

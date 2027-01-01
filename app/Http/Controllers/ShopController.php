@@ -406,7 +406,7 @@ class ShopController extends Controller
                         'price' => '৳' . number_format((float) $offer->offer_price, 2),
                         'original_price' => $orig ? '৳' . number_format($orig, 2) : null,
                         'discount_percent' => $offer->discount_percent > 0 ? $offer->discount_percent : null,
-                        'image_url' => $offer->primary_image_url,
+                        'image_url' => $offer->catalog_image_url,
                         'category_name' => '🔥 ' . ($offer->badge_text ?: __('messages.offers_special_offer_badge')),
                         'gender_label' => null,
                         'ml_label' => $offer->hasBlankSlots() ? ('🧩 ' . count($offer->normalized_blank_slots) . ' Custom') : 'Bundle',
@@ -512,7 +512,8 @@ class ShopController extends Controller
                 if (trim($rawDesc) === '') {
                     $rawDesc = $offer->title;
                 }
-                $imgUrl = $offer->primary_image_url ?: asset('images/placeholder.jpg');
+                // Prefer 1:1 Product Main Image for Facebook Catalog, falling back to banner/first product
+                $imgUrl = $offer->catalog_image_url ?: asset('images/placeholder.jpg');
 
                 // Matches Meta Pixel & CAPI content_ids ('offer_' . $offer->id)
                 $item->addChild('g:id', 'offer_' . $offer->id, 'http://base.google.com/ns/1.0');
@@ -520,6 +521,12 @@ class ShopController extends Controller
                 $item->addChild('g:description', htmlspecialchars(mb_substr($rawDesc, 0, 5000, 'UTF-8'), ENT_XML1 | ENT_QUOTES, 'UTF-8'), 'http://base.google.com/ns/1.0');
                 $item->addChild('g:link', htmlspecialchars(route('offers.show', $offer->slug), ENT_XML1 | ENT_QUOTES, 'UTF-8'), 'http://base.google.com/ns/1.0');
                 $item->addChild('g:image_link', htmlspecialchars($imgUrl, ENT_XML1 | ENT_QUOTES, 'UTF-8'), 'http://base.google.com/ns/1.0');
+                if (!empty($offer->image)) {
+                    $bannerImgUrl = asset('uploads/' . $offer->image);
+                    if ($bannerImgUrl !== $imgUrl) {
+                        $item->addChild('g:additional_image_link', htmlspecialchars($bannerImgUrl, ENT_XML1 | ENT_QUOTES, 'UTF-8'), 'http://base.google.com/ns/1.0');
+                    }
+                }
                 $item->addChild('g:brand', htmlspecialchars($siteName, ENT_XML1 | ENT_QUOTES, 'UTF-8'), 'http://base.google.com/ns/1.0');
                 $item->addChild('g:condition', 'new', 'http://base.google.com/ns/1.0');
                 $item->addChild('g:availability', 'in stock', 'http://base.google.com/ns/1.0');
@@ -656,9 +663,17 @@ class ShopController extends Controller
                 $offerDesc = mb_substr(trim((string) preg_replace("/\r\n|\r/", "\n", $offerRawDesc)), 0, 5000, 'UTF-8');
                 $offerUrl = route('offers.show', $offer->slug);
 
-                $offerMainImg = $offer->primary_image_url ?: asset('images/placeholder.jpg');
+                // Prefer 1:1 Product Main Image for Google Shopping, include wide banner & product photos as additional images
+                $offerMainImg = $offer->catalog_image_url ?: asset('images/placeholder.jpg');
                 $seenOfferImgs = [$offerMainImg => true];
                 $extraOfferImgs = [];
+                if (!empty($offer->image)) {
+                    $bannerUrl = asset('uploads/' . $offer->image);
+                    if (!isset($seenOfferImgs[$bannerUrl])) {
+                        $seenOfferImgs[$bannerUrl] = true;
+                        $extraOfferImgs[] = $bannerUrl;
+                    }
+                }
                 foreach ($offer->products as $op) {
                     if (empty($op->image)) {
                         continue;

@@ -281,4 +281,100 @@ class OffersOrganizerFeedsAndShareLinksTest extends TestCase
             ->assertJsonFragment(['share_url' => $offerOrderItem->share_url])
             ->assertJsonFragment(['share_url' => $comboOrderItem->share_url]);
     }
+
+    public function test_offer_1_to_1_product_main_image_crops_square_and_shows_in_shop_facebook_and_google_xml(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        $cat6 = Category::create(['name' => 'Square Test 6ml', 'slug' => 'square-test-6ml', 'is_active' => true]);
+        $prod = Product::create([
+            'category_id' => $cat6->id,
+            'name' => 'Square Test Perfume 6ml',
+            'slug' => 'square-test-perfume-6ml',
+            'price' => 200,
+            'stock' => 10,
+            'bottle_size' => '6ml',
+            'is_active' => true,
+        ]);
+
+        // Upload wide 16:9 banner + rectangular product_image (auto-cropped to exact 1:1!)
+        $wideBanner = \Illuminate\Http\UploadedFile::fake()->image('banner.jpg', 1200, 675);
+        $squareInput = \Illuminate\Http\UploadedFile::fake()->image('main-prod.png', 900, 600);
+
+        $this->actingAs($admin)
+            ->post(route('admin.offers.store'), [
+                'title' => 'Square Catalog Offer',
+                'offer_price' => 400,
+                'original_price' => 600,
+                'is_active' => 1,
+                'show_in_shop' => 1,
+                'image' => $wideBanner,
+                'product_image' => $squareInput,
+                'fixed_products' => [
+                    ['product_id' => $prod->id, 'quantity' => 2],
+                ],
+            ])
+            ->assertRedirect(route('admin.offers.index'));
+
+        $offer = Offer::where('title', 'Square Catalog Offer')->firstOrFail();
+        $this->assertNotEmpty($offer->image);
+        $this->assertNotEmpty($offer->product_image);
+        $this->assertNotSame($offer->image, $offer->product_image);
+
+        // Verify stored product_image is an exact 1:1 square image on disk
+        $savedSquarePath = \Illuminate\Support\Facades\Storage::disk('public')->path($offer->product_image);
+        $this->assertFileExists($savedSquarePath);
+        $dims = @getimagesize($savedSquarePath);
+        $this->assertIsArray($dims);
+        $this->assertSame($dims[0], $dims[1], 'Offer product_image must be saved at exact 1:1 aspect ratio.');
+        $this->assertSame(600, $dims[0]);
+
+        $squareUrl = asset('uploads/' . $offer->product_image);
+        $bannerUrl = asset('uploads/' . $offer->image);
+
+        // Shop page uses 1:1 product_image
+        $this->get(route('shop'))
+            ->assertOk()
+            ->assertSee($squareUrl, false);
+
+        // Offers page uses wide banner image
+        $this->get(route('offers.index'))
+            ->assertOk()
+            ->assertSee($bannerUrl, false);
+
+        // Live search JSON uses 1:1 product_image
+        $this->getJson(route('api.products.search', ['q' => 'Square Catalog']))
+            ->assertOk()
+            ->assertJsonFragment(['image_url' => $squareUrl]);
+
+        // Facebook Catalog XML uses 1:1 product_image as g:image_link and wide banner as g:additional_image_link
+        $fbXml = $this->get(route('facebook.catalog.feed'))->assertOk()->getContent();
+        $this->assertStringContainsString('<g:image_link>' . $squareUrl . '</g:image_link>', $fbXml);
+        $this->assertStringContainsString('<g:additional_image_link>' . $bannerUrl . '</g:additional_image_link>', $fbXml);
+
+        // Google Merchant Feed XML uses 1:1 product_image as g:image_link and wide banner as g:additional_image_link
+        $gXml = $this->get(route('google.merchant.feed'))->assertOk()->getContent();
+        $this->assertStringContainsString('<g:image_link>' . $squareUrl . '</g:image_link>', $gXml);
+        $this->assertStringContainsString('<g:additional_image_link>' . $bannerUrl . '</g:additional_image_link>', $gXml);
+
+        // Admin can remove 1:1 product_image and it falls back cleanly to wide banner
+        $this->actingAs($admin)
+            ->put(route('admin.offers.update', $offer), [
+                'title' => 'Square Catalog Offer',
+                'offer_price' => 400,
+                'original_price' => 600,
+                'is_active' => 1,
+                'show_in_shop' => 1,
+                'remove_product_image' => 1,
+                'fixed_products' => [
+                    ['product_id' => $prod->id, 'quantity' => 2],
+                ],
+            ])
+            ->assertRedirect(route('admin.offers.index'));
+
+        $offer->refresh();
+        $this->assertNull($offer->product_image);
+        $this->assertSame($bannerUrl, $offer->catalog_image_url);
+    }
 }

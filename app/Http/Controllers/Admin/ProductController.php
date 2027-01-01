@@ -541,7 +541,7 @@ class ProductController extends Controller
                 'name_bn' => $of->badge_text,
                 'category_name' => $of->shopCategory ? ('Offer · ' . $of->shopCategory->name) : 'Special Offer',
                 'price' => (float) $of->offer_price,
-                'image_url' => $of->primary_image_url,
+                'image_url' => $of->catalog_image_url,
                 'serial' => (int) ($of->sort_order ?? 0),
                 'is_featured' => false,
                 'is_shop_offer' => (bool) ($of->show_in_shop ?? false),

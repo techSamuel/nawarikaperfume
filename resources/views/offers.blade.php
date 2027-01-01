@@ -176,6 +176,10 @@
                                 <a href="{{ route('offers.show', $offer->slug) }}" style="display:block; width:100%;">
                                     <img src="{{ asset('uploads/' . $offer->image) }}" alt="{{ $offer->title }}" class="offer-banner-img" loading="lazy">
                                 </a>
+                            @elseif($offer->product_image)
+                                <a href="{{ route('offers.show', $offer->slug) }}" style="display:block; width:100%;">
+                                    <img src="{{ asset('uploads/' . $offer->product_image) }}" alt="{{ $offer->title }}" class="offer-banner-img" loading="lazy">
+                                </a>
                             @else
                                 <div class="offer-collage-grid">
                                     @foreach($offer->products->take(4) as $fp)

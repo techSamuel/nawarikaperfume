@@ -133,6 +133,8 @@
                     <div class="offer-detail-media-stage">
                         @if($offer->image)
                             <img src="{{ asset('uploads/' . $offer->image) }}" alt="{{ $offer->title }}" class="offer-detail-hero-img">
+                        @elseif($offer->product_image)
+                            <img src="{{ asset('uploads/' . $offer->product_image) }}" alt="{{ $offer->title }}" class="offer-detail-hero-img" style="aspect-ratio:1/1; object-fit:cover;">
                         @else
                             <div class="offer-collage-grid offer-detail-collage">
                                 @foreach($offer->products->take(6) as $fp)
@@ -195,7 +197,7 @@
                     @endif
 
                     {{-- INTERACTIVE MINI SLOT VISUALIZER BELOW BANNER IMAGE WHEN BOTH IMAGE & SLOTS EXIST --}}
-                    @if($offer->image && $slotCount > 0)
+                    @if(($offer->image || $offer->product_image) && $slotCount > 0)
                         <div style="padding:14px 16px; border-top:1px solid var(--border-color); background:var(--bg-secondary);">
                             <div style="font-size:0.74rem; font-weight:800; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted); margin-bottom:10px;">
                                 🧩 {{ __('messages.offers_custom_slots_title') }} ({{ $slotCount }})
@@ -436,8 +438,8 @@
                     @foreach($otherOffers as $other)
                         <div class="product-card is-offer-card">
                             <a href="{{ route('offers.show', $other->slug) }}" class="product-card-image">
-                                @if($other->primary_image_url)
-                                    <img src="{{ $other->primary_image_url }}" alt="{{ $other->title }}" loading="lazy">
+                                @if($other->catalog_image_url)
+                                    <img src="{{ $other->catalog_image_url }}" alt="{{ $other->title }}" loading="lazy" @if($other->product_image) style="object-fit:cover;" @endif>
                                 @else
                                     <div class="img-placeholder">🔥</div>
                                 @endif

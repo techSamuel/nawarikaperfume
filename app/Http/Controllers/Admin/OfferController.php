@@ -46,6 +46,11 @@ class OfferController extends Controller
             $imagePath = app(ImageOptimizationService::class)->storeOptimized($request->file('image'), 'offers', 1200, 82);
         }
 
+        $productImagePath = null;
+        if ($request->hasFile('product_image')) {
+            $productImagePath = app(ImageOptimizationService::class)->storeSquareOptimized($request->file('product_image'), 'offers', 1080, 86);
+        }
+
         $tz = config('app.timezone', 'Asia/Dhaka');
         $startsAt = !empty($validated['starts_at']) ? Carbon::parse($validated['starts_at'], $tz) : null;
         $expiresAt = !empty($validated['expires_at']) ? Carbon::parse($validated['expires_at'], $tz) : null;
@@ -59,12 +64,13 @@ class OfferController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($request, $validated, $imagePath, $startsAt, $expiresAt, $fixedSync, $blankSlots) {
+        DB::transaction(function () use ($request, $validated, $imagePath, $productImagePath, $startsAt, $expiresAt, $fixedSync, $blankSlots) {
             $offer = Offer::create([
                 'title' => trim((string) $validated['title']),
                 'badge_text' => trim((string) ($validated['badge_text'] ?? '')) ?: null,
                 'description' => trim((string) ($validated['description'] ?? '')) ?: null,
                 'image' => $imagePath,
+                'product_image' => $productImagePath,
                 'offer_price' => round((float) $validated['offer_price'], 2),
                 'original_price' => isset($validated['original_price']) && $validated['original_price'] !== '' && $validated['original_price'] !== null
                     ? round((float) $validated['original_price'], 2)
@@ -124,16 +130,29 @@ class OfferController extends Controller
             $imagePath = app(ImageOptimizationService::class)->storeOptimized($request->file('image'), 'offers', 1200, 82);
         }
 
+        $productImagePath = $offer->product_image;
+        if ($request->boolean('remove_product_image') && $productImagePath) {
+            Storage::disk('public')->delete($productImagePath);
+            $productImagePath = null;
+        }
+        if ($request->hasFile('product_image')) {
+            if ($productImagePath) {
+                Storage::disk('public')->delete($productImagePath);
+            }
+            $productImagePath = app(ImageOptimizationService::class)->storeSquareOptimized($request->file('product_image'), 'offers', 1080, 86);
+        }
+
         $tz = config('app.timezone', 'Asia/Dhaka');
         $startsAt = !empty($validated['starts_at']) ? Carbon::parse($validated['starts_at'], $tz) : null;
         $expiresAt = !empty($validated['expires_at']) ? Carbon::parse($validated['expires_at'], $tz) : null;
 
-        DB::transaction(function () use ($request, $offer, $validated, $imagePath, $startsAt, $expiresAt, $fixedSync, $blankSlots) {
+        DB::transaction(function () use ($request, $offer, $validated, $imagePath, $productImagePath, $startsAt, $expiresAt, $fixedSync, $blankSlots) {
             $offer->update([
                 'title' => trim((string) $validated['title']),
                 'badge_text' => trim((string) ($validated['badge_text'] ?? '')) ?: null,
                 'description' => trim((string) ($validated['description'] ?? '')) ?: null,
                 'image' => $imagePath,
+                'product_image' => $productImagePath,
                 'offer_price' => round((float) $validated['offer_price'], 2),
                 'original_price' => isset($validated['original_price']) && $validated['original_price'] !== '' && $validated['original_price'] !== null
                     ? round((float) $validated['original_price'], 2)
@@ -182,6 +201,9 @@ class OfferController extends Controller
         if ($offer->image) {
             Storage::disk('public')->delete($offer->image);
         }
+        if ($offer->product_image) {
+            Storage::disk('public')->delete($offer->product_image);
+        }
         $offer->products()->detach();
         $offer->delete();
         Cache::forget('sitemap_xml_v1');
@@ -197,6 +219,8 @@ class OfferController extends Controller
             'description' => 'nullable|string|max:3000',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp,avif|max:10240',
             'remove_image' => 'nullable|boolean',
+            'product_image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp,avif|max:10240',
+            'remove_product_image' => 'nullable|boolean',
             'offer_price' => 'required|numeric|min:0|max:9999999',
             'original_price' => 'nullable|numeric|min:0|max:9999999',
             'delivery_charge' => 'nullable|numeric|min:0|max:99999',

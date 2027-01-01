@@ -85,19 +85,59 @@
                         <textarea id="offerDescription" name="description" rows="3" class="form-control" placeholder="Highlight what makes this offer special...">{{ old('description', $offer->description) }}</textarea>
                     </div>
 
-                    <div class="form-group" style="margin-bottom:0;">
-                        <label for="offerImage">Custom Offer Banner / Image <small style="color:var(--text-muted);">(Optional — auto-uses product photo if blank)</small></label>
-                        @if($isEdit && $offer->image)
+                    <div class="admin-modal-grid-2" style="gap:16px; align-items:start;">
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label for="offerImage">Custom Offer Banner / Image <small style="color:var(--text-muted);">(Wide 16:9 · Offers Page)</small></label>
+                            @if($isEdit && $offer->image)
+                                <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px; flex-wrap:wrap;">
+                                    <img src="{{ asset('uploads/' . $offer->image) }}" alt="{{ $offer->title }}" style="width:112px; height:64px; object-fit:cover; border-radius:8px; border:1px solid var(--border-color);">
+                                    <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.8rem; color:#fca5a5; cursor:pointer;">
+                                        <input type="checkbox" name="remove_image" value="1" style="accent-color:#ef4444;">
+                                        Remove banner
+                                    </label>
+                                </div>
+                            @endif
+                            <input type="file" id="offerImage" name="image" accept="image/*" class="form-control">
+                            <small style="color:var(--text-muted); font-size:0.72rem; display:block; margin-top:4px;">Shown on the Offers page &amp; single offer hero banner.</small>
+                        </div>
+
+                        <div class="form-group" style="margin-bottom:0; padding:12px; border-radius:10px; background:rgba(16,185,129,0.06); border:1px solid rgba(16,185,129,0.28);">
+                            <label for="offerProductImage" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                <span>🖼️ Product Main Image</span>
+                                <span style="font-size:0.68rem; font-weight:800; padding:1px 7px; border-radius:999px; background:rgba(16,185,129,0.18); color:#10b981; border:1px solid rgba(16,185,129,0.35);">1:1 Square</span>
+                            </label>
                             <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px; flex-wrap:wrap;">
-                                <img src="{{ asset('uploads/' . $offer->image) }}" alt="{{ $offer->title }}" style="width:96px; height:72px; object-fit:cover; border-radius:8px; border:1px solid var(--border-color);">
-                                <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.82rem; color:#fca5a5; cursor:pointer;">
-                                    <input type="checkbox" name="remove_image" value="1" style="accent-color:#ef4444;">
-                                    Remove current image
-                                </label>
+                                <img id="offerProductImagePreview"
+                                     src="{{ ($isEdit && $offer->product_image) ? asset('uploads/' . $offer->product_image) : '' }}"
+                                     alt="{{ $offer->title ?: '1:1 Preview' }}"
+                                     style="width:76px; height:76px; aspect-ratio:1/1; object-fit:cover; border-radius:8px; border:1.5px solid rgba(16,185,129,0.45); {{ ($isEdit && $offer->product_image) ? 'display:block;' : 'display:none;' }}">
+                                @if($isEdit && $offer->product_image)
+                                    <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.8rem; color:#fca5a5; cursor:pointer;">
+                                        <input type="checkbox" name="remove_product_image" value="1" style="accent-color:#ef4444;">
+                                        Remove 1:1 image
+                                    </label>
+                                @endif
                             </div>
-                        @endif
-                        <input type="file" id="offerImage" name="image" accept="image/*" class="form-control">
+                            <input type="file" id="offerProductImage" name="product_image" accept="image/*" class="form-control" onchange="previewOfferSquareImage(this)">
+                            <small style="color:var(--text-muted); font-size:0.72rem; display:block; margin-top:5px; line-height:1.45;">
+                                Shown in <strong>Shop products</strong>, <strong>Facebook Catalog XML</strong> &amp; <strong>Google Merchant XML</strong> at exact <strong>1:1</strong> ratio (auto-formatted to square WebP on upload). Falls back to Offer Banner if blank.
+                            </small>
+                        </div>
                     </div>
+                    <script>
+                        function previewOfferSquareImage(input) {
+                            const img = document.getElementById('offerProductImagePreview');
+                            if (!img) return;
+                            if (input.files && input.files[0]) {
+                                const reader = new FileReader();
+                                reader.onload = function (e) {
+                                    img.src = e.target.result;
+                                    img.style.display = 'block';
+                                };
+                                reader.readAsDataURL(input.files[0]);
+                            }
+                        }
+                    </script>
                 </div>
             </div>
 

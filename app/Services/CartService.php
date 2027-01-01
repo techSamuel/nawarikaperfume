@@ -193,7 +193,7 @@ class CartService
                     ? ($offer->delivery_charge !== null ? (float) $offer->delivery_charge : null)
                     : (isset($item['delivery_charge']) && $item['delivery_charge'] !== null ? (float) $item['delivery_charge'] : null);
 
-                $imageUrl = $offer?->primary_image_url
+                $imageUrl = $offer?->catalog_image_url
                     ?? (!empty($item['image']) ? asset('uploads/' . $item['image']) : null);
 
                 $includedItems = is_array($item['included_items'] ?? null) ? $item['included_items'] : [];

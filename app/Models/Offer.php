@@ -13,6 +13,7 @@ class Offer extends Model
         'badge_text',
         'description',
         'image',
+        'product_image',
         'offer_price',
         'original_price',
         'delivery_charge',
@@ -426,10 +427,44 @@ class Offer extends Model
         return 0;
     }
 
+    public function getProductImageUrlAttribute(): ?string
+    {
+        return !empty($this->product_image)
+            ? asset('uploads/' . $this->product_image)
+            : null;
+    }
+
+    /**
+     * 1:1 square product/catalog image URL (preferred for Shop cards, Live Search, Cart,
+     * Product Organizer, Facebook Catalog XML & Google Merchant Center XML).
+     */
+    public function getCatalogImageUrlAttribute(): ?string
+    {
+        if (!empty($this->product_image)) {
+            return asset('uploads/' . $this->product_image);
+        }
+
+        if (!empty($this->image)) {
+            return asset('uploads/' . $this->image);
+        }
+
+        $products = $this->relationLoaded('products') ? $this->products : $this->products()->get();
+        $firstWithImg = $products->first(fn (Product $p) => !empty($p->image));
+        if ($firstWithImg) {
+            return asset('uploads/' . $firstWithImg->image);
+        }
+
+        return null;
+    }
+
     public function getPrimaryImageUrlAttribute(): ?string
     {
         if (!empty($this->image)) {
             return asset('uploads/' . $this->image);
+        }
+
+        if (!empty($this->product_image)) {
+            return asset('uploads/' . $this->product_image);
         }
 
         $products = $this->relationLoaded('products') ? $this->products : $this->products()->get();

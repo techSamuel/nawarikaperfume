@@ -68,6 +68,69 @@ class ImageOptimizationService
     }
 
     /**
+     * Store an uploaded image center-cropped to an exact 1:1 square WebP (for Shop cards,
+     * Facebook Catalog XML, and Google Merchant Center XML). Never upscales small images.
+     */
+    public function storeSquareOptimized(UploadedFile $file, string $directory, int $maxSize = 1080, int $quality = 86): string
+    {
+        $ext = strtolower((string) $file->getClientOriginalExtension());
+        if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true) || !function_exists('imagewebp')) {
+            return $file->store($directory, 'public');
+        }
+
+        $tmpPath = $file->getRealPath();
+        if (!$tmpPath || !is_file($tmpPath)) {
+            return $file->store($directory, 'public');
+        }
+
+        try {
+            $img = $this->loadGdImage($tmpPath);
+            if (!$img) {
+                return $file->store($directory, 'public');
+            }
+
+            $srcW = imagesx($img);
+            $srcH = imagesy($img);
+            if ($srcW <= 0 || $srcH <= 0) {
+                imagedestroy($img);
+                return $file->store($directory, 'public');
+            }
+
+            $side = min($srcW, $srcH);
+            $srcX = (int) floor(($srcW - $side) / 2);
+            $srcY = (int) floor(($srcH - $side) / 2);
+            $targetSize = min($side, max(100, $maxSize));
+
+            $canvas = imagecreatetruecolor($targetSize, $targetSize);
+            imagealphablending($canvas, false);
+            imagesavealpha($canvas, true);
+            $transparent = imagecolorallocatealpha($canvas, 0, 0, 0, 127);
+            imagefilledrectangle($canvas, 0, 0, $targetSize, $targetSize, $transparent);
+            imagecopyresampled($canvas, $img, 0, 0, $srcX, $srcY, $targetSize, $targetSize, $side, $side);
+
+            $relativeDir = trim($directory, '/');
+            $filename = Str::random(40) . '.webp';
+            $relativePath = ($relativeDir !== '' ? $relativeDir . '/' : '') . $filename;
+
+            $disk = Storage::disk('public');
+            $fullPath = $disk->path($relativePath);
+            File::ensureDirectoryExists(dirname($fullPath));
+
+            $saved = @imagewebp($canvas, $fullPath, max(60, min(95, $quality)));
+            imagedestroy($canvas);
+            imagedestroy($img);
+
+            if ($saved && is_file($fullPath) && filesize($fullPath) > 0) {
+                return $relativePath;
+            }
+        } catch (\Throwable $e) {
+            Log::debug('ImageOptimizationService square fallback to raw store: ' . $e->getMessage());
+        }
+
+        return $file->store($directory, 'public');
+    }
+
+    /**
      * Optimize existing large PNG/JPG files in settings, categories, and products to WebP
      * and update their DB references. Optionally prunes orphaned files in uploads/products.
      *

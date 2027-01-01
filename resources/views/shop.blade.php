@@ -618,10 +618,12 @@
                             @endphp
                             <div class="product-card is-offer-card animate-fade-in-up">
                                 <a href="{{ $soOfferUrl }}" class="product-card-image">
-                                    @if($shopOffer->image)
+                                    @if($shopOffer->product_image)
+                                        <img src="{{ asset('uploads/' . $shopOffer->product_image) }}" alt="{{ $shopOffer->title }}" width="400" height="400" decoding="async" style="object-fit: cover;">
+                                    @elseif($shopOffer->image)
                                         <img src="{{ asset('uploads/' . $shopOffer->image) }}" alt="{{ $shopOffer->title }}" width="400" height="400" decoding="async" style="object-fit: cover;">
-                                    @elseif($shopOffer->primary_image_url)
-                                        <img src="{{ $shopOffer->primary_image_url }}" alt="{{ $shopOffer->title }}" width="400" height="400" decoding="async">
+                                    @elseif($shopOffer->catalog_image_url)
+                                        <img src="{{ $shopOffer->catalog_image_url }}" alt="{{ $shopOffer->title }}" width="400" height="400" decoding="async">
                                     @else
                                         <div class="shop-offer-mini-collage">
                                             @for($si = 0; $si < min(3, max(1, $soSlotCount)); $si++)

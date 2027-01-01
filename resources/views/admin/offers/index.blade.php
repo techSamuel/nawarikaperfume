@@ -60,8 +60,8 @@
                                 <td>
                                     <div class="table-product">
                                         <div class="table-product-image">
-                                            @if($offer->primary_image_url)
-                                                <img src="{{ $offer->primary_image_url }}" alt="{{ $offer->title }}">
+                                            @if($offer->catalog_image_url)
+                                                <img src="{{ $offer->catalog_image_url }}" alt="{{ $offer->title }}">
                                             @else
                                                 <div class="img-placeholder" style="font-size:1.1rem;">🔥</div>
                                             @endif
@@ -74,6 +74,9 @@
                                                 @endif
                                                 @if($offer->show_in_shop)
                                                     <span style="font-size:0.68rem; font-weight:700; padding:1px 7px; border-radius:999px; background:rgba(16,185,129,0.16); color:#10b981; border:1px solid rgba(16,185,129,0.35);">🛍️ In Shop{{ $offer->shopCategory ? ' · ' . $offer->shopCategory->name : '' }}</span>
+                                                @endif
+                                                @if($offer->product_image)
+                                                    <span style="font-size:0.68rem; font-weight:700; padding:1px 7px; border-radius:999px; background:rgba(59,130,246,0.16); color:#60a5fa; border:1px solid rgba(59,130,246,0.35);">🖼️ 1:1 Image</span>
                                                 @endif
                                                 <span style="font-size:0.72rem; color:var(--text-muted);">Order #{{ $offer->sort_order }}</span>
                                             </div>

@@ -33,6 +33,8 @@ class ProductSimilarityService
         $targetOccasions = $this->tokenizeCsv($product->occasion);
         $targetPrice = (float) $product->display_price;
         $targetComboChildIds = $product->comboItems->pluck('id')->all();
+        $mlService = app(BehavioralRecommendationService::class);
+        $mlEnabled = $mlService->isEnabled();
 
         $scored = $candidates->map(function (Product $candidate) use (
             $product,
@@ -42,7 +44,9 @@ class ProductSimilarityService
             $targetFamilies,
             $targetOccasions,
             $targetPrice,
-            $targetComboChildIds
+            $targetComboChildIds,
+            $mlService,
+            $mlEnabled
         ) {
             $score = 0.0;
             $reasons = [];
@@ -123,6 +127,23 @@ class ProductSimilarityService
             // Quality / featured tie-breaker
             if ($candidate->is_featured) {
                 $score += 4;
+            }
+
+            // Tier 1B (Order/Combo Co-Occurrence) + Tier 2 (Pre-computed Gemini Neural Embedding) boost
+            if ($mlEnabled) {
+                $pair = $mlService->getPairSignals((int) $product->id, (int) $candidate->id);
+                if ($pair['co_bonus'] > 0) {
+                    $score += $pair['co_bonus'];
+                    if (empty($reasons) && $pair['co_bonus'] >= 10) {
+                        $reasons[] = __('messages.ml_reason_paired');
+                    }
+                }
+                if ($pair['embedding_bonus'] > 0) {
+                    $score += $pair['embedding_bonus'];
+                    if (empty($reasons) && $pair['embedding_bonus'] >= 22) {
+                        $reasons[] = __('messages.ml_reason_vibe');
+                    }
+                }
             }
 
             $candidate->setAttribute('similarity_score', $score);

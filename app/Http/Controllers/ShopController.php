@@ -218,7 +218,11 @@ class ShopController extends Controller
             'sizes' => ProductFilterMetadataService::BOTTLE_SIZES,
         ];
 
-        return view('shop', compact('products', 'categories', 'searchEventId', 'filterOptions', 'shopOffers', 'shopOffersTotal', 'shopCards'));
+        $personalizedProducts = ((int) $request->get('page', 1) <= 1 && !$request->filled('search'))
+            ? app(\App\Services\BehavioralRecommendationService::class)->recommendForVisitor($request, [], 4, true)
+            : collect();
+
+        return view('shop', compact('products', 'categories', 'searchEventId', 'filterOptions', 'shopOffers', 'shopOffersTotal', 'shopCards', 'personalizedProducts'));
     }
 
     public function show($slug, ProductSimilarityService $similarityService)

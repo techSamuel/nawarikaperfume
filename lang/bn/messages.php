@@ -487,4 +487,11 @@ return [
     'offers_other_deals' => 'আরও স্পেশাল অফার',
     'offers_share_native' => 'শেয়ার',
     'offers_reset_selection' => 'রিসেট করুন',
+    'ml_picked_for_you_title' => 'আপনার পছন্দের সাথে মিলিয়ে বাছাই',
+    'ml_picked_for_you_sub' => 'আপনার দেখা পারফিউম ও ঘ্রাণের ধরন অনুযায়ী সাজানো হয়েছে',
+    'ml_reason_family' => ':family ঘ্রাণের সাথে মানানসই',
+    'ml_reason_note' => ':note নোটস সমৃদ্ধ',
+    'ml_reason_paired' => 'একসাথে বেশি পছন্দ করা হয়',
+    'ml_reason_vibe' => 'একই ধরনের প্রিমিয়াম ভাইব',
+    'ml_reason_taste' => 'আপনার পছন্দের সাথে মানানসই',
 ];

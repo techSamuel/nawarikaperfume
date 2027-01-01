@@ -112,6 +112,123 @@ class GeminiService
     }
 
     /**
+     * Generate a compact L2-normalized semantic embedding vector via Google Gemini Embedding API.
+     * NEVER throws to callers — returns ['success' => bool, 'vector' => ?float[], 'model' => ?string, 'error' => ?string]
+     * so storefront recommendations are 100% isolated from API errors.
+     *
+     * @return array{success: bool, vector: ?array<int, float>, model: ?string, error: ?string}
+     */
+    public function generateEmbedding(string $text, ?string $apiKey = null, int $outputDimensionality = 256): array
+    {
+        $key = $this->getApiKey($apiKey);
+        if (empty($key)) {
+            return [
+                'success' => false,
+                'vector' => null,
+                'model' => null,
+                'error' => 'Gemini API key is not configured. Add your key in Admin Settings → AI & Gemini to enable Tier 2 semantic embeddings.',
+            ];
+        }
+
+        $cleanText = mb_substr(trim(preg_replace('/\s+/u', ' ', strip_tags($text))), 0, 2000, 'UTF-8');
+        if ($cleanText === '') {
+            return [
+                'success' => false,
+                'vector' => null,
+                'model' => null,
+                'error' => 'Empty text provided for embedding.',
+            ];
+        }
+
+        $models = ['gemini-embedding-001', 'text-embedding-004'];
+        $lastError = null;
+
+        foreach ($models as $embedModel) {
+            try {
+                $url = "https://generativelanguage.googleapis.com/v1beta/models/{$embedModel}:embedContent";
+                $payload = [
+                    'model' => 'models/' . $embedModel,
+                    'content' => [
+                        'parts' => [
+                            ['text' => $cleanText],
+                        ],
+                    ],
+                    'taskType' => 'SEMANTIC_SIMILARITY',
+                    'outputDimensionality' => max(64, min(768, $outputDimensionality)),
+                ];
+
+                $response = Http::withHeaders([
+                    'x-goog-api-key' => $key,
+                    'Content-Type' => 'application/json',
+                ])->timeout(15)->post($url, $payload);
+
+                if ($response->successful()) {
+                    $values = $response->json('embedding.values');
+                    if (is_array($values) && count($values) >= 32) {
+                        $normalized = $this->normalizeEmbeddingVector($values);
+                        if (!empty($normalized)) {
+                            return [
+                                'success' => true,
+                                'vector' => $normalized,
+                                'model' => $embedModel,
+                                'error' => null,
+                            ];
+                        }
+                    }
+                    $lastError = "Gemini {$embedModel} returned an empty embedding vector.";
+                } else {
+                    $apiMsg = $response->json('error.message') ?: ('HTTP ' . $response->status());
+                    $lastError = "Gemini {$embedModel}: {$apiMsg}";
+                    // Do not retry secondary model if API key itself is invalid/unauthorized
+                    if (in_array($response->status(), [400, 401, 403], true) && stripos((string) $apiMsg, 'not found') === false) {
+                        break;
+                    }
+                }
+            } catch (\Throwable $e) {
+                $lastError = "Gemini {$embedModel} connection error: " . $e->getMessage();
+                Log::warning('Gemini embedding request failed', [
+                    'model' => $embedModel,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        return [
+            'success' => false,
+            'vector' => null,
+            'model' => null,
+            'error' => $lastError ?: 'Unknown Gemini embedding API error.',
+        ];
+    }
+
+    /**
+     * L2-normalize a float vector and round to 4 decimals for compact storage & fast dot-product cosine similarity.
+     *
+     * @param array<int, mixed> $values
+     * @return array<int, float>
+     */
+    protected function normalizeEmbeddingVector(array $values): array
+    {
+        $floats = [];
+        $sumSq = 0.0;
+        foreach ($values as $v) {
+            if (!is_numeric($v)) {
+                continue;
+            }
+            $f = (float) $v;
+            $floats[] = $f;
+            $sumSq += $f * $f;
+        }
+
+        $norm = sqrt($sumSq);
+        if ($norm <= 1e-12) {
+            return [];
+        }
+
+        return array_map(static fn (float $f): float => round($f / $norm, 4), $floats);
+    }
+
+    /**
      * Extract generated text from Gemini Interactions API response.
      */
     protected function extractTextFromInteractionsResponse(array $data): ?string

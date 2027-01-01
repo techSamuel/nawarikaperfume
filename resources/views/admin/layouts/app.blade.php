@@ -169,8 +169,15 @@
                         <a href="{{ route('admin.settings.index', ['tab' => 'tracking']) }}" class="sidebar-link {{ request('tab') == 'tracking' && request()->routeIs('admin.settings.*') ? 'active' : '' }}" style="padding-left: 20px;">
                             <span class="icon">📈</span> Tracking & API
                         </a>
+                        @php
+                            $adminMlApiWarning = trim((string) ($settings['ai_embedding_last_error'] ?? ''));
+                            $adminMlApiWarningAt = trim((string) ($settings['ai_embedding_last_error_at'] ?? ''));
+                        @endphp
                         <a href="{{ route('admin.settings.index', ['tab' => 'ai']) }}" class="sidebar-link {{ request('tab') == 'ai' && request()->routeIs('admin.settings.*') ? 'active' : '' }}" style="padding-left: 20px;">
                             <span class="icon">🤖</span> AI Settings (Gemini)
+                            @if($adminMlApiWarning !== '')
+                                <span class="sidebar-badge" style="background:#f59e0b; color:#111827; font-weight:900;" title="AI Recommendation API Warning: {{ $adminMlApiWarning }}">⚠️</span>
+                            @endif
                         </a>
                         <a href="{{ route('admin.settings.index', ['tab' => 'policies']) }}" class="sidebar-link {{ request('tab') == 'policies' && request()->routeIs('admin.settings.*') ? 'active' : '' }}" style="padding-left: 20px;">
                             <span class="icon">📜</span> Policy Pages
@@ -221,6 +228,38 @@
             </header>
 
             <div class="admin-content">
+                {{-- GLOBAL AI RECOMMENDATION API WARNING (ZERO STOREFRONT IMPACT) --}}
+                @if(!empty($adminMlApiWarning))
+                    <div id="adminGlobalMlApiWarning" style="display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; background:rgba(245,158,11,0.13); border:1.5px solid rgba(245,158,11,0.48); color:var(--text-primary); padding:12px 16px; border-radius:12px; margin-bottom:16px;">
+                        <div style="display:flex; align-items:flex-start; gap:10px; flex:1; min-width:220px;">
+                            <span style="font-size:1.25rem; line-height:1.1;">⚠️</span>
+                            <div>
+                                <div style="font-weight:800; color:#f59e0b; font-size:0.9rem;">
+                                    AI Recommendation Embedding API Warning
+                                    @if(!empty($adminMlApiWarningAt))
+                                        <span style="font-weight:500; font-size:0.74rem; color:var(--text-muted); margin-left:6px;">({{ $adminMlApiWarningAt }})</span>
+                                    @endif
+                                </div>
+                                <div style="font-size:0.82rem; color:var(--text-secondary); margin-top:2px; line-height:1.45;">
+                                    {{ $adminMlApiWarning }}
+                                </div>
+                                <div style="font-size:0.75rem; color:#10b981; font-weight:700; margin-top:3px;">
+                                    ✓ Storefront visitors are NOT affected — Tier 1 Behavioral ML recommendations are running safely in fallback mode.
+                                </div>
+                            </div>
+                        </div>
+                        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                            <a href="{{ route('admin.settings.index', ['tab' => 'ai']) }}#mlRecommendationPanel" class="btn btn-outline btn-sm" style="border-color:rgba(245,158,11,0.5); color:#f59e0b; font-size:0.76rem; font-weight:700;">
+                                🤖 Check AI Settings →
+                            </a>
+                            <form action="{{ route('admin.settings.ml.clear-warning') }}" method="POST" style="margin:0;">
+                                @csrf
+                                <button type="submit" class="btn btn-outline btn-sm" style="font-size:0.74rem; padding:4px 9px;" title="Dismiss Warning">Dismiss</button>
+                            </form>
+                        </div>
+                    </div>
+                @endif
+
                 {{-- ALERTS --}}
                 @if(session('success'))
                     <div class="alert alert-success">✓ {{ session('success') }}</div>

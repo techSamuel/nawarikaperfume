@@ -487,4 +487,11 @@ return [
     'offers_other_deals' => 'More Special Offers',
     'offers_share_native' => 'Share',
     'offers_reset_selection' => 'Reset Picks',
+    'ml_picked_for_you_title' => 'Picked For Your Taste',
+    'ml_picked_for_you_sub' => 'Smart suggestions tailored to the scents & styles you explored',
+    'ml_reason_family' => ':family scent match',
+    'ml_reason_note' => 'Notes of :note',
+    'ml_reason_paired' => 'Frequently paired together',
+    'ml_reason_vibe' => 'Similar fragrance vibe',
+    'ml_reason_taste' => 'Matches your taste',
 ];

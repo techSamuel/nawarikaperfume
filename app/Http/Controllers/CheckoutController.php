@@ -151,28 +151,38 @@ class CheckoutController extends Controller
 
         $upsellProducts = collect();
         if (count($cartItems) > 0) {
-            $candidates = Product::active()
-                ->inStock()
-                ->when(!empty($inCartProductIds), fn($q) => $q->whereNotIn('id', $inCartProductIds))
-                ->orderByRaw('COALESCE(sale_price, price) ASC')
-                ->orderByDesc('is_featured')
-                ->take(20)
-                ->get();
+            // Tier 1 + Tier 2 Hybrid Behavioral Cart-Aware Upsells (failsafe fallback below)
+            $upsellProducts = app(\App\Services\BehavioralRecommendationService::class)
+                ->recommendCheckoutUpsells($cartItems, request(), 2);
 
-            $seenBases = $inCartBaseNames;
-            foreach ($candidates as $cand) {
-                $candBase = trim((string) ($cand->perfume_name ?? '')) !== ''
-                    ? mb_strtolower(trim((string) $cand->perfume_name))
-                    : mb_strtolower(trim(preg_replace('/\s*[-–—(]?\s*\d+\s*ml\s*\)?$/iu', '', trim((string) $cand->name))));
-                if ($candBase !== '' && in_array($candBase, $seenBases, true)) {
-                    continue;
-                }
-                if ($candBase !== '') {
-                    $seenBases[] = $candBase;
-                }
-                $upsellProducts->push($cand);
-                if ($upsellProducts->count() >= 2) {
-                    break;
+            if ($upsellProducts->count() < 2) {
+                $alreadyPickedIds = array_merge($inCartProductIds, $upsellProducts->pluck('id')->all());
+                $candidates = Product::active()
+                    ->inStock()
+                    ->when(!empty($alreadyPickedIds), fn($q) => $q->whereNotIn('id', $alreadyPickedIds))
+                    ->orderByRaw('COALESCE(sale_price, price) ASC')
+                    ->orderByDesc('is_featured')
+                    ->take(20)
+                    ->get();
+
+                $seenBases = array_merge(
+                    $inCartBaseNames,
+                    $upsellProducts->map(fn($p) => mb_strtolower(trim((string) ($p->perfume_name ?: $p->name))))->all()
+                );
+                foreach ($candidates as $cand) {
+                    $candBase = trim((string) ($cand->perfume_name ?? '')) !== ''
+                        ? mb_strtolower(trim((string) $cand->perfume_name))
+                        : mb_strtolower(trim(preg_replace('/\s*[-–—(]?\s*\d+\s*ml\s*\)?$/iu', '', trim((string) $cand->name))));
+                    if ($candBase !== '' && in_array($candBase, $seenBases, true)) {
+                        continue;
+                    }
+                    if ($candBase !== '') {
+                        $seenBases[] = $candBase;
+                    }
+                    $upsellProducts->push($cand);
+                    if ($upsellProducts->count() >= 2) {
+                        break;
+                    }
                 }
             }
         }

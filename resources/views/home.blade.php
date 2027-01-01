@@ -215,6 +215,9 @@
 </section>
 
 
+{{-- PERSONALIZED BEHAVIORAL RECOMMENDATIONS (ONLY WHEN VISITOR HAS TASTE SIGNALS) --}}
+@include('partials.ml_recommended_strip', ['personalizedProducts' => $personalizedProducts ?? collect()])
+
 {{-- FEATURED PRODUCTS --}}
 @if($featuredProducts->count() > 0)
 <section class="section">

@@ -1757,9 +1757,95 @@
             });
         }
 
+        // Lightweight first-party Behavioral ML taste cookie (_nwk_taste — zero DB writes, shared-hosting safe)
+        (function () {
+            const COOKIE_NAME = '_nwk_taste';
+            function readTaste() {
+                try {
+                    const match = document.cookie.match(new RegExp('(?:^|; )' + COOKIE_NAME + '=([^;]*)'));
+                    if (match && match[1]) {
+                        const parsed = JSON.parse(decodeURIComponent(match[1]));
+                        if (parsed && typeof parsed === 'object') return parsed;
+                    }
+                } catch (e) {}
+                return { v: [], g: {}, f: {}, n: {}, s: {}, p: [] };
+            }
+            function writeTaste(obj) {
+                try {
+                    // Trim to keep cookie well under 2KB
+                    if (Array.isArray(obj.v) && obj.v.length > 16) obj.v = obj.v.slice(-16);
+                    if (Array.isArray(obj.p) && obj.p.length > 10) obj.p = obj.p.slice(-10);
+                    ['f', 'n', 's'].forEach(k => {
+                        if (obj[k] && typeof obj[k] === 'object') {
+                            const entries = Object.entries(obj[k]).sort((a, b) => b[1] - a[1]).slice(0, 10);
+                            obj[k] = Object.fromEntries(entries);
+                        }
+                    });
+                    const encoded = encodeURIComponent(JSON.stringify(obj));
+                    if (encoded.length <= 3600) {
+                        const secure = location.protocol === 'https:' ? '; Secure' : '';
+                        document.cookie = COOKIE_NAME + '=' + encoded + '; path=/; max-age=' + (90 * 86400) + '; SameSite=Lax' + secure;
+                    }
+                } catch (e) {}
+            }
+            function bumpMap(map, raw, delta) {
+                if (!raw) return;
+                const list = Array.isArray(raw) ? raw : String(raw).split(',');
+                list.forEach(item => {
+                    const k = String(item || '').trim().toLowerCase().slice(0, 28);
+                    if (k.length >= 2) map[k] = Math.min(30, Number(((map[k] || 0) + delta).toFixed(1)));
+                });
+            }
+            window.nwkTrackTaste = function (evt) {
+                if (!evt || typeof evt !== 'object') return;
+                const st = readTaste();
+                st.v = Array.isArray(st.v) ? st.v : [];
+                st.g = st.g || {}; st.f = st.f || {}; st.n = st.n || {}; st.s = st.s || {};
+                st.p = Array.isArray(st.p) ? st.p : [];
+                const w = Math.max(0.5, Math.min(12, Number(evt.weight || 1)));
+                const nowSec = Math.floor(Date.now() / 1000);
+
+                if (evt.productId) {
+                    const pid = parseInt(evt.productId, 10);
+                    if (pid > 0) {
+                        const idx = st.v.findIndex(r => Array.isArray(r) && Number(r[0]) === pid);
+                        if (idx >= 0) {
+                            st.v[idx] = [pid, Math.min(20, Number(((Number(st.v[idx][1]) || 0) + w).toFixed(1))), nowSec];
+                        } else {
+                            st.v.push([pid, w, nowSec]);
+                        }
+                    }
+                }
+                if (evt.gender && ['male', 'female', 'unisex'].includes(String(evt.gender).toLowerCase())) {
+                    const gk = String(evt.gender).toLowerCase();
+                    st.g[gk] = Math.min(30, Number(((st.g[gk] || 0) + w).toFixed(1)));
+                }
+                if (evt.family) bumpMap(st.f, evt.family, w);
+                if (evt.notes) bumpMap(st.n, evt.notes, w * 0.7);
+                if (evt.search && String(evt.search).trim().length >= 3) bumpMap(st.n, String(evt.search).trim(), 1.5);
+                if (evt.size) bumpMap(st.s, evt.size, w * 0.8);
+                if (evt.price && Number(evt.price) > 0) st.p.push(Math.round(Number(evt.price)));
+
+                writeTaste(st);
+            };
+
+            // Automatically boost taste weight on Add-to-Cart form submissions
+            document.addEventListener('submit', function (e) {
+                const form = e.target;
+                if (!form || !form.action) return;
+                const m = form.action.match(/\/cart\/add\/(\d+)/);
+                if (m && m[1]) {
+                    window.nwkTrackTaste({ productId: Number(m[1]), weight: 6 });
+                }
+            });
+        })();
+
         // Global Wishlist toggle handler (triggers Meta CAPI AddToWishlist)
         function toggleWishlist(productId, btnElement) {
             if (!productId) return;
+            if (typeof window.nwkTrackTaste === 'function') {
+                window.nwkTrackTaste({ productId: productId, weight: 4 });
+            }
 
             if (btnElement) {
                 btnElement.disabled = true;

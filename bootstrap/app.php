@@ -17,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
             '_fbc',
             '_ext_id',
             'visitor_tz',
+            '_nwk_taste',
         ]);
         $middleware->validateCsrfTokens(except: [
             'webhooks/*',

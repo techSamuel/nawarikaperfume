@@ -1576,7 +1576,200 @@
                         </div>
                         <div id="testResultBox" style="display: none; margin-top: 14px; padding: 12px 16px; border-radius: 8px; font-size: 0.88rem;"></div>
                     </div>
+
+                    {{-- HYBRID ML + GEMINI SEMANTIC RECOMMENDATION ENGINE PANEL --}}
+                    @php
+                        $mlH = $mlHealth ?? app(\App\Services\BehavioralRecommendationService::class)->getAdminHealthStatus();
+                    @endphp
+                    <div id="mlRecommendationPanel" style="grid-column: span 2; background: linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(124, 58, 237, 0.08)); border: 1.5px solid {{ !empty($mlH['has_warning']) ? 'rgba(245, 158, 11, 0.55)' : 'rgba(16, 185, 129, 0.35)' }}; border-radius: 12px; padding: 20px; margin-top: 12px;">
+                        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+                            <div>
+                                <h4 style="margin:0 0 4px; color:var(--text-primary); font-size:1.04rem; font-weight:800;">
+                                    🧠 Behavioral ML &amp; Semantic Product Recommendations (Tier 1 + Tier 2)
+                                </h4>
+                                <p style="margin:0; font-size:0.82rem; color:var(--text-secondary); line-height:1.5;">
+                                    <strong>Tier 1 (Free, Local):</strong> Tracks visitor taste via lightweight first-party cookie (zero DB writes per click) + real order &amp; custom combo co-occurrence.<br>
+                                    <strong>Tier 2 (Optional Gemini Embeddings):</strong> Pre-computes compact 256-dim semantic vectors per product. If Gemini API ever fails or reaches quota, storefront silently falls back to Tier 1 with zero visitor impact and shows a warning here.
+                                </p>
+                            </div>
+                            <span id="mlStatusBadge" style="padding:5px 12px; border-radius:999px; font-size:0.76rem; font-weight:800; white-space:nowrap; {{ $mlH['status'] === 'api_error' ? 'background:rgba(245,158,11,0.18); color:#f59e0b; border:1px solid rgba(245,158,11,0.45);' : ($mlH['status'] === 'hybrid_active' ? 'background:rgba(16,185,129,0.18); color:#10b981; border:1px solid rgba(16,185,129,0.45);' : 'background:rgba(59,130,246,0.16); color:#60a5fa; border:1px solid rgba(59,130,246,0.4);') }}">
+                                @if($mlH['status'] === 'api_error')
+                                    ⚠️ Tier 2 API Warning (Tier 1 Fallback Active)
+                                @elseif($mlH['status'] === 'hybrid_active')
+                                    ✅ Tier 1 + Tier 2 Hybrid Active
+                                @else
+                                    🟢 Tier 1 Active (Sync Embeddings for Tier 2)
+                                @endif
+                            </span>
+                        </div>
+
+                        <label style="display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:8px; background:var(--bg-tertiary); border:1px solid var(--border-color); cursor:pointer; margin-bottom:14px;">
+                            <input type="hidden" name="ml_recommendations_enabled" value="0">
+                            <input type="checkbox" name="ml_recommendations_enabled" value="1" {{ ($settings['ml_recommendations_enabled'] ?? '1') == '1' ? 'checked' : '' }} style="width:18px; height:18px; accent-color:#10b981;">
+                            <span style="font-weight:700; color:var(--text-primary); font-size:0.86rem;">
+                                Enable Personalized "Picked For You" &amp; Smart Checkout Upsells on Storefront
+                            </span>
+                        </label>
+
+                        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; margin-bottom:14px;">
+                            <div style="padding:12px; border-radius:10px; background:var(--bg-card); border:1px solid var(--border-color);">
+                                <div style="font-size:0.72rem; color:var(--text-muted); font-weight:700; text-transform:uppercase;">Tier 2 Embeddings</div>
+                                <div id="mlEmbedCountVal" style="font-size:1.15rem; font-weight:900; color:var(--text-primary); margin-top:2px;">
+                                    {{ $mlH['embedded_count'] }} / {{ $mlH['total_active'] }} ({{ $mlH['coverage_percent'] }}%)
+                                </div>
+                                <div style="height:5px; background:var(--bg-tertiary); border-radius:999px; overflow:hidden; margin-top:6px;">
+                                    <div id="mlEmbedBar" style="height:100%; width:{{ $mlH['coverage_percent'] }}%; background:linear-gradient(90deg, #10b981, #7c3aed); transition:width 0.3s ease;"></div>
+                                </div>
+                            </div>
+                            <div style="padding:12px; border-radius:10px; background:var(--bg-card); border:1px solid var(--border-color);">
+                                <div style="font-size:0.72rem; color:var(--text-muted); font-weight:700; text-transform:uppercase;">Order / Combo Pairs</div>
+                                <div id="mlCoOccurVal" style="font-size:1.15rem; font-weight:900; color:var(--text-primary); margin-top:2px;">
+                                    {{ $mlH['co_occurrence_products'] }} products
+                                </div>
+                                <div style="font-size:0.72rem; color:var(--text-muted); margin-top:3px;">Auto-scales as orders grow</div>
+                            </div>
+                            <div style="padding:12px; border-radius:10px; background:var(--bg-card); border:1px solid var(--border-color);">
+                                <div style="font-size:0.72rem; color:var(--text-muted); font-weight:700; text-transform:uppercase;">Last Sync / Model</div>
+                                <div id="mlLastSyncVal" style="font-size:0.86rem; font-weight:700; color:var(--text-primary); margin-top:4px;">
+                                    {{ $mlH['last_sync_at'] ?: 'Not synced yet' }}
+                                </div>
+                                <div style="font-size:0.72rem; color:var(--text-muted); margin-top:2px;">
+                                    {{ $mlH['embed_model'] ?: 'gemini-embedding-001' }}
+                                </div>
+                            </div>
+                        </div>
+
+                        @if(!empty($mlH['has_warning']))
+                            <div id="mlWarningInlineBox" style="padding:12px 14px; border-radius:8px; background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.45); margin-bottom:14px; font-size:0.82rem; color:var(--text-primary);">
+                                <strong style="color:#f59e0b;">⚠️ Last Embedding API Error{{ !empty($mlH['warning_at']) ? ' (' . $mlH['warning_at'] . ')' : '' }}:</strong>
+                                <div style="margin-top:4px; color:var(--text-secondary);">{{ $mlH['warning_message'] }}</div>
+                            </div>
+                        @endif
+
+                        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                            <button type="button" id="btnSyncMlEmbeddings" onclick="syncMlEmbeddingsAll(false)" class="btn btn-primary btn-sm" style="font-weight:700; padding:9px 16px;">
+                                🚀 Sync Product Embeddings (Tier 2)
+                            </button>
+                            <button type="button" id="btnForceMlEmbeddings" onclick="syncMlEmbeddingsAll(true)" class="btn btn-outline btn-sm" style="font-weight:700; padding:9px 14px;">
+                                ♻️ Re-Embed All
+                            </button>
+                            <button type="button" id="btnRebuildCoOccur" onclick="rebuildMlCoOccurrence()" class="btn btn-outline btn-sm" style="font-weight:700; padding:9px 14px;">
+                                📊 Rebuild Order &amp; Combo Pairings
+                            </button>
+                        </div>
+                        <div id="mlSyncStatusMsg" style="display:none; margin-top:12px; padding:10px 14px; border-radius:8px; font-size:0.83rem;"></div>
+                    </div>
                 </div>
+
+                <script>
+                    async function syncMlEmbeddingsAll(force) {
+                        const btn = document.getElementById('btnSyncMlEmbeddings');
+                        const forceBtn = document.getElementById('btnForceMlEmbeddings');
+                        const msgBox = document.getElementById('mlSyncStatusMsg');
+                        if (btn) btn.disabled = true;
+                        if (forceBtn) forceBtn.disabled = true;
+
+                        let totalProcessed = 0;
+                        let pass = 0;
+                        const maxPasses = 30;
+                        let useForce = !!force;
+
+                        function setMsg(html, isErr) {
+                            if (!msgBox) return;
+                            msgBox.style.display = 'block';
+                            msgBox.style.background = isErr ? 'rgba(245,158,11,0.16)' : 'rgba(16,185,129,0.14)';
+                            msgBox.style.border = isErr ? '1px solid rgba(245,158,11,0.45)' : '1px solid rgba(16,185,129,0.4)';
+                            msgBox.style.color = isErr ? '#fbbf24' : '#6ee7b7';
+                            msgBox.innerHTML = html;
+                        }
+
+                        setMsg('⏳ Syncing product embeddings in safe batches (shared-hosting friendly)...', false);
+
+                        try {
+                            while (pass < maxPasses) {
+                                pass++;
+                                const res = await fetch('{{ route("admin.settings.ml.sync-embeddings") }}', {
+                                    method: 'POST',
+                                    headers: {
+                                        'Content-Type': 'application/json',
+                                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                                        'Accept': 'application/json'
+                                    },
+                                    body: JSON.stringify({ batch_size: 12, force: useForce })
+                                });
+                                const data = await res.json();
+                                useForce = false; // only force on first pass
+                                totalProcessed += Number(data.processed || 0);
+
+                                if (data.health) {
+                                    const cntEl = document.getElementById('mlEmbedCountVal');
+                                    const barEl = document.getElementById('mlEmbedBar');
+                                    const syncEl = document.getElementById('mlLastSyncVal');
+                                    if (cntEl) cntEl.textContent = `${data.health.embedded_count} / ${data.health.total_active} (${data.health.coverage_percent}%)`;
+                                    if (barEl) barEl.style.width = `${data.health.coverage_percent}%`;
+                                    if (syncEl && data.health.last_sync_at) syncEl.textContent = data.health.last_sync_at;
+                                }
+
+                                if (!data.success) {
+                                    setMsg(`⚠️ <strong>Embedding API Error (Storefront safely using Tier 1 fallback):</strong><br>${data.error || 'Unknown error'} (Synced ${totalProcessed} before pause)`, true);
+                                    break;
+                                }
+
+                                if (!data.remaining || data.remaining <= 0) {
+                                    setMsg(`✅ <strong>All ${data.embedded_total}/${data.total_active} active products embedded cleanly!</strong> (Processed ${totalProcessed} in this run)`, false);
+                                    const warnBanner = document.getElementById('adminGlobalMlApiWarning');
+                                    const warnInline = document.getElementById('mlWarningInlineBox');
+                                    if (warnBanner) warnBanner.style.display = 'none';
+                                    if (warnInline) warnInline.style.display = 'none';
+                                    break;
+                                }
+
+                                setMsg(`⏳ Embedded ${data.embedded_total}/${data.total_active} products (${data.remaining} remaining)...`, false);
+                            }
+                        } catch (err) {
+                            setMsg(`⚠️ <strong>Network error while syncing embeddings:</strong> ${err.message}. Storefront Tier 1 fallback remains active.`, true);
+                        } finally {
+                            if (btn) btn.disabled = false;
+                            if (forceBtn) forceBtn.disabled = false;
+                        }
+                    }
+
+                    async function rebuildMlCoOccurrence() {
+                        const btn = document.getElementById('btnRebuildCoOccur');
+                        const msgBox = document.getElementById('mlSyncStatusMsg');
+                        if (btn) btn.disabled = true;
+                        try {
+                            const res = await fetch('{{ route("admin.settings.ml.rebuild-cooccurrence") }}', {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                                    'Accept': 'application/json'
+                                }
+                            });
+                            const data = await res.json();
+                            if (document.getElementById('mlCoOccurVal')) {
+                                document.getElementById('mlCoOccurVal').textContent = `${data.indexed_products || 0} products`;
+                            }
+                            if (msgBox) {
+                                msgBox.style.display = 'block';
+                                msgBox.style.background = 'rgba(16,185,129,0.14)';
+                                msgBox.style.border = '1px solid rgba(16,185,129,0.4)';
+                                msgBox.style.color = '#6ee7b7';
+                                msgBox.innerHTML = '✅ ' + (data.message || 'Co-occurrence rebuilt!');
+                            }
+                        } catch (err) {
+                            if (msgBox) {
+                                msgBox.style.display = 'block';
+                                msgBox.style.background = 'rgba(239,68,68,0.14)';
+                                msgBox.style.color = '#fca5a5';
+                                msgBox.textContent = '❌ ' + err.message;
+                            }
+                        } finally {
+                            if (btn) btn.disabled = false;
+                        }
+                    }
+                </script>
 
                 <script>
                     function toggleApiKeyVisibility() {

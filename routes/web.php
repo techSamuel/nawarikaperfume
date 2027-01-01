@@ -185,6 +185,9 @@ Route::middleware(['auth', \App\Http\Middleware\AdminMiddleware::class])
         Route::patch('/coupons/{coupon}/toggle', [\App\Http\Controllers\Admin\CouponController::class, 'toggle'])->name('coupons.toggle');
         Route::delete('/coupons/{coupon}', [\App\Http\Controllers\Admin\CouponController::class, 'destroy'])->name('coupons.destroy');
         Route::post('/settings/test-gemini', [\App\Http\Controllers\Admin\SettingController::class, 'testGemini'])->name('settings.test-gemini');
+        Route::post('/settings/ml/sync-embeddings', [\App\Http\Controllers\Admin\SettingController::class, 'syncMlEmbeddings'])->name('settings.ml.sync-embeddings');
+        Route::post('/settings/ml/rebuild-cooccurrence', [\App\Http\Controllers\Admin\SettingController::class, 'rebuildMlCoOccurrence'])->name('settings.ml.rebuild-cooccurrence');
+        Route::post('/settings/ml/clear-warning', [\App\Http\Controllers\Admin\SettingController::class, 'clearMlWarning'])->name('settings.ml.clear-warning');
         Route::post('/settings/test-capi', [\App\Http\Controllers\Admin\SettingController::class, 'testCapi'])->name('settings.test-capi');
         Route::post('/settings/test-smtp', [\App\Http\Controllers\Admin\SettingController::class, 'testSmtp'])->name('settings.test-smtp');
         Route::post('/settings/test-steadfast', [\App\Http\Controllers\Admin\SettingController::class, 'testSteadfast'])->name('settings.test-steadfast');

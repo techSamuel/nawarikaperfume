@@ -34,6 +34,9 @@ class Product extends Model
         'is_featured',
         'sort_order',
         'featured_order',
+        'embedding_vector',
+        'embedding_hash',
+        'embedding_updated_at',
     ];
 
     protected $casts = [
@@ -46,6 +49,7 @@ class Product extends Model
         'is_featured' => 'boolean',
         'sort_order' => 'integer',
         'featured_order' => 'integer',
+        'embedding_updated_at' => 'datetime',
     ];
 
     protected static function boot()

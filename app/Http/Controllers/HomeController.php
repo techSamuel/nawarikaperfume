@@ -43,6 +43,10 @@ class HomeController extends Controller
             return compact('featuredProducts', 'categories', 'newArrivals');
         });
 
+        // Personalized per-visitor behavioral recommendations (Tier 1 + cached Tier 2, zero DB writes)
+        $homeData['personalizedProducts'] = app(\App\Services\BehavioralRecommendationService::class)
+            ->recommendForVisitor(request(), [], 4, true);
+
         return view('home', $homeData);
     }
 

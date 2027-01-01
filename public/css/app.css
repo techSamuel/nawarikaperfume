@@ -7187,3 +7187,26 @@ tbody tr:hover {
         align-items: stretch;
     }
 }
+
+/* ============================================
+   Behavioral ML Recommended Strip
+   ============================================ */
+.ml-reco-compact-wrap {
+    margin-bottom: 24px;
+    padding: 16px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(139, 92, 246, 0.06), rgba(16, 185, 129, 0.04));
+    border: 1px solid color-mix(in srgb, var(--accent-primary) 24%, var(--border-color));
+}
+
+.ml-reco-compact-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+}
+
+@media (max-width: 960px) {
+    .ml-reco-compact-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+}

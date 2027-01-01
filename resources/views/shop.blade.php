@@ -596,6 +596,10 @@
                 </div>
             @endif
 
+            @if(!$hasAnyFilter && isset($personalizedProducts) && $personalizedProducts->count() > 0)
+                @include('partials.ml_recommended_strip', ['personalizedProducts' => $personalizedProducts, 'compact' => true])
+            @endif
+
             @php
                 $shopCardsList = $shopCards ?? $shopOffersList->map(fn($o) => ['type' => 'offer', 'model' => $o])
                     ->concat($products->map(fn($p) => ['type' => 'product', 'model' => $p]))->values();
@@ -989,6 +993,27 @@
         }
 
         function fetchShopResults(customUrl) {
+            // Feed lightweight filter/search signals into first-party taste cookie (zero DB writes)
+            try {
+                if (typeof window.nwkTrackTaste === 'function') {
+                    const gSel = form.querySelector('input[name="gender"]:checked')?.value || '';
+                    const sSel = form.querySelector('input[name="size"]:checked')?.value || '';
+                    const fams = Array.from(form.querySelectorAll('input[name="family[]"]:checked')).map(i => i.value);
+                    const nts = Array.from(form.querySelectorAll('input[name="note[]"]:checked')).map(i => i.value);
+                    const qTxt = (searchInput?.value || '').trim();
+                    if (gSel || sSel || fams.length || nts.length || qTxt.length >= 3) {
+                        window.nwkTrackTaste({
+                            gender: gSel || undefined,
+                            size: sSel || undefined,
+                            family: fams.length ? fams : undefined,
+                            notes: nts.length ? nts : undefined,
+                            search: qTxt.length >= 3 ? qTxt : undefined,
+                            weight: 2
+                        });
+                    }
+                }
+            } catch (e) {}
+
             const url = buildQueryUrl(customUrl);
             const fetchUrl = url + (url.includes('?') ? '&live=1' : '?live=1');
 

@@ -632,6 +632,9 @@
                                 // Track deduplicated Meta Pixel + Server CAPI Contact event for WhatsApp/Messenger buyers
                                 try {
                                     const chatEventId = 'chat_' + channel + '_{{ $product->id }}_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+                                    if (typeof window.nwkTrackTaste === 'function') {
+                                        window.nwkTrackTaste({ productId: {{ (int) $product->id }}, weight: 5 });
+                                    }
                                     if (typeof fbq === 'function') {
                                         fbq('track', 'Contact', {
                                             content_name: @json($product->name),
@@ -1330,6 +1333,25 @@
     <script>
         (function() {
             const vcPrice = {{ (float) ($product->sale_price ?? $product->price) }};
+            // Record lightweight Behavioral ML taste signal (+1 view, +2 after 12s dwell)
+            if (typeof window.nwkTrackTaste === 'function') {
+                const productTastePayload = {
+                    productId: {{ (int) $product->id }},
+                    gender: @json(strtolower((string) ($product->gender ?? ''))),
+                    family: @json((string) ($product->fragrance_family ?? '')),
+                    notes: @json((string) ($product->scent_notes ?? '')),
+                    size: @json(strtolower((string) ($product->bottle_size ?? ''))),
+                    price: {{ (float) $product->display_price }},
+                    weight: 1.5
+                };
+                window.nwkTrackTaste(productTastePayload);
+                setTimeout(function() {
+                    if (document.visibilityState === 'visible') {
+                        window.nwkTrackTaste({ productId: {{ (int) $product->id }}, weight: 2 });
+                    }
+                }, 12000);
+            }
+
             if (typeof fbq === 'function') {
                 const viewOpts = '{{ $eventId ?? '' }}' ? { eventID: '{{ $eventId }}' } : {};
                 fbq('track', 'ViewContent', {

@@ -57,7 +57,12 @@ class SettingController extends Controller
             }
         }
 
-        return view('admin.settings.index', compact('settings', 'metaDiagnostics', 'popupCoupons', 'popupBanners', 'editingPopup'));
+        $mlHealth = null;
+        if (request('tab') === 'ai') {
+            $mlHealth = app(\App\Services\BehavioralRecommendationService::class)->getAdminHealthStatus();
+        }
+
+        return view('admin.settings.index', compact('settings', 'metaDiagnostics', 'popupCoupons', 'popupBanners', 'editingPopup', 'mlHealth'));
     }
 
     public function store(Request $request)
@@ -126,6 +131,40 @@ class SettingController extends Controller
         $result = $gemini->testConnection($apiKey, $model);
 
         return response()->json($result);
+    }
+
+    public function syncMlEmbeddings(Request $request, \App\Services\BehavioralRecommendationService $mlService)
+    {
+        $batchSize = max(1, min(25, (int) $request->input('batch_size', 12)));
+        $force = $request->boolean('force');
+
+        $result = $mlService->syncEmbeddingsBatch($batchSize, $force);
+        $result['health'] = $mlService->getAdminHealthStatus();
+
+        return response()->json($result);
+    }
+
+    public function rebuildMlCoOccurrence(\App\Services\BehavioralRecommendationService $mlService)
+    {
+        $matrix = $mlService->rebuildCoOccurrenceMatrix();
+
+        return response()->json([
+            'success' => true,
+            'indexed_products' => count($matrix),
+            'message' => 'Rebuilt order & custom combo co-occurrence pairings (' . count($matrix) . ' products linked).',
+            'health' => $mlService->getAdminHealthStatus(),
+        ]);
+    }
+
+    public function clearMlWarning(Request $request, \App\Services\BehavioralRecommendationService $mlService)
+    {
+        $mlService->clearApiError();
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json(['success' => true, 'health' => $mlService->getAdminHealthStatus()]);
+        }
+
+        return back()->with('success', 'AI embedding warning dismissed.');
     }
 
     public function testCapi(Request $request)

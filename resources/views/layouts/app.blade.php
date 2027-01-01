@@ -318,8 +318,8 @@
     @endif
     
     <style>
-        [data-theme="dark"] .logo-light { display: none !important; }
-        [data-theme="dark"] .logo-dark { display: inline-block !important; }
+        .logo-light { display: none !important; }
+        .logo-dark { display: inline-block !important; }
         [data-theme="light"] .logo-dark { display: none !important; }
         [data-theme="light"] .logo-light { display: inline-block !important; }
     </style>
@@ -498,7 +498,7 @@
                     @endif
                 @endauth
                 
-                <div class="mobile-auth-links" style="display: none; padding-top: 20px; margin-top: auto; border-top: 1px solid var(--border-color); flex-direction: column; gap: 10px;">
+                <div class="mobile-auth-links" style="display: none; width: 100%; padding-top: 16px; margin-top: auto; border-top: 1px solid var(--border-color); flex-direction: column; gap: 10px; flex-shrink: 0;">
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 2px;">
                         <span style="font-size:0.84rem; font-weight:600; color:var(--text-secondary);">🌐 {{ __('messages.language') }}</span>
                         <div class="nav-lang-switcher" aria-label="{{ __('messages.language') }}">

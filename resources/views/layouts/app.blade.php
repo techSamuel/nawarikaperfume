@@ -146,9 +146,9 @@
             background: var(--accent-primary);
             color: #fff;
         }
-        @media (max-width: 480px) {
+        @media (max-width: 540px) {
             .nav-lang-btn {
-                padding: 4px 6px;
+                padding: 3px 6px;
                 font-size: 0.68rem;
             }
         }
@@ -456,8 +456,8 @@
                         $darkLogo = isset($settings['site_logo_dark']) && $settings['site_logo_dark'] ? $settings['site_logo_dark'] : $settings['site_logo_light'];
                         $lightLogo = isset($settings['site_logo_light']) && $settings['site_logo_light'] ? $settings['site_logo_light'] : $settings['site_logo_dark'];
                     @endphp
-                    <img src="{{ asset('uploads/' . $darkLogo) }}" class="logo-dark" alt="{{ $settings['site_name'] ?? 'LUXE' }}" style="height: 32px;">
-                    <img src="{{ asset('uploads/' . $lightLogo) }}" class="logo-light" alt="{{ $settings['site_name'] ?? 'LUXE' }}" style="height: 32px;">
+                    <img src="{{ asset('uploads/' . $darkLogo) }}" class="navbar-logo-img logo-dark" alt="{{ $settings['site_name'] ?? 'LUXE' }}">
+                    <img src="{{ asset('uploads/' . $lightLogo) }}" class="navbar-logo-img logo-light" alt="{{ $settings['site_name'] ?? 'LUXE' }}">
                 @else
                     {{ $settings['site_name'] ?? 'LUXE' }}
                 @endif
@@ -471,8 +471,8 @@
                                 $darkLogo = isset($settings['site_logo_dark']) && $settings['site_logo_dark'] ? $settings['site_logo_dark'] : $settings['site_logo_light'];
                                 $lightLogo = isset($settings['site_logo_light']) && $settings['site_logo_light'] ? $settings['site_logo_light'] : $settings['site_logo_dark'];
                             @endphp
-                            <img src="{{ asset('uploads/' . $darkLogo) }}" class="logo-dark" alt="{{ $settings['site_name'] ?? 'LUXE' }}" style="height: 32px;">
-                            <img src="{{ asset('uploads/' . $lightLogo) }}" class="logo-light" alt="{{ $settings['site_name'] ?? 'LUXE' }}" style="height: 32px;">
+                            <img src="{{ asset('uploads/' . $darkLogo) }}" class="navbar-logo-img logo-dark" alt="{{ $settings['site_name'] ?? 'LUXE' }}">
+                            <img src="{{ asset('uploads/' . $lightLogo) }}" class="navbar-logo-img logo-light" alt="{{ $settings['site_name'] ?? 'LUXE' }}">
                         @else
                             {{ $settings['site_name'] ?? 'LUXE' }}
                         @endif
@@ -531,9 +531,9 @@
                     <span id="themeToggleLabel" class="theme-toggle-text">{{ __('messages.theme_auto') }}</span>
                 </button>
                 <style>
-                    @media (max-width: 480px) {
+                    @media (max-width: 768px) {
                         #themeToggle .theme-toggle-text { display: none; }
-                        #themeToggle { padding: 6px 8px !important; }
+                        #themeToggle { padding: 5px 8px !important; }
                     }
                 </style>
                     <a href="javascript:void(0)" onclick="openGlobalSearch()" class="nav-icon-link" title="{{ __('messages.search') }}">
@@ -616,8 +616,8 @@
                                 $darkLogo = isset($settings['site_logo_dark']) && $settings['site_logo_dark'] ? $settings['site_logo_dark'] : $settings['site_logo_light'];
                                 $lightLogo = isset($settings['site_logo_light']) && $settings['site_logo_light'] ? $settings['site_logo_light'] : $settings['site_logo_dark'];
                             @endphp
-                            <img src="{{ asset('uploads/' . $darkLogo) }}" class="logo-dark" alt="{{ $settings['site_name'] ?? 'LUXE' }}" style="height: 40px; margin-bottom: 16px;">
-                            <img src="{{ asset('uploads/' . $lightLogo) }}" class="logo-light" alt="{{ $settings['site_name'] ?? 'LUXE' }}" style="height: 40px; margin-bottom: 16px;">
+                            <img src="{{ asset('uploads/' . $darkLogo) }}" class="footer-logo-img logo-dark" alt="{{ $settings['site_name'] ?? 'LUXE' }}">
+                            <img src="{{ asset('uploads/' . $lightLogo) }}" class="footer-logo-img logo-light" alt="{{ $settings['site_name'] ?? 'LUXE' }}">
                         @else
                             {{ $settings['site_name'] ?? 'LUXE' }}
                         @endif

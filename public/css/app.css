@@ -293,6 +293,7 @@ img {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
 }
 
 .navbar-brand {
@@ -301,6 +302,31 @@ img {
     font-weight: 700;
     color: var(--text-primary);
     letter-spacing: -0.5px;
+    display: inline-flex;
+    align-items: center;
+    flex: 0 1 auto;
+    min-width: 0;
+    line-height: 1;
+}
+
+.navbar-brand img,
+.navbar-logo-img {
+    height: auto;
+    width: auto;
+    max-height: 32px;
+    max-width: 180px;
+    object-fit: contain;
+    object-position: left center;
+}
+
+.footer-logo-img {
+    height: auto;
+    width: auto;
+    max-height: 40px;
+    max-width: 220px;
+    object-fit: contain;
+    object-position: left center;
+    margin-bottom: 16px;
 }
 
 .navbar-nav {
@@ -5511,16 +5537,45 @@ tbody tr:hover {
     }
 
     .navbar-inner {
-        padding: 10px 14px;
+        padding: 10px 12px;
+        gap: 8px;
     }
 
-    .navbar-brand img {
-        max-height: 28px !important;
-        width: auto;
+    .navbar-brand img,
+    .navbar-logo-img {
+        height: auto !important;
+        width: auto !important;
+        max-height: 26px !important;
+        max-width: 100%;
+        object-fit: contain;
+    }
+
+    .sidebar-header .navbar-brand img,
+    .sidebar-header .navbar-logo-img {
+        max-height: 30px !important;
+        max-width: 170px;
     }
 
     .navbar-actions {
-        gap: 6px;
+        gap: 5px;
+        flex-shrink: 0;
+    }
+
+    .navbar-actions .nav-icon-link {
+        padding: 4px;
+    }
+
+    .navbar-actions .nav-icon-link svg {
+        width: 20px;
+        height: 20px;
+    }
+
+    .navbar-actions .mobile-toggle {
+        padding: 4px 2px;
+    }
+
+    .navbar-actions .mobile-toggle span {
+        width: 21px;
     }
 
     .top-announcement-bar {
@@ -6012,13 +6067,52 @@ tbody tr:hover {
     }
 }
 
-@media (max-width: 400px) {
+@media (max-width: 480px) {
+    .navbar-inner {
+        padding: 9px 10px;
+        gap: 6px;
+    }
+
+    .navbar-brand img,
+    .navbar-logo-img {
+        max-height: 22px !important;
+    }
+
+    .navbar-actions {
+        gap: 4px;
+    }
+
+    .navbar-actions .nav-icon-link {
+        padding: 3px;
+    }
+
+    .navbar-actions .nav-icon-link svg {
+        width: 19px;
+        height: 19px;
+    }
+
+    .nav-offers-mobile-btn {
+        padding: 4px 8px;
+        font-size: 0.7rem;
+    }
+}
+
+@media (max-width: 390px) {
+    .navbar-brand img,
+    .navbar-logo-img {
+        max-height: 21px !important;
+    }
+
+    .navbar-actions {
+        gap: 3px;
+    }
+
     .nav-offers-mobile-btn .nav-offers-mobile-text {
         display: none;
     }
 
     .nav-offers-mobile-btn {
-        padding: 5px 8px;
+        padding: 4px 7px;
     }
 }
 

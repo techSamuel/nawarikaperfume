@@ -7331,3 +7331,128 @@ tbody tr:hover {
         gap: 10px;
     }
 }
+
+/* ============================================
+   Social Media Links (Footer, Contact, Mobile Drawer)
+   ============================================ */
+.social-links-block {
+    margin-top: 20px;
+}
+
+.social-links-heading {
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+}
+
+.social-links-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.social-link-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    text-decoration: none;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                background 0.22s ease,
+                border-color 0.22s ease,
+                color 0.22s ease,
+                box-shadow 0.22s ease;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    flex-shrink: 0;
+}
+
+.social-link-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    color: currentColor;
+}
+
+.social-link-icon svg {
+    width: 18px;
+    height: 18px;
+    display: block;
+}
+
+.social-link-btn:hover,
+.social-link-btn:focus-visible {
+    background: var(--social-hover-bg, var(--accent-gradient));
+    border-color: transparent;
+    color: #ffffff !important;
+    transform: translateY(-3px);
+    box-shadow: 0 10px 22px -6px color-mix(in srgb, var(--social-color, var(--accent-primary)) 55%, transparent);
+    outline: none;
+}
+
+/* Contact Page Branded Pill Variant */
+.social-variant-pills {
+    margin-top: 22px;
+    padding-top: 18px;
+    border-top: 1px solid var(--border-color);
+}
+
+.social-variant-pills .social-link-btn {
+    width: auto;
+    height: auto;
+    padding: 9px 15px;
+    border-radius: 999px;
+    font-size: 0.86rem;
+    font-weight: 600;
+    background: var(--bg-secondary);
+}
+
+.social-variant-pills .social-link-icon {
+    color: var(--social-color, var(--accent-primary));
+    transition: color 0.22s ease;
+}
+
+.social-variant-pills .social-link-btn:hover .social-link-icon,
+.social-variant-pills .social-link-btn:focus-visible .social-link-icon {
+    color: #ffffff;
+}
+
+[data-theme="dark"] .social-variant-pills .social-brand-x .social-link-icon,
+[data-theme="dark"] .social-variant-pills .social-brand-threads .social-link-icon {
+    color: #e2e8f0;
+}
+
+/* Mobile Sidebar Drawer Compact Variant */
+.social-variant-compact {
+    margin-top: 4px;
+    margin-bottom: 4px;
+}
+
+.social-variant-compact .social-links-list {
+    justify-content: center;
+    gap: 8px;
+}
+
+.social-variant-compact .social-link-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+}
+
+.social-variant-compact .social-link-icon,
+.social-variant-compact .social-link-icon svg {
+    width: 16px;
+    height: 16px;
+}

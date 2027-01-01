@@ -158,7 +158,7 @@
                             <span class="icon">🪟</span> Popup Banner
                         </a>
                         <a href="{{ route('admin.settings.index', ['tab' => 'contact']) }}" class="sidebar-link {{ request('tab') == 'contact' && request()->routeIs('admin.settings.*') ? 'active' : '' }}" style="padding-left: 20px;">
-                            <span class="icon">📞</span> Contact Info
+                            <span class="icon">📞</span> Contact &amp; Social
                         </a>
                         <a href="{{ route('admin.settings.index', ['tab' => 'chat']) }}" class="sidebar-link {{ request('tab') == 'chat' && request()->routeIs('admin.settings.*') ? 'active' : '' }}" style="padding-left: 20px;">
                             <span class="icon">💬</span> Floating Chat

@@ -28,6 +28,7 @@
             <p style="margin-bottom: 12px; color: var(--text-secondary);">
                 <strong>{{ __('messages.address') }}:</strong> {{ __('messages.dhaka_bangladesh') }}
             </p>
+            @include('partials.social_links', ['variant' => 'pills', 'label' => __('messages.follow_us_social')])
         </div>
 
         <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 16px; padding: 32px;">

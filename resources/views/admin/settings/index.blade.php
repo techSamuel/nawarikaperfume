@@ -13,7 +13,7 @@
                 'smtp' => ['icon' => '✉️', 'label' => 'SMTP & Email'],
                 'home' => ['icon' => '🏠', 'label' => 'Home Page'],
                 'popup' => ['icon' => '🪟', 'label' => 'Popup Banner'],
-                'contact' => ['icon' => '📞', 'label' => 'Contact'],
+                'contact' => ['icon' => '📞', 'label' => 'Contact & Social'],
                 'chat' => ['icon' => '💬', 'label' => 'Floating Chat'],
                 'checkout' => ['icon' => '🛒', 'label' => 'Checkout'],
                 'courier' => ['icon' => '🚚', 'label' => 'Courier & Fraud'],
@@ -744,18 +744,62 @@
             @endif
 
             @if($tab == 'contact')
-            {{-- CONTACT INFO --}}
+            {{-- CONTACT INFO & SOCIAL MEDIA LINKS --}}
+            @php
+                $socialPlatforms = \App\Support\SocialHelper::platforms();
+                $activeSocialCount = count(\App\Support\SocialHelper::activeLinks($settings ?? []));
+            @endphp
             <div style="grid-column: span 2;">
-                <h3 style="margin-bottom: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 8px;">Contact Info</h3>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                <h3 style="margin-bottom: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 8px;">📞 Contact Info</h3>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; margin-bottom: 30px;">
                     <div class="form-group">
                         <label for="contact_email" style="display:block; margin-bottom: 8px;">Contact Email</label>
-                        <input type="email" name="contact_email" id="contact_email" class="form-control" value="{{ $settings['contact_email'] ?? '' }}" placeholder="support@luxestore.com" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                        <input type="email" name="contact_email" id="contact_email" class="form-control" value="{{ $settings['contact_email'] ?? '' }}" placeholder="support@nawarika.store" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 8px;">
                     </div>
                     <div class="form-group">
                         <label for="contact_phone" style="display:block; margin-bottom: 8px;">Contact Phone</label>
-                        <input type="text" name="contact_phone" id="contact_phone" class="form-control" value="{{ $settings['contact_phone'] ?? '' }}" placeholder="+880 1234 567890" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: white; border-radius: 8px;">
+                        <input type="text" name="contact_phone" id="contact_phone" class="form-control" value="{{ $settings['contact_phone'] ?? '' }}" placeholder="+880 1234 567890" style="width: 100%; padding: 10px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 8px;">
                     </div>
+                </div>
+
+                <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; border-bottom: 1px solid var(--border-color); padding-bottom: 10px; margin-bottom: 16px;">
+                    <div>
+                        <h3 style="margin: 0;">🌐 Social Media Links</h3>
+                        <p style="margin: 4px 0 0; font-size: 0.82rem; color: var(--text-muted);">
+                            Leave any platform blank to hide it. Active links appear automatically in the storefront <strong>Footer</strong>, <strong>Mobile Menu</strong>, <strong>Contact Us page</strong>, and <strong>Google SEO schema (sameAs)</strong>.
+                        </p>
+                    </div>
+                    <span style="padding: 5px 12px; border-radius: 999px; font-size: 0.76rem; font-weight: 800; background: rgba(16,185,129,0.14); color: #10b981; border: 1px solid rgba(16,185,129,0.35);">
+                        {{ $activeSocialCount }} Active {{ $activeSocialCount === 1 ? 'Link' : 'Links' }}
+                    </span>
+                </div>
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;">
+                    @foreach($socialPlatforms as $socialKey => $meta)
+                        @php
+                            $val = $settings[$socialKey] ?? '';
+                        @endphp
+                        <div class="form-group" style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 14px;">
+                            <label for="{{ $socialKey }}" style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom: 8px; font-weight: 700; font-size: 0.88rem; color: var(--text-primary);">
+                                <span style="display:inline-flex; align-items:center; gap:8px;">
+                                    <span style="width: 24px; height: 24px; border-radius: 7px; background: {{ $meta['hover_bg'] }}; color: #fff; display:inline-flex; align-items:center; justify-content:center; font-size: 0.72rem; font-weight: 800; flex-shrink:0;">
+                                        {{ strtoupper(substr($meta['label'], 0, 1)) }}
+                                    </span>
+                                    <span>{{ $meta['label'] }}</span>
+                                </span>
+                                @if(!empty($val))
+                                    <a href="{{ \App\Support\SocialHelper::sanitizeUrl($val) }}" target="_blank" rel="noopener noreferrer" style="font-size: 0.72rem; font-weight: 600; color: var(--accent-primary); text-decoration: none;">Open ↗</a>
+                                @endif
+                            </label>
+                            <input type="text"
+                                   name="{{ $socialKey }}"
+                                   id="{{ $socialKey }}"
+                                   class="form-control"
+                                   value="{{ $val }}"
+                                   placeholder="{{ $meta['placeholder'] }}"
+                                   style="width: 100%; padding: 10px 12px; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 8px; font-size: 0.86rem;">
+                        </div>
+                    @endforeach
                 </div>
             </div>
             @endif

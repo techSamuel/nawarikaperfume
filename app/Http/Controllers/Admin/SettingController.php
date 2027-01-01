@@ -105,6 +105,13 @@ class SettingController extends Controller
             $data['font_heading'] = \App\Support\FontHelper::DEFAULT_HEADING;
         }
 
+        // Normalize & sanitize social media profile URLs
+        foreach (array_keys(\App\Support\SocialHelper::platforms()) as $socialKey) {
+            if (array_key_exists($socialKey, $data)) {
+                $data[$socialKey] = \App\Support\SocialHelper::sanitizeUrl(is_string($data[$socialKey]) ? $data[$socialKey] : null);
+            }
+        }
+
         foreach ($data as $key => $value) {
             if ($value instanceof \Illuminate\Http\UploadedFile) {
                 continue;

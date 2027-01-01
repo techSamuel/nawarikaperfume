@@ -494,4 +494,6 @@ return [
     'ml_reason_paired' => 'Frequently paired together',
     'ml_reason_vibe' => 'Similar fragrance vibe',
     'ml_reason_taste' => 'Matches your taste',
+    'follow_us' => 'Follow Us',
+    'follow_us_social' => 'Connect With Us on Social Media',
 ];

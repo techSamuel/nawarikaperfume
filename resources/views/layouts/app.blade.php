@@ -23,6 +23,7 @@
         $resolvedCanonical = preg_replace('#^(https?://)www\.#i', '$1', $resolvedCanonicalRaw);
         $resolvedRobots = trim($__env->yieldContent('meta_robots')) ?: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
         $globalOrgLogo = !empty($settings['site_logo_dark']) ? asset('uploads/' . $settings['site_logo_dark']) : (!empty($settings['web_icon']) ? asset('uploads/' . $settings['web_icon']) : null);
+        $globalSocialSameAs = \App\Support\SocialHelper::sameAsUrls($settings ?? []);
         $globalSchema = [
             '@context' => 'https://schema.org',
             '@graph' => [
@@ -32,6 +33,7 @@
                     'name' => $defaultTitle,
                     'url' => url('/'),
                     'logo' => $globalOrgLogo,
+                    'sameAs' => !empty($globalSocialSameAs) ? $globalSocialSameAs : null,
                     'contactPoint' => !empty($settings['contact_phone']) ? [
                         '@type' => 'ContactPoint',
                         'telephone' => $settings['contact_phone'],
@@ -506,6 +508,7 @@
                             <a href="{{ route('language.switch', 'bn') }}" rel="nofollow" class="nav-lang-btn {{ app()->getLocale() === 'bn' ? 'is-active' : '' }}">বাংলা</a>
                         </div>
                     </div>
+                    @include('partials.social_links', ['variant' => 'compact'])
                     @guest
                         <a href="{{ route('login') }}" class="btn btn-outline btn-block">{{ __('messages.login') }}</a>
                         <a href="{{ route('register') }}" class="btn btn-primary btn-block">{{ __('messages.register') }}</a>
@@ -631,6 +634,7 @@
                             <p>📞 {{ $settings['contact_phone'] }}</p>
                         @endif
                     </div>
+                    @include('partials.social_links', ['variant' => 'footer', 'label' => __('messages.follow_us')])
                 </div>
                 <div>
                     <h4>{{ __('messages.shop') }}</h4>
